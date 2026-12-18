@@ -16,7 +16,7 @@ function setup(): { s: MatchState; v: () => MatchView } {
     decks: [['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy'], ['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy']],
   });
   s.first = 1;
-  s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [] };
+  s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [] };
   s.turnNumber = [3, 3];
   s.hands[0] = ['sprint', 'scan', 'decoy', 'quickReturn'];
   const [r, sc, g, er, es, eg] = s.units;
@@ -145,5 +145,29 @@ describe('input', () => {
     expect(returnRule(v())).toMatch(/unlimited until turn 10/);
     s.turnNumber = [10, 10];
     expect(returnRule(v())).toMatch(/out for good/);
+  });
+
+  it('leaps down from high ground onto an enemy in reach', () => {
+    const rows = OPEN.map((r) => [...r]);
+    (rows[2] as string[])[4] = '^';
+    (rows[8] as string[])[12] = '^';
+    const s = createMatch({
+      seed: 1, map: rows.map((r) => r.join('')),
+      squads: [['runner', 'scout', 'guard'], ['runner', 'scout', 'guard']],
+      decks: [['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy'], ['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy']],
+    });
+    s.first = 1;
+    s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [] };
+    s.turnNumber = [3, 3];
+    const [r, sc, g, er, es, eg] = s.units;
+    g!.pos = { x: 4, y: 2 }; r!.pos = { x: 1, y: 4 }; sc!.pos = { x: 1, y: 6 };
+    er!.pos = { x: 5, y: 4 }; es!.pos = { x: 15, y: 0 }; eg!.pos = { x: 15, y: 10 };
+    const v = view(s, 0);
+    const sel = clickTile(v, IDLE, g!.pos!);
+    const h = highlights(v, sel.state);
+    expect(h.leaps).toContainEqual({ x: 4, y: 4 });
+    const o = clickTile(v, sel.state, { x: 5, y: 4 });
+    expect(o.intent?.type).toBe('leap');
+    expect(o.then).toEqual({ type: 'attack', unit: g!.id, target: er!.id });
   });
 });

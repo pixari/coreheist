@@ -1,5 +1,6 @@
-import { key, same } from './board.ts';
+import { inside, key, same, steps, tileAt } from './board.ts';
 import { pathTo, searchPaths } from './movement.ts';
+import { RULES } from './ruleset.ts';
 import type { Pos } from './types.ts';
 import type { MatchView } from './view.ts';
 
@@ -30,4 +31,30 @@ export function moveOptions(v: MatchView, unitId: string): MoveOption[] {
     out.push({ to: node.pos, cost: node.cost, path: pathTo(tree, node.pos) ?? [] });
   }
   return out.sort((a, b) => a.to.y - b.to.y || a.to.x - b.to.x);
+}
+
+/**
+ * Where an own unit on high ground can leap right now, as far as the side knows: free tiles at most
+ * `leapRange` steps away that are neither walls nor high ground. Empty when the unit cannot leap.
+ */
+export function leapOptions(v: MatchView, unitId: string): Pos[] {
+  const u = v.units.find((x) => x.id === unitId);
+  if (!u?.pos || !u.canLeap) return [];
+  const from = u.pos;
+  const taken = new Set([
+    ...v.barricades.map(key), ...v.enemies.map((e) => key(e.pos)), ...v.decoys.map((d) => key(d.pos)),
+    ...v.units.flatMap((a) => (a.pos ? [key(a.pos)] : [])),
+  ]);
+  const out: Pos[] = [];
+  const r = RULES.leapRange;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const p = { x: from.x + dx, y: from.y + dy };
+      const d = steps(from, p);
+      if (d < 1 || d > r || !inside(v.board, p) || taken.has(key(p))) continue;
+      const t = tileAt(v.board, p);
+      if (t !== 'wall' && t !== 'high') out.push(p);
+    }
+  }
+  return out;
 }

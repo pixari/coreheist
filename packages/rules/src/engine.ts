@@ -43,7 +43,7 @@ function emit(state: MatchState, to: Audience, event: GameEvent): void {
 function freshTurn(side: Side): TurnState {
   return {
     side, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false,
-    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [],
+    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [],
   };
 }
 
@@ -179,6 +179,14 @@ function returnUnit(state: MatchState, u: Unit): boolean {
 
 function endTurn(state: MatchState): void {
   const side = state.turn.side;
+  for (const u of state.units) {
+    if (u.side !== side || !u.pos || tileAt(state.board, u.pos) !== 'terminal') continue;
+    const card = state.decks[side].shift();
+    if (!card) break;
+    state.hands[side].push(card);
+    emit(state, side, { type: 'drew', side, card });
+    emit(state, other(side), { type: 'drew', side });
+  }
   emit(state, 'both', { type: 'turnEnded', side });
   if (state.turnNumber[0] >= RULES.turnLimit && state.turnNumber[1] >= RULES.turnLimit) {
     finish(state, null, 'draw');
@@ -252,6 +260,33 @@ function vanishDecoysNear(state: MatchState): void {
 
 // ---------------------------------------------------------------- movement
 
+/** Whether an own unit may leap from high ground now: it starts (or has not yet moved in) its activation there. */
+export function canLeap(state: MatchState, u: Unit): boolean {
+  const t = state.turn;
+  if (state.result || u.side !== t.side || !u.pos || tileAt(state.board, u.pos) !== 'high') return false;
+  if (t.active === u.id) return t.spent === 0 && !t.acted;
+  if (t.activated.includes(u.id)) return false;
+  return !(state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= 1);
+}
+
+function leap(state: MatchState, side: Side, unitId: string, to: Pos): void {
+  const u = ownUnit(state, side, unitId);
+  const from = onBoard(u);
+  if (!canLeap(state, u)) fail('cannot_leap');
+  if (!passable(state, to) || tileAt(state.board, to) === 'high') fail('blocked');
+  const d = steps(from, to);
+  if (d < 1 || d > RULES.leapRange) fail('out_of_range');
+  if (unitAt(state, to) || state.decoys.some((x) => same(x.pos, to))) fail('occupied');
+  activate(state, u);
+  u.pos = to;
+  state.turn.spent = moveBudget(state, u);
+  state.turn.leapt.push(u.id);
+  emit(state, side, { type: 'moved', unit: u.id, path: [to] });
+  if (seenTiles(state, other(side)).has(key(to)) && u.silentUntil === null) emit(state, other(side), { type: 'moved', unit: u.id, path: [to] });
+  touch(state, u);
+  vanishDecoysNear(state);
+}
+
 function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
   const u = ownUnit(state, side, unitId);
   const from = onBoard(u);
@@ -306,7 +341,7 @@ function attack(state: MatchState, side: Side, unitId: string, targetId: string)
   if (!decoy && !target) fail('invalid_target');
   state.turn.acted = true;
   state.turn.attacksLeft--;
-  const surprise = !state.turn.seenAtStart.includes(u.id);
+  const surprise = !state.turn.seenAtStart.includes(u.id) || state.turn.leapt.includes(u.id);
   let damage = CLASSES[u.cls].damage + (surprise ? RULES.surpriseBonus : 0);
   if (state.turn.aim.includes(u.id)) {
     damage += RULES.aimBonus;
@@ -516,6 +551,9 @@ export function apply(state: MatchState, side: Side, intent: Intent): ApplyResul
         break;
       case 'attack':
         attack(s, side, intent.unit, intent.target);
+        break;
+      case 'leap':
+        leap(s, side, intent.unit, intent.to);
         break;
       case 'passCore':
         passCore(s, side, intent.unit, intent.to);

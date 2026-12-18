@@ -24,7 +24,7 @@ export function neighbours(board: Board, p: Pos): Pos[] {
   return DIRS.map((d) => ({ x: p.x + d.x, y: p.y + d.y })).filter((q) => inside(board, q));
 }
 
-const MIRROR: Readonly<Record<string, string>> = { '.': '.', '~': '~', '#': '#', A: 'B', B: 'A', a: 'b', b: 'a' };
+const MIRROR: Readonly<Record<string, string>> = { '.': '.', '~': '~', '#': '#', '^': '^', T: 'T', A: 'B', B: 'A', a: 'b', b: 'a' };
 
 export class MapError extends Error {}
 
@@ -43,7 +43,7 @@ export function parseBoard(map: string | readonly string[], modifier: Modifier =
       const mirrored = rows[height - 1 - y]?.[width - 1 - x];
       if (MIRROR[c] === undefined) throw new MapError(`unknown tile '${c}'`);
       if (MIRROR[c] !== mirrored) throw new MapError(`map is not mirrored at ${x},${y}`);
-      tiles.push(c === '#' ? 'wall' : c === '~' ? 'slow' : 'open');
+      tiles.push(c === '#' ? 'wall' : c === '~' ? 'slow' : c === '^' ? 'high' : c === 'T' ? 'terminal' : 'open');
       if (c === 'A') bases[0].push({ x, y });
       if (c === 'B') bases[1].push({ x, y });
       if (c === 'a') pedestals[0] = { x, y };

@@ -16,6 +16,10 @@ export interface Metrics {
   readonly msPerMatch: number;
   /** Win share by bot name among decided matches (useful when two bots meet). */
   readonly botWins: Readonly<Record<string, number>>;
+  /** Share of turn ends with a unit at least 5 steps from its nearest ally. */
+  readonly spread: number;
+  readonly leapsPerMatch: number;
+  readonly terminalEndsPerMatch: number;
 }
 
 const share = (n: number, d: number): number => (d ? n / d : 0);
@@ -67,6 +71,9 @@ export function metrics(records: readonly MatchRecord[]): Metrics {
     forcedEnds: records.reduce((a, r) => a + r.forcedEnds, 0),
     msPerMatch: share(records.reduce((a, r) => a + r.ms, 0), n),
     botWins,
+    spread: share(records.reduce((a, r) => a + r.spreadTurnEnds, 0), records.reduce((a, r) => a + r.turnEnds, 0)),
+    leapsPerMatch: share(records.reduce((a, r) => a + r.leaps, 0), n),
+    terminalEndsPerMatch: share(records.reduce((a, r) => a + r.terminalEnds, 0), n),
   };
 }
 

@@ -1,4 +1,4 @@
-import { CLASSES, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
+import { CLASSES, leapOptions, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
 import type { CardId, ClassId, EnemyView, Intent, MatchView, MoveOption, OwnUnitView, Pos } from '@coreheist/rules';
 
 /** What the person has picked so far. Never holds anything the view does not. */
@@ -62,12 +62,14 @@ export interface Highlights {
   readonly attacks: readonly Pos[];
   /** Enemies the selected unit can attack after a move: clicking one moves next to it and attacks. */
   readonly reach: readonly Pos[];
+  /** Where the selected unit can leap down from high ground. */
+  readonly leaps: readonly Pos[];
   readonly passes: readonly Pos[];
   /** Tiles a pending card may target. */
   readonly targets: readonly Pos[];
 }
 
-const NONE: Highlights = { moves: [], attacks: [], reach: [], passes: [], targets: [] };
+const NONE: Highlights = { moves: [], attacks: [], reach: [], leaps: [], passes: [], targets: [] };
 
 function attacksLeftFor(v: MatchView, u: OwnUnitView): number {
   const own = v.turn.own;
@@ -144,11 +146,14 @@ export function highlights(v: MatchView, s: InputState): Highlights {
   const adjacent = (p: Pos): boolean => steps(p, pos) === 1;
   if (s.passing) return { ...NONE, passes: v.units.flatMap((a) => (a.pos && adjacent(a.pos) ? [a.pos] : [])) };
   const moves = moveOptions(v, u.id);
+  const leaps = leapOptions(v, u.id);
   const canAttack = attacksLeftFor(v, u) > 0;
+  const byLeap = (e: Pos): boolean => leaps.some((l) => steps(l, e) === 1);
   return {
     moves,
+    leaps,
     attacks: canAttack ? v.enemies.filter((e) => adjacent(e.pos)).map((e) => e.pos) : [],
-    reach: canAttack ? v.enemies.filter((e) => !adjacent(e.pos) && attackSpot(moves, e.pos)).map((e) => e.pos) : [],
+    reach: canAttack ? v.enemies.filter((e) => !adjacent(e.pos) && (attackSpot(moves, e.pos) || byLeap(e.pos))).map((e) => e.pos) : [],
     passes: [],
     targets: [],
   };
@@ -179,12 +184,16 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
   const enemy = enemyAt(v, p);
   if (enemy && h.attacks.some((a) => same(a, p))) return { state: s, intent: { type: 'attack', unit: u.id, target: enemy.id } };
   if (enemy && h.reach.some((a) => same(a, p))) {
+    // From high ground a leap lands the blow with surprise: prefer it to walking.
+    const landing = h.leaps.find((l) => steps(l, p) === 1);
+    if (landing) return { state: s, intent: { type: 'leap', unit: u.id, to: landing }, then: { type: 'attack', unit: u.id, target: enemy.id } };
     const spot = attackSpot(h.moves, p) as MoveOption;
     return { state: s, intent: { type: 'move', unit: u.id, to: spot.to }, then: { type: 'attack', unit: u.id, target: enemy.id } };
   }
   if (enemy && attacksLeftFor(v, u) <= 0) return { state: s, hint: 'This unit has already attacked this turn.' };
   if (enemy) return { state: s, hint: 'Out of reach: attacks hit only an enemy right next to the unit, not diagonally.' };
   if (h.moves.some((m) => same(m.to, p))) return { state: s, intent: { type: 'move', unit: u.id, to: p } };
+  if (h.leaps.some((l) => same(l, p))) return { state: s, intent: { type: 'leap', unit: u.id, to: p } };
   return { state: { ...s, selected: null } };
 }
 
@@ -243,6 +252,7 @@ export const ERRORS: Readonly<Record<string, string>> = {
   must_discard: 'Discard down to five cards first.',
   already_activated: 'That unit has already acted this turn.',
   already_acted: 'That unit has already used its action.',
+  cannot_leap: 'Only a unit that starts its activation on high ground, and has not moved, can leap.',
   first_turn_limit: 'On the very first turn the starting side activates one unit only.',
   blocked: 'Something is in the way.',
   occupied: 'That tile is taken.',

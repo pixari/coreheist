@@ -10,6 +10,9 @@ export const COLORS = {
   enemy: 0xff7a45,
   open: 0xd9d4c7,
   slow: 0x8f7f5c,
+  high: 0xa9b4c2,
+  terminal: 0x3fd0e0,
+  leap: 0xff9f43,
   wall: 0x3b3f48,
   fog: 0x0b0d12,
   move: 0x4cd08a,
@@ -24,6 +27,8 @@ export const COLORS = {
 } as const;
 
 const TWEEN_MS = 220;
+/** How much higher than the ground a high-ground tile's top is. */
+const HIGH_LIFT = 0.45;
 
 interface Tween {
   readonly obj: THREE.Object3D;
@@ -104,8 +109,10 @@ export class BoardScene {
   }
 
   /** World position of the centre of a tile, at height y. */
+  /** A point above tile `p`, `y` above its top (high ground is raised). */
   #at(p: Pos, y = 0): THREE.Vector3 {
-    return new THREE.Vector3(p.x - (this.#width - 1) / 2, y, p.y - (this.#height - 1) / 2);
+    const lift = this.#data && tileAt(this.#data, p) === 'high' ? HIGH_LIFT : 0;
+    return new THREE.Vector3(p.x - (this.#width - 1) / 2, y + lift, p.y - (this.#height - 1) / 2);
   }
 
   /** Builds the static board for a new match. */
@@ -123,6 +130,8 @@ export class BoardScene {
       open: new THREE.MeshStandardMaterial({ color: COLORS.open, roughness: 0.9 }),
       slow: new THREE.MeshStandardMaterial({ color: COLORS.slow, roughness: 1 }),
       wall: new THREE.MeshStandardMaterial({ color: COLORS.wall, roughness: 0.7 }),
+      high: new THREE.MeshStandardMaterial({ color: COLORS.high, roughness: 0.8 }),
+      terminal: new THREE.MeshStandardMaterial({ color: COLORS.terminal, emissive: COLORS.terminal, emissiveIntensity: 0.35, roughness: 0.4 }),
       base0: new THREE.MeshStandardMaterial({ color: new THREE.Color(COLORS.open).lerp(new THREE.Color(COLORS.own), 0.45) }),
       base1: new THREE.MeshStandardMaterial({ color: new THREE.Color(COLORS.open).lerp(new THREE.Color(COLORS.enemy), 0.45) }),
     };
@@ -132,13 +141,13 @@ export class BoardScene {
         const t = tileAt(b, p);
         const base = b.bases.findIndex((side) => side.some((q) => same(q, p)));
         const side = v.side === 0 ? base : base === -1 ? -1 : 1 - base;
-        const h = t === 'wall' ? 1.1 : t === 'slow' ? 0.12 : 0.2;
-        const mat = t === 'wall' ? mats.wall : side === 0 ? mats.base0 : side === 1 ? mats.base1 : t === 'slow' ? mats.slow : mats.open;
+        const h = t === 'wall' ? 1.1 : t === 'slow' ? 0.12 : t === 'high' ? 0.2 + HIGH_LIFT : 0.2;
+        const mat = t === 'wall' ? mats.wall : side === 0 ? mats.base0 : side === 1 ? mats.base1 : t === 'slow' ? mats.slow : t === 'high' ? mats.high : t === 'terminal' ? mats.terminal : mats.open;
         const m = new THREE.Mesh(box, mat);
         m.scale.y = h;
-        m.position.copy(this.#at(p, h / 2 - 0.2));
+        m.position.copy(this.#at(p, h / 2 - 0.2 - (t === 'high' ? HIGH_LIFT : 0)));
         m.receiveShadow = true;
-        m.castShadow = t === 'wall';
+        m.castShadow = t === 'wall' || t === 'high';
         m.userData = { pos: p };
         this.#board.add(m);
         this.#tiles.push(m);
@@ -253,6 +262,7 @@ export class BoardScene {
       }
     }
     for (const m of h.moves) flat(m.to, COLORS.move, 0.45);
+    for (const p of h.leaps) flat(p, COLORS.leap, 0.5);
     for (const p of h.attacks) flat(p, COLORS.attack, 0.6);
     for (const p of h.reach) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.48, 4, 1, Math.PI / 4), new THREE.MeshBasicMaterial({ color: COLORS.attack, side: THREE.DoubleSide }));

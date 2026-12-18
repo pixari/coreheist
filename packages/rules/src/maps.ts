@@ -3,12 +3,13 @@
  * fewer than 20% draws and the starting side winning 45-55%, and three disjoint routes to the
  * enemy pedestal once the pedestal sits 6 tiles from the edge (Phase 0 maps m3 and m4).
  *
- * Legend: `.` open, `~` slow, `#` wall, `A`/`B` base tiles of side 0/1, `a`/`b` pedestal of side 0/1.
+ * Legend: `.` open, `~` slow, `#` wall, `^` high ground, `T` terminal, `A`/`B` base tiles of side 0/1,
+ * `a`/`b` pedestal of side 0/1. High ground and terminals sit on the flanks (change high-ground-and-terminals).
  */
 export const MAPS: Readonly<Record<string, readonly string[]>> = {
   alpha: [
     '#~.......##~.....',
-    '#.............~##',
+    '#....T^...^T..~##',
     '#.#..~....###...~',
     '#.#.##....#~...~.',
     '.A..#....~##...B.',
@@ -16,12 +17,12 @@ export const MAPS: Readonly<Record<string, readonly string[]>> = {
     '.A...##~....#..B.',
     '.~...~#....##.#.#',
     '~...###....~..#.#',
-    '##~.............#',
+    '##~..T^...^T....#',
     '.....~##.......~#',
   ],
   bravo: [
     '.#...#.#~.......#',
-    '.#.#.#.#.####~..#',
+    '.#.#.T^#.#^T#~..#',
     '.#.~.....~#.#....',
     '.#.....~.....~...',
     '.A..#...#...~..B.',
@@ -29,7 +30,7 @@ export const MAPS: Readonly<Record<string, readonly string[]>> = {
     '.A..~...#...#..B.',
     '...~.....~.....#.',
     '....#.#~.....~.#.',
-    '#..~####.#.#.#.#.',
+    '#..~#T^#.#^T.#.#.',
     '#.......~#.#...#.',
   ],
 };
