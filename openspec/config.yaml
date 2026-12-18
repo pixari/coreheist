@@ -1,0 +1,19 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  CoreHeist: a turn-based tactical capture the flag for two players (squads of three, fog of war, a small card deck).
+  Tech: TypeScript monorepo (pnpm). `packages/rules` is the single, pure, deterministic rules library shared by the
+  client (three.js), the simulator, and later the server (Colyseus). The owner writes in Italian; artifacts are in English.
+  Read docs/working-agreement.md: one change at a time, ideas go to docs/parking-lot.md, no work beyond the current phase.
+
+rules:
+  proposal:
+    - Name the pillar the change serves (docs/vision.md) and the phase it belongs to (docs/roadmap.md).
+    - Include a Non-goals section.
+    - Keep proposals under 500 words.
+  design:
+    - State what each player sees of anything the change adds, and why it derives from view(state, side).
+  tasks:
+    - A change that touches a rule number includes a simulation report task (before and after).
+    - The last task is "Owner tries it": what the owner should do or play to accept the change.
