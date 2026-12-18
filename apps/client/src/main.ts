@@ -1,7 +1,7 @@
 import { CLASS_IDS, CLASSES } from '@coreheist/rules';
 import type { ClassId, Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
-import { canAct, CLASS_NAMES, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE } from './input.ts';
+import { canAct, CLASS_NAMES, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, returnRule } from './input.ts';
 import type { InputState, Outcome } from './input.ts';
 import { BoardScene } from './render.ts';
 import { Session } from './session.ts';
@@ -129,21 +129,21 @@ function drawBanner(v: MatchView, allDone: boolean): void {
   };
   b.hidden = true;
   if (v.result || !v.turn.own) return;
-  if (input.card) return show('card', `Playing ${CARD_NAMES[input.card]}: click a purple tile for the target. Esc or the card again cancels.`);
+  if (input.card) return show('card-mode', `Playing ${CARD_NAMES[input.card]}: click a purple tile for the target. Esc or the card again cancels.`);
   if (v.units.some((u) => u.carrying && u.pos)) return show('carry', 'You have the enemy core! Run it home: step on a gold tile of your base to win.');
   const mine = v.cores[v.side];
   if (mine.at === 'unit' || mine.at === 'carried') return show('stolen', 'Your core was stolen! Find the carrier and take it down before it reaches its base.');
   if (mine.at === 'ground') return show('stolen', 'Your core is on the ground: step on it to bring it back.');
-  if (allDone) return show('done', 'All your units have acted. End the turn.');
+  if (allDone) return show('done', 'All your units have acted. Click here (or press E) to end the turn.');
 }
 
 function drawSquad(v: MatchView): void {
   const root = $('squad');
-  root.replaceChildren(el('h3', {}, 'Your squad'));
+  root.replaceChildren(el('h3', {}, 'Your squad'), el('p', { className: 'returns' }, returnRule(v)));
   for (const u of v.units) {
     const k = CLASSES[u.cls];
     const status = !u.pos
-      ? u.returnsAt === -1 ? 'out' : `down, back on turn ${u.returnsAt}`
+      ? u.returnsAt === -1 ? 'out for good' : `down, back on turn ${u.returnsAt}`
       : [u.carrying && 'carries the core', u.shielded && 'shield', u.silent && 'silent'].filter(Boolean).join(', ');
     const done = v.turn.own ? !canAct(v, u) : false;
     const state = !v.turn.own || !u.pos ? null : done ? el('span', { className: 'state' }, 'done') : el('span', { className: 'state ready' }, 'ready');
@@ -354,6 +354,9 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === 'e' || e.key === 'E') && session.isHumanTurn()) send({ type: 'endTurn' });
 });
 $('end-turn').addEventListener('click', () => send({ type: 'endTurn' }));
+$('banner').addEventListener('click', () => {
+  if (session?.isHumanTurn() && $('banner').classList.contains('done')) send({ type: 'endTurn' });
+});
 $('rules-btn').addEventListener('click', rulesPanel);
 $('note-btn').addEventListener('click', remarkPanel);
 window.addEventListener('resize', resize);

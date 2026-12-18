@@ -23,6 +23,8 @@ export interface Outcome {
   readonly hint?: string;
 }
 
+const AIM_WASTED = 'Aim adds +1 to the next attack this turn, and this unit cannot attack again this turn. Play it before attacking.';
+
 /** Cards played on one of the side's units on the board. */
 const UNIT_CARDS: readonly CardId[] = ['sprint', 'silence', 'aim', 'assault', 'shield', 'medkit'];
 
@@ -180,6 +182,7 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
     const spot = attackSpot(h.moves, p) as MoveOption;
     return { state: s, intent: { type: 'move', unit: u.id, to: spot.to }, then: { type: 'attack', unit: u.id, target: enemy.id } };
   }
+  if (enemy && attacksLeftFor(v, u) <= 0) return { state: s, hint: 'This unit has already attacked this turn.' };
   if (enemy) return { state: s, hint: 'Out of reach: attacks hit only an enemy right next to the unit, not diagonally.' };
   if (h.moves.some((m) => same(m.to, p))) return { state: s, intent: { type: 'move', unit: u.id, to: p } };
   return { state: { ...s, selected: null } };
@@ -191,6 +194,7 @@ function targetCard(v: MatchView, s: InputState, p: Pos): Outcome {
   if (!cardTargets(v, card).some((t) => same(t, p))) return { state: done, hint: 'Card cancelled.' };
   if (UNIT_CARDS.includes(card)) {
     const u = ownAt(v, p);
+    if (u && card === 'aim' && attacksLeftFor(v, u) <= 0) return { state: done, hint: AIM_WASTED };
     return u ? { state: done, intent: { type: 'playCard', card, unit: u.id } as Intent } : { state: done };
   }
   if (card === 'throw') {
@@ -215,8 +219,10 @@ export function clickCard(v: MatchView, s: InputState, card: CardId): Outcome {
     if (!down.length) return { state: s, hint: 'No unit can come back.' };
     return { state: { ...s, card }, hint: 'Pick the unit to bring back in the squad panel.' };
   }
-  if (UNIT_CARDS.includes(card) && s.selected && v.units.some((u) => u.id === s.selected && u.pos)) {
-    return { state: s, intent: { type: 'playCard', card, unit: s.selected } as Intent };
+  const sel = v.units.find((u) => u.id === s.selected && u.pos);
+  if (UNIT_CARDS.includes(card) && sel) {
+    if (card === 'aim' && attacksLeftFor(v, sel) <= 0) return { state: s, hint: AIM_WASTED };
+    return { state: s, intent: { type: 'playCard', card, unit: sel.id } as Intent };
   }
   if (card === 'throw' && !v.units.some((u) => u.carrying)) return { state: s, hint: 'Nobody carries the core.' };
   return { state: { ...s, card, passing: false } };
@@ -250,6 +256,14 @@ export const ERRORS: Readonly<Record<string, string>> = {
   unit_down: 'That unit is down.',
   match_over: 'The match is over.',
 };
+
+/** What happens to a unit downed now: it comes back, or it is out for the rest of the match. */
+export function returnRule(v: MatchView): string {
+  if (v.variant !== 'B') return `returns: a downed unit skips ${RULES.downTurns} turn, then comes back`;
+  const n = v.turn.number[v.side];
+  if (n >= RULES.alarmNoReturnTurn) return 'returns: none left, a downed unit is out for good';
+  return `returns: unlimited until turn ${RULES.alarmNoReturnTurn}, then a downed unit is out for good`;
+}
 
 export const CLASS_NAMES: Readonly<Record<ClassId, string>> = { runner: 'Runner', scout: 'Scout', guard: 'Guardian' };
 

@@ -1,7 +1,7 @@
 import { createMatch, moveOptions, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { describe, expect, it } from 'vitest';
-import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE } from '../src/input.ts';
+import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule } from '../src/input.ts';
 
 const OPEN = [
   '.................', '.................', '.................', '.................',
@@ -124,5 +124,26 @@ describe('input', () => {
     const passing = { ...IDLE, selected: r.id, passing: true };
     expect(highlights(v(), passing).passes).toEqual([{ x: 4, y: 6 }]);
     expect(clickTile(v(), passing, { x: 4, y: 6 }).intent).toEqual({ type: 'passCore', unit: r.id, to: g.id });
+  });
+
+  it('does not waste Aim on a unit that has already attacked, and says why an attack is refused', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    s.hands[0] = ['aim', 'scan'];
+    s.turn.active = r.id; s.turn.activated = [r.id]; s.turn.acted = true; s.turn.attacksLeft = 0;
+    const sel = { ...IDLE, selected: r.id };
+    const aim = clickCard(v(), sel, 'aim');
+    expect(aim.intent).toBeUndefined();
+    expect(aim.hint).toMatch(/before attacking/);
+    expect(clickTile(v(), sel, { x: 5, y: 5 }).hint).toBe('This unit has already attacked this turn.');
+    s.turn.attacksLeft = 1;
+    expect(clickCard(v(), sel, 'aim').intent).toEqual({ type: 'playCard', card: 'aim', unit: r.id });
+  });
+
+  it('tells how returns work before and after the point of no return', () => {
+    const { s, v } = setup();
+    expect(returnRule(v())).toMatch(/unlimited until turn 10/);
+    s.turnNumber = [10, 10];
+    expect(returnRule(v())).toMatch(/out for good/);
   });
 });

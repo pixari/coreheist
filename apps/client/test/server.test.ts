@@ -41,4 +41,19 @@ describe('server', () => {
     expect(lines[0]!.fun).toBe(4);
     expect(lines[0]!.receivedAt).toMatch(/^\d{4}-/);
   });
+
+  it('archives notes without deleting them, only with the token', async () => {
+    const auth = { authorization: 'Bearer secret' };
+    await fetch(`${base}/api/notes`, { method: 'POST', body: '{"kind":"remark","text":"old"}' });
+    expect((await fetch(`${base}/api/notes/archive`, { method: 'POST' })).status).toBe(401);
+    const archived = await fetch(`${base}/api/notes/archive`, { method: 'POST', headers: auth });
+    expect(await archived.text()).toMatch(/^archived [1-9]\d* notes$/);
+    expect(await (await fetch(`${base}/api/notes`, { headers: auth })).text()).toBe('');
+    await fetch(`${base}/api/notes`, { method: 'POST', body: '{"kind":"remark","text":"new"}' });
+    expect(await (await fetch(`${base}/api/notes`, { headers: auth })).text()).toContain('"new"');
+    const old = await (await fetch(`${base}/api/notes?archived=1`, { headers: auth })).text();
+    expect(old).toContain('"old"');
+    expect(old).not.toContain('"new"');
+    expect((await fetch(`${base}/api/notes?archived=1`)).status).toBe(401);
+  });
 });
