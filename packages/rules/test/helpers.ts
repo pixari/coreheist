@@ -52,7 +52,7 @@ export function place(state: MatchState, spots: [Unit, Pos][]): void {
 export function turnOf(state: MatchState, side: Side, number = 3): void {
   state.turn = {
     side, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false,
-    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [],
+    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [],
   };
   state.turnNumber[side] = number;
   state.first = side === 0 ? 1 : 0;

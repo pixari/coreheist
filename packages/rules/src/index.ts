@@ -6,10 +6,10 @@
  */
 export const RULESET_VERSION = '0.1';
 
-export { apply, createMatch, moveBudget, moveLeft, RulesError, validateDeck, validateSquad } from './engine.ts';
+export { apply, canLeap, createMatch, moveBudget, moveLeft, RulesError, validateDeck, validateSquad } from './engine.ts';
 export { pathTo, searchPaths, stepCost } from './movement.ts';
 export type { PathNode } from './movement.ts';
-export { moveOptions } from './plan.ts';
+export { leapOptions, moveOptions } from './plan.ts';
 export type { MoveOption } from './plan.ts';
 export { view } from './view.ts';
 export type { CoreView, EnemyView, MatchView, OwnUnitView } from './view.ts';

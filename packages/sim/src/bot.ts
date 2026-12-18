@@ -1,4 +1,4 @@
-import { CLASSES, key, moveOptions, same, steps, tileAt } from '@coreheist/rules';
+import { CLASSES, key, leapOptions, moveOptions, same, steps, tileAt } from '@coreheist/rules';
 import type { CardId, EnemyView, Intent, MatchView, OwnUnitView, Pos, Side } from '@coreheist/rules';
 import { Distances, distanceTo, FAR } from './distance.ts';
 import { Random } from './random.ts';
@@ -25,15 +25,21 @@ export interface BotOptions {
   readonly guardPedestal?: boolean;
   /** The carrier's path avoids tiles next to known enemies. */
   readonly caution?: boolean;
+  /** Leaps from high ground when it pays, and sends a lookout to high ground on the way. */
+  readonly heights?: boolean;
+  /** Attackers take a short detour over a terminal to draw a card. */
+  readonly terminals?: boolean;
   /** Cards this bot never plays (to measure what a card is worth). */
   readonly unused?: readonly CardId[];
 }
 
-type Role = 'attack' | 'defend';
+type Role = 'attack' | 'defend' | 'lookout';
 
 interface Stand {
   readonly to: Pos;
   readonly cost: number;
+  /** Reached by a leap from high ground. */
+  readonly leap?: boolean;
 }
 
 interface AttackPlan {
@@ -53,7 +59,7 @@ export function roleBot(seed: number, options: BotOptions = {}): Bot {
 
 /** The role bot with focus fire, an escort for the carrier, and a careful carrier. */
 export function strongBot(seed: number, options: BotOptions = {}): Bot {
-  return new RoleBot(seed, { cards: true, focus: true, escort: true, caution: true, guardPedestal: true, ...options }, 'strong');
+  return new RoleBot(seed, { cards: true, focus: true, escort: true, caution: true, guardPedestal: true, heights: true, terminals: true, ...options }, 'strong');
 }
 
 class RoleBot implements Bot {
@@ -70,6 +76,8 @@ class RoleBot implements Bot {
   private sprinted = new Set<string>();
   /** Own units that no known enemy could see at the start of the turn: their attacks likely surprise. */
   private unseen = new Set<string>();
+  /** Terminals each unit has already used. */
+  private usedTerminals = new Map<string, Set<number>>();
 
   private readonly opts: BotOptions;
   readonly name: string;
@@ -142,6 +150,10 @@ class RoleBot implements Bot {
     const slowest = [...mine].sort((a, b) => CLASSES[a.cls].move - CLASSES[b.cls].move || CLASSES[b.cls].sight - CLASSES[a.cls].sight)[0];
     const d = guard ?? slowest;
     for (const u of mine) this.roles.set(u.id, u === d ? 'defend' : 'attack');
+    if (this.opts.heights && v.board.tiles.includes('high')) {
+      const lookout = mine.find((u) => u !== d && u.cls === 'scout') ?? mine.find((u) => u !== d && u.cls !== 'runner');
+      if (lookout) this.roles.set(lookout.id, 'lookout');
+    }
   }
 
   private remember(v: MatchView): void {
@@ -192,6 +204,14 @@ class RoleBot implements Bot {
       return middle(v.board.bases[v.side]);
     }
     const theirs = v.cores[enemy];
+    if (theirs.at === 'pedestal' && this.role(u) === 'lookout') {
+      const spot = this.highSpot(v, u);
+      if (spot) return spot;
+    }
+    if (theirs.at === 'pedestal' && this.opts.terminals && !u.carrying) {
+      const t = this.terminalDetour(v, u, theirs.pos);
+      if (t) return t;
+    }
     if (theirs.at === 'pedestal' || theirs.at === 'ground') return theirs.pos;
     if (theirs.at === 'unit') {
       const carrier = v.units.find((a) => a.id === theirs.unit);
@@ -203,6 +223,42 @@ class RoleBot implements Bot {
       if (carrier?.pos) return carrier.pos;
     }
     return v.board.pedestals[enemy];
+  }
+
+  /** High ground with the best view of the enemy pedestal that the unit can reach soon, if any. */
+  private highSpot(v: MatchView, u: OwnUnitView): Pos | null {
+    const pos = u.pos as Pos;
+    if (tileAt(v.board, pos) === 'high') return pos;
+    const ped = v.board.pedestals[v.side === 0 ? 1 : 0];
+    let best: Pos | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < v.board.tiles.length; i++) {
+      if (v.board.tiles[i] !== 'high') continue;
+      const p = { x: i % v.board.width, y: Math.floor(i / v.board.width) };
+      if (v.units.some((a) => a.id !== u.id && a.pos && same(a.pos, p))) continue;
+      const score = this.dist(pos, p) + this.dist(p, ped);
+      if (score < bestScore) { bestScore = score; best = p; }
+    }
+    return best && bestScore <= this.dist(pos, ped) + 16 ? best : null;
+  }
+
+  /** A terminal worth a short detour on the way to `goal`, not yet used by this unit. */
+  private terminalDetour(v: MatchView, u: OwnUnitView, goal: Pos): Pos | null {
+    const pos = u.pos as Pos;
+    const used = this.usedTerminals.get(u.id) ?? new Set<number>();
+    if (tileAt(v.board, pos) === 'terminal') {
+      used.add(key(pos));
+      this.usedTerminals.set(u.id, used);
+    }
+    if (v.hand.length >= 5) return null;
+    const direct = this.dist(pos, goal);
+    for (let i = 0; i < v.board.tiles.length; i++) {
+      if (v.board.tiles[i] !== 'terminal') continue;
+      const p = { x: i % v.board.width, y: Math.floor(i / v.board.width) };
+      if (used.has(key(p)) || v.units.some((a) => a.id !== u.id && a.pos && same(a.pos, p))) continue;
+      if (this.dist(pos, p) + this.dist(p, goal) <= direct + 8) return p;
+    }
+    return null;
   }
 
   /** The free tile next to the own pedestal that is closest to the own base. */
@@ -240,7 +296,9 @@ class RoleBot implements Bot {
       if (u.moveLeft < d && d <= u.moveLeft + 4) return [{ type: 'playCard', card: 'sprint', unit: u.id }];
     }
 
+    const leaps: Stand[] = this.opts.heights ? leapOptions(v, u.id).map((to) => ({ to, cost: 0, leap: true })) : [];
     const stands: Stand[] = [{ to: pos, cost: 0 }, ...moveOptions(v, u.id)];
+    const leapAt = new Map(leaps.map((s) => [key(s.to), s]));
     const standAt = new Map(stands.map((s) => [key(s.to), s]));
     const damage = CLASSES[u.cls].damage + (this.unseen.has(u.id) ? 1 : 0);
 
@@ -249,13 +307,16 @@ class RoleBot implements Bot {
     for (const e of enemies) {
       const helpers = this.opts.focus ? this.alliesInReach(v, u, e) : 0;
       for (const d of DIRS) {
-        const s = standAt.get(key(add(e.pos, d)));
+        for (const s of [standAt.get(key(add(e.pos, d))), leapAt.get(key(add(e.pos, d)))]) {
         if (!s) continue;
-        const kill = e.hp <= damage;
+        const hit = s.leap ? CLASSES[u.cls].damage + 1 : damage;
+        const kill = e.hp <= hit;
         let value = (e.carrying ? 3 : 0) + (kill ? 2 : 0) + (this.role(u) === 'defend' ? 1 : 0) - (s.cost / 2) * 0.05;
         if (this.opts.focus) value += 0.75 * helpers + (e.hp <= 2 * damage ? 0.5 : 0);
         if (u.carrying) value -= 5;
+        if (s.leap) value += 0.5;
         if (!best || value > best.value) best = { value, stand: s, target: e };
+        }
       }
     }
     const avoid = new Set(enemies.map((e) => key(e.pos)));
@@ -291,8 +352,9 @@ class RoleBot implements Bot {
   private attackPlan(v: MatchView, u: OwnUnitView, best: AttackPlan, useCards: boolean | undefined): Intent[] {
     const plan: Intent[] = [];
     const e = best.target;
-    const damage = CLASSES[u.cls].damage + (this.unseen.has(u.id) ? 1 : 0);
-    if (!same(best.stand.to, u.pos as Pos)) plan.push({ type: 'move', unit: u.id, to: best.stand.to });
+    const damage = CLASSES[u.cls].damage + (this.unseen.has(u.id) || best.stand.leap ? 1 : 0);
+    if (best.stand.leap) plan.push({ type: 'leap', unit: u.id, to: best.stand.to });
+    else if (!same(best.stand.to, u.pos as Pos)) plan.push({ type: 'move', unit: u.id, to: best.stand.to });
     if (useCards && v.hand.includes('aim') && e.hp === damage + 1) {
       plan.push({ type: 'playCard', card: 'aim', unit: u.id });
     } else if (useCards && v.hand.includes('assault') && e.hp > damage && e.hp <= 2 * damage) {

@@ -44,4 +44,8 @@ export const RULES = {
   smokeRange: 4,
   aimBonus: 1,
   medkitHeal: 2,
+  /** Extra sight on high ground. */
+  highSightBonus: 2,
+  /** Farthest a leap from high ground lands, in steps. */
+  leapRange: 2,
 } as const;

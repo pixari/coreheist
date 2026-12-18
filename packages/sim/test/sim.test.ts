@@ -49,7 +49,8 @@ describe('bots', () => {
 describe('metrics', () => {
   const rec = (over: Partial<MatchRecord>): MatchRecord => ({
     winner: 0, reason: 'capture', first: 0, turns: 10, squads: [['runner', 'scout', 'guard'], ['scout', 'scout', 'guard']],
-    decks: [[], []], bots: ['a', 'b'], intents: 100, rejections: 0, forcedEnds: 0, ms: 1, ...over,
+    decks: [[], []], bots: ['a', 'b'], intents: 100, rejections: 0, forcedEnds: 0, ms: 1,
+    turnEnds: 32, spreadTurnEnds: 8, leaps: 1, terminalEnds: 2, ...over,
   });
 
   it('computes shares like Phase 0', () => {

@@ -1,10 +1,11 @@
 import { inside, key, neighbours, same, tileAt } from './board.ts';
 import type { Board, Pos } from './types.ts';
 
-/** Cost of entering a tile, in half-steps: open 2, slow 4, lane 1. */
+/** Cost of entering a tile, in half-steps: open 2, slow or high ground 4, lane 1. */
 export function stepCost(board: Board, p: Pos): number {
   if (board.lane.some((l) => same(l, p))) return 1;
-  return tileAt(board, p) === 'slow' ? 4 : 2;
+  const t = tileAt(board, p);
+  return t === 'slow' || t === 'high' ? 4 : 2;
 }
 
 export interface PathNode {

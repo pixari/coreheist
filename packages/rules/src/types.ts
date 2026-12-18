@@ -36,7 +36,7 @@ export interface MatchConfig {
   readonly modifier?: Modifier;
 }
 
-export type Tile = 'open' | 'slow' | 'wall';
+export type Tile = 'open' | 'slow' | 'wall' | 'high' | 'terminal';
 
 export interface Board {
   readonly width: number;
@@ -104,6 +104,8 @@ export interface TurnState {
   aim: string[];
   assault: string[];
   scan: Pos[];
+  /** Units that leapt from high ground this turn (their next attack is a surprise). */
+  leapt: string[];
 }
 
 export type EndReason = 'capture' | 'elimination' | 'draw' | 'forfeit';
@@ -168,6 +170,7 @@ export type Intent =
   | { type: 'move'; unit: string; to: Pos }
   | { type: 'attack'; unit: string; target: string }
   | { type: 'passCore'; unit: string; to: string }
+  | { type: 'leap'; unit: string; to: Pos }
   | { type: 'discard'; card: CardId }
   | { type: 'endTurn' }
   | ({ type: 'playCard' } & CardPlay);
