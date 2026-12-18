@@ -1,15 +1,22 @@
 /**
  * Browser smoke test: builds nothing, serves `dist/` with Vite's preview server, starts a random
  * match in headless Chromium, moves a unit, ends the turn, and waits for the bot to hand back.
+ * Then it plays the same on a phone, with taps only, and checks no control is off screen.
  * Run after `pnpm build`: `pnpm e2e`.
  */
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
 import type { MatchView } from '@coreheist/rules';
 
 declare global {
   interface Window {
-    coreheist?: { view: () => MatchView | null; click: (x: number, y: number) => void; endTurn: () => void; backend: () => string };
+    coreheist?: {
+      view: () => MatchView | null;
+      click: (x: number, y: number) => void;
+      endTurn: () => void;
+      backend: () => string;
+      screenOf: (x: number, y: number) => { x: number; y: number };
+    };
   }
 }
 
@@ -67,6 +74,39 @@ try {
   const backend = await page.evaluate(() => window.coreheist?.backend());
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log(`smoke ok: renderer ${backend}, own turn ${v.turn.number[v.side]}, ${v.events.length} events seen`);
+
+  // The same on a phone held upright, by touch only.
+  const phone = await browser.newPage({ ...devices['iPhone 13'] });
+  phone.on('pageerror', (e) => errors.push(e.message));
+  await phone.goto('http://localhost:4174/');
+  await phone.tap('#start', { timeout: 20_000 });
+  const pview = (): Promise<MatchView> => phone.evaluate(() => window.coreheist?.view() as MatchView);
+  for (let i = 0; i < 200 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
+  const size = phone.viewportSize() ?? fail('no viewport');
+  for (const sel of ['#end-turn', '#note-btn', '#rules-btn', '#hand .card', '#squad .unit']) {
+    const box = (await phone.locator(sel).first().boundingBox()) ?? fail(`${sel} is not shown on a phone`);
+    if (box.x < 0 || box.y < 0 || box.x + box.width > size.width + 1 || box.y + box.height > size.height + 1) fail(`${sel} is off screen on a phone`);
+  }
+  const tapTile = async (x: number, y: number): Promise<void> => {
+    const at = await phone.evaluate(([px, py]) => window.coreheist?.screenOf(px as number, py as number), [x, y]);
+    if (at) await phone.touchscreen.tap(at.x, at.y);
+  };
+  const pv = await pview();
+  const unit = pv.units.find((x) => x.pos) ?? fail('no unit on the phone board');
+  const at = unit.pos ?? fail('unit has no position');
+  let tapped = false;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+    await tapTile(at.x, at.y);
+    await tapTile(at.x + dx, at.y + dy);
+    const now = (await pview()).units.find((x) => x.id === unit.id)?.pos;
+    if (now && (now.x !== at.x || now.y !== at.y)) { tapped = true; break; }
+    await tapTile(at.x, at.y);
+  }
+  if (!tapped) fail('could not move a unit by tapping');
+  await phone.tap('#end-turn');
+  for (let i = 0; i < 200 && !(await pview()).turn.own && !(await pview()).result; i++) await phone.waitForTimeout(200);
+  if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
+  console.log('smoke ok on a phone: tapped a move and ended the turn');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));

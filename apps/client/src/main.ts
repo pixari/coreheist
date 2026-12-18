@@ -98,11 +98,28 @@ function remarkPanel(): void {
 
 function resize(): void {
   scene.resize(window.innerWidth, window.innerHeight);
+  placePanels();
+}
+
+/** Panels below the top bar start where it ends: on a narrow screen the bar wraps to more lines. */
+function placePanels(): void {
+  document.documentElement.style.setProperty('--top', `${$('top').offsetHeight}px`);
+}
+
+/** On a touch screen the texts say "tap" and drop keyboard shortcuts. */
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
+function forTouch(text: string): string {
+  if (!TOUCH) return text;
+  return text
+    .replace(/ \((?:or )?press E\)/g, '')
+    .replace(/,? ?Esc or the card again cancels\./, '. Tap the card again to cancel.')
+    .replace(/\bClick/g, 'Tap')
+    .replace(/\bclick/g, 'tap');
 }
 
 function toast(text: string): void {
   const t = $('toast');
-  t.textContent = text;
+  t.textContent = forTouch(text);
   t.hidden = false;
   if (toastTimer !== null) clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => { t.hidden = true; }, 2600);
@@ -118,7 +135,7 @@ function hint(v: MatchView): string {
   if (input.special === 'shove') return 'Shove: click a highlighted enemy next to your Guardian. It is pushed one tile back; a carrier drops the core.';
   if (input.special === 'mark') return 'Mark: click an enemy your Scout sees. Your attacks on it this turn are surprise attacks (+1).';
   if (v.first === v.side && v.turn.number[v.side] === 1) return `First turn: as the starting side you activate ${RULES.firstTurnUnits} units only.`;
-  if (!input.selected) return 'Select a unit. Right-drag to rotate, wheel to zoom. E ends the turn.';
+  if (!input.selected) return TOUCH ? 'Tap a unit. Drag to rotate, pinch to zoom, two fingers to pan.' : 'Select a unit. Right-drag to rotate, wheel to zoom. E ends the turn.';
   return 'Green: move. Red tile: attack now. Red frame: move next to it and attack. Attacks are never diagonal.';
 }
 
@@ -126,7 +143,7 @@ function drawBanner(v: MatchView, allDone: boolean): void {
   const b = $('banner');
   const show = (cls: string, text: string): void => {
     b.className = cls;
-    b.textContent = text;
+    b.textContent = forTouch(text);
     b.hidden = false;
   };
   b.hidden = true;
@@ -228,7 +245,8 @@ function refresh(): void {
   const endTurn = $('end-turn') as HTMLButtonElement;
   endTurn.disabled = !own || own.mustDiscard > 0;
   endTurn.classList.toggle('ready', allDone && !v.result);
-  $('hint').textContent = hint(v);
+  $('hint').textContent = forTouch(hint(v));
+  placePanels();
   drawBanner(v, allDone);
   document.body.classList.toggle('card-mode', input.card !== null);
   drawSquad(v);
@@ -351,17 +369,27 @@ function rulesPanel(): void {
 
 // ---------------------------------------------------------------- wiring
 
-let down: { x: number; y: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
+// A tap or a left click picks a tile; a drag or a second finger moves the camera instead.
+const pointers = new Set<number>();
+let down: { x: number; y: number; id: number } | null = null;
+canvas.addEventListener('pointerdown', (e) => {
+  pointers.add(e.pointerId);
+  down = e.button === 0 && pointers.size === 1 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+});
+const lift = (e: PointerEvent): void => { pointers.delete(e.pointerId); };
+canvas.addEventListener('pointercancel', (e) => { lift(e); down = null; });
 canvas.addEventListener('pointerup', (e) => {
-  if (e.button !== 0 || !down || !session) return;
-  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  lift(e);
+  const start = down;
   down = null;
-  if (moved > 6) return;
+  if (e.button !== 0 || !start || start.id !== e.pointerId || !session) return;
+  if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > (e.pointerType === 'touch' ? 12 : 6)) return;
   const p = scene.pick(e.clientX, e.clientY);
   if (p) clickAt(p);
 });
-canvas.addEventListener('pointermove', (e) => scene.setHover(session ? scene.pick(e.clientX, e.clientY) : null));
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') scene.setHover(session ? scene.pick(e.clientX, e.clientY) : null);
+});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (!session || e.target instanceof HTMLTextAreaElement) return;
@@ -373,6 +401,7 @@ $('banner').addEventListener('click', () => {
   if (session?.isHumanTurn() && $('banner').classList.contains('done')) send({ type: 'endTurn' });
 });
 $('rules-btn').addEventListener('click', rulesPanel);
+document.querySelector('#log h3')?.addEventListener('click', () => $('log').classList.toggle('open'));
 $('note-btn').addEventListener('click', remarkPanel);
 window.addEventListener('resize', resize);
 
@@ -392,6 +421,7 @@ declare global {
       click: (x: number, y: number) => void;
       endTurn: () => void;
       backend: () => string;
+      screenOf: (x: number, y: number) => { x: number; y: number };
     };
   }
 }
@@ -400,6 +430,7 @@ window.coreheist = {
   click: (x, y) => clickAt({ x, y }),
   endTurn: () => send({ type: 'endTurn' }),
   backend: () => scene.backend,
+  screenOf: (x, y) => scene.screenOf({ x, y }),
 };
 
 resize();

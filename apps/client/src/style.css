@@ -108,3 +108,46 @@ body.card-mode #board { cursor: crosshair; }
 .unit .state { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #2a303b; color: var(--muted); }
 .unit .state.ready { background: #1d3a2b; color: #6fe3a0; }
 .unit .state.carry { background: #3d3412; color: #ffe27a; }
+
+/* ---------------------------------------------------------------- phones
+   Playable on a phone, not a phone design: the same panels, smaller, never on top of each other.
+   The real UI will be designed for phones from the start. */
+html, body { touch-action: manipulation; overscroll-behavior: none; }
+#board { touch-action: none; }
+#hud { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#top { padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+#bottom { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+@media (max-width: 760px), (max-height: 520px) {
+  body { font-size: 13px; }
+  button { padding: 8px 10px; min-height: 36px; }
+  #top { flex-wrap: wrap; gap: 4px 10px; padding-bottom: 4px; }
+  #turn { font-size: 13px; flex: 1 1 auto; }
+  #cores { order: 3; flex-basis: 100%; font-size: 12px; }
+  #squad, #log { top: calc(var(--top, 56px) + 6px); padding: 6px; font-size: 12px; }
+  #squad { width: 150px; left: max(6px, env(safe-area-inset-left)); }
+  #squad h3, #squad .returns, #squad .backend, .unit .tag { display: none; }
+  .unit { padding: 4px; flex-wrap: wrap; }
+  .unit .hp { font-size: 10px; letter-spacing: 0; }
+  .unit-actions { flex-direction: column; }
+  #log { width: 120px; right: max(6px, env(safe-area-inset-right)); max-height: 35vh; }
+  #log h3 { margin: 0; cursor: pointer; }
+  #log h3::after { content: ' ▸'; }
+  #log.open h3::after { content: ' ▾'; }
+  #log:not(.open) ol { display: none; }
+  #log.open { width: min(260px, 70vw); }
+  #bottom { padding-left: 6px; padding-right: 6px; gap: 6px; }
+  #hint { font-size: 12px; text-align: center; }
+  #hand { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; max-width: 100%; padding-top: 10px; }
+  .card { flex: 0 0 auto; width: 108px; min-height: 0; padding: 6px; }
+  .card b { font-size: 13px; }
+  .card span { font-size: 10px; }
+  #banner { top: calc(var(--top, 56px) + 6px); max-width: 92vw; font-size: 13px; padding: 8px 12px; }
+  #toast { top: calc(var(--top, 56px) + 6px); max-width: 92vw; }
+  .panel { padding: 14px; max-height: 88vh; }
+  .unit .state { font-size: 10px; }
+}
+@media (max-height: 520px) {
+  #cores { display: none; }
+  .card span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card { width: 140px; }
+}
