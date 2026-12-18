@@ -11,6 +11,7 @@ not fun. They apply to people and to AI agents alike.
 6. **Specs and code change together**, in the same change. No audit after the fact.
 7. **The rules live in one place.** `@coreheist/rules` is pure: no I/O, no clock, no `Math.random`, no DOM. Client, server, and simulator import it and never re-implement a rule.
 8. **A seat sees only its view.** Anything shown to a player is derived from `view(state, side)`.
+9. **Always playable on a phone.** Every client change keeps a match playable by touch on a phone, upright and sideways. The smoke test checks it. The final UI will be designed for phones; until then the prototype only has to fit.
 
 ## The AI's role
 

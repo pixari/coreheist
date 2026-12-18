@@ -71,8 +71,10 @@ export class BoardScene {
     this.#controls.enableDamping = true;
     this.#controls.maxPolarAngle = Math.PI * 0.42;
     this.#controls.minDistance = 8;
-    this.#controls.maxDistance = 40;
+    this.#controls.maxDistance = 60;
     this.#controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    // Touch: one finger rotates, two fingers pinch to zoom and drag to pan. A tap is handled by the client.
+    this.#controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(-6, 14, 8);
@@ -102,11 +104,45 @@ export class BoardScene {
     return b?.isWebGPUBackend ? 'WebGPU' : 'WebGL';
   }
 
+  /** Where the centre of tile `p` is on the screen, in CSS pixels (for the browser test). */
+  screenOf(p: Pos): { x: number; y: number } {
+    const v = this.#at(p, 0).project(this.#camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
   resize(w: number, h: number): void {
     this.renderer.setSize(w, h, false);
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
+    this.#fit();
   }
+
+  /**
+   * Frames the whole board for the screen's shape. On a tall screen (a phone held upright) the camera
+   * looks from the own base so the board's long side runs up the screen.
+   */
+  #fit(): void {
+    if (!this.#data) return;
+    const aspect = this.#camera.aspect;
+    const tall = aspect < 1;
+    const across = tall ? this.#height : this.#width;
+    const depth = tall ? this.#width : this.#height;
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2));
+    const elevation = Math.atan2(0.95, 0.75);
+    const fitAcross = (across / 2 + 0.5) / (tanHalf * aspect);
+    const fitDepth = ((depth * Math.sin(elevation)) / 2 + 0.5) / tanHalf;
+    const d = Math.min(this.#controls.maxDistance, Math.max(fitAcross, fitDepth) * 1.2);
+    const up = d * Math.sin(elevation);
+    const back = d * Math.cos(elevation);
+    const ownX = this.#ownBaseX;
+    if (tall) this.#camera.position.set(ownX < 0 ? -back : back, up, 0);
+    else this.#camera.position.set(0, up, back);
+    this.#controls.target.set(0, 0, tall ? 0 : 0.5);
+    this.#controls.update();
+  }
+
+  #ownBaseX = -1;
 
   /** World position of the centre of a tile, at height y. */
   /** A point above tile `p`, `y` above its top (high ground is raised). */
@@ -176,10 +212,9 @@ export class BoardScene {
       m.position.copy(this.#at(lane, 0.011));
       this.#board.add(m);
     }
-    const span = Math.max(b.width, b.height * 1.6);
-    this.#camera.position.set(0, span * 0.95, span * 0.75);
-    this.#controls.target.set(0, 0, 0.5);
-    this.#controls.update();
+    const own = b.bases[v.side] ?? [];
+    this.#ownBaseX = own.reduce((sum, p) => sum + p.x, 0) / Math.max(1, own.length) - (b.width - 1) / 2;
+    this.#fit();
   }
 
   #piece(id: string, cls: ClassId, color: number, opacity = 1): THREE.Group {
