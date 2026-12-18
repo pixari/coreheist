@@ -1,4 +1,5 @@
-import { inside, key, neighbours, parseBoard, same, steps, tileAt } from './board.ts';
+import { inside, key, parseBoard, same, steps, tileAt } from './board.ts';
+import { pathTo, searchPaths, stepCost as boardStepCost } from './movement.ts';
 import { id as newId, int, seedRng, shuffle } from './rng.ts';
 import { CARD_IDS, CLASSES, CLASS_IDS, RULES } from './ruleset.ts';
 import { isBarricade, seenTiles, seesUnit, visibleDecoys, visibleEnemies } from './sight.ts';
@@ -20,8 +21,11 @@ import { other } from './types.ts';
 
 /** A rule was broken. `code` is stable and meant for programs; the message is for people. */
 export class RulesError extends Error {
-  constructor(readonly code: string, message?: string) {
+  readonly code: string;
+
+  constructor(code: string, message?: string) {
     super(message ?? code);
+    this.code = code;
   }
 }
 
@@ -112,8 +116,7 @@ function passable(state: MatchState, p: Pos): boolean {
 }
 
 function stepCost(state: MatchState, p: Pos): number {
-  if (state.board.lane.some((l) => same(l, p))) return 1;
-  return tileAt(state.board, p) === 'slow' ? 4 : 2;
+  return boardStepCost(state.board, p);
 }
 
 /** Move budget of a unit this turn, in half-steps. */
@@ -122,6 +125,16 @@ export function moveBudget(state: MatchState, u: Unit): number {
   if (u.carrying && u.cls !== 'runner') m = Math.max(1, m - RULES.carrierSlowdown);
   if (state.turn.sprint.includes(u.id)) m += RULES.sprintBonus;
   return 2 * m;
+}
+
+/** Half-steps each own unit may still move this turn (0 for units that cannot move). */
+export function moveLeft(state: MatchState, u: Unit): number {
+  const t = state.turn;
+  if (u.side !== t.side || !u.pos || state.result) return 0;
+  if (t.active === u.id) return t.acted ? 0 : Math.max(0, moveBudget(state, u) - t.spent);
+  if (t.activated.includes(u.id)) return 0;
+  if (state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= 1) return 0;
+  return moveBudget(state, u);
 }
 
 // ---------------------------------------------------------------- turns
@@ -239,26 +252,6 @@ function vanishDecoysNear(state: MatchState): void {
 
 // ---------------------------------------------------------------- movement
 
-/** Cheapest paths in half-steps from `from`, avoiding walls, barricades, and the given blocked tiles. */
-export function paths(state: MatchState, from: Pos, budget: number, blocked: Set<number>): Map<number, { cost: number; prev: Pos | null; pos: Pos }> {
-  const best = new Map<number, { cost: number; prev: Pos | null; pos: Pos }>([[key(from), { cost: 0, prev: null, pos: from }]]);
-  const open: { cost: number; pos: Pos }[] = [{ cost: 0, pos: from }];
-  while (open.length) {
-    open.sort((a, b) => a.cost - b.cost);
-    const cur = open.shift() as { cost: number; pos: Pos };
-    if (cur.cost > (best.get(key(cur.pos))?.cost ?? Infinity)) continue;
-    for (const q of neighbours(state.board, cur.pos)) {
-      if (!passable(state, q) || blocked.has(key(q))) continue;
-      const c = cur.cost + stepCost(state, q);
-      if (c <= budget && c < (best.get(key(q))?.cost ?? Infinity)) {
-        best.set(key(q), { cost: c, prev: cur.pos, pos: q });
-        open.push({ cost: c, pos: q });
-      }
-    }
-  }
-  return best;
-}
-
 function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
   const u = ownUnit(state, side, unitId);
   const from = onBoard(u);
@@ -271,11 +264,8 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
   const occupant = unitAt(state, to);
   if (occupant && (occupant.side === side || visible.has(key(to)))) fail('occupied');
   const remaining = moveBudget(state, u) - state.turn.spent;
-  const tree = paths(state, from, remaining, visible);
-  const goal = tree.get(key(to));
-  if (!goal) fail('out_of_range');
-  const path: Pos[] = [];
-  for (let n = goal; n?.prev; n = tree.get(key(n.prev))) path.unshift(n.pos);
+  const tree = searchPaths(state.board, from, remaining, (p) => isBarricade(state, p) || visible.has(key(p)));
+  const path = pathTo(tree, to) ?? fail('out_of_range');
   const walked: Pos[] = [];
   for (const p of path) {
     const there = unitAt(state, p);

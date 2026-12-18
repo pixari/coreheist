@@ -9,7 +9,8 @@
     "test": "pnpm -r test",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
-    "check": "pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "sim": "pnpm --filter @coreheist/sim sim"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

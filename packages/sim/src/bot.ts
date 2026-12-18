@@ -1,0 +1,382 @@
+import { CLASSES, key, moveOptions, same, steps, tileAt } from '@coreheist/rules';
+import type { CardId, EnemyView, Intent, MatchView, OwnUnitView, Pos, Side } from '@coreheist/rules';
+import { Distances, distanceTo, FAR } from './distance.ts';
+import { Random } from './random.ts';
+
+/**
+ * A player that is not a person. It sees only its side's view and answers with one intent at a time.
+ * The same interface will seat a bot in the client.
+ */
+export interface Bot {
+  readonly name: string;
+  next(view: MatchView): Intent;
+  /** The engine refused the last intent. */
+  rejected(error: string, intent: Intent): void;
+}
+
+export interface BotOptions {
+  /** Play cards (Phase 0 heuristics). */
+  readonly cards?: boolean;
+  /** Attackers pick the enemy that the most allies can reach. */
+  readonly focus?: boolean;
+  /** Units that do not carry go for the known enemy closest to their carrier, or walk ahead of it. */
+  readonly escort?: boolean;
+  /** The defender waits next to the own pedestal instead of at the base. */
+  readonly guardPedestal?: boolean;
+  /** The carrier's path avoids tiles next to known enemies. */
+  readonly caution?: boolean;
+  /** Cards this bot never plays (to measure what a card is worth). */
+  readonly unused?: readonly CardId[];
+}
+
+type Role = 'attack' | 'defend';
+
+interface Stand {
+  readonly to: Pos;
+  readonly cost: number;
+}
+
+interface AttackPlan {
+  readonly value: number;
+  readonly stand: Stand;
+  readonly target: EnemyView;
+}
+
+const DIRS: readonly Pos[] = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+const add = (p: Pos, d: Pos): Pos => ({ x: p.x + d.x, y: p.y + d.y });
+const middle = (tiles: readonly Pos[]): Pos => tiles[Math.floor(tiles.length / 2)] as Pos;
+
+/** The Phase 0 role bot: one defender, the others attack; everyone hunts a carrier of the own core. */
+export function roleBot(seed: number, options: BotOptions = {}): Bot {
+  return new RoleBot(seed, { cards: true, ...options }, 'role');
+}
+
+/** The role bot with focus fire, an escort for the carrier, and a careful carrier. */
+export function strongBot(seed: number, options: BotOptions = {}): Bot {
+  return new RoleBot(seed, { cards: true, focus: true, escort: true, caution: true, guardPedestal: true, ...options }, 'strong');
+}
+
+class RoleBot implements Bot {
+  private readonly rng: Random;
+  private readonly roles = new Map<string, Role>();
+  private distances: Distances | null = null;
+  /** The enemy that took the own core, once seen with it. */
+  private coreThief: string | null = null;
+  private turnKey = '';
+  private done = new Set<string>();
+  /** Rest of the current unit's plan. A unit id stands for "choose a card after the move", with the view of then. */
+  private queue: (Intent | { readonly afterMove: string })[] = [];
+  private openingDone = false;
+  private sprinted = new Set<string>();
+  /** Own units that no known enemy could see at the start of the turn: their attacks likely surprise. */
+  private unseen = new Set<string>();
+
+  private readonly opts: BotOptions;
+  readonly name: string;
+
+  constructor(seed: number, opts: BotOptions, name: string) {
+    this.rng = new Random(seed);
+    this.opts = opts;
+    this.name = name;
+  }
+
+  rejected(): void {
+    this.queue = [];
+  }
+
+  next(v: MatchView): Intent {
+    const own = v.turn.own;
+    if (!own) return { type: 'endTurn' };
+    if (own.mustDiscard > 0) return { type: 'discard', card: this.rng.pick(v.hand) };
+    if (this.opts.unused?.length) v = { ...v, hand: v.hand.filter((c) => !this.opts.unused?.includes(c)) };
+    this.distances ??= new Distances(v.board);
+    const tk = `${v.side}:${v.turn.number[v.side]}`;
+    if (tk !== this.turnKey) {
+      this.turnKey = tk;
+      this.done = new Set();
+      this.queue = [];
+      this.openingDone = false;
+      this.sprinted = new Set();
+      this.unseen = new Set(
+        v.units.filter((u) => u.pos && !v.enemies.some((e) => steps(e.pos, u.pos as Pos) <= CLASSES[e.cls].sight)).map((u) => u.id),
+      );
+      this.assignRoles(v);
+    }
+    this.remember(v);
+    for (let queued = this.queue.shift(); queued; queued = this.queue.shift()) {
+      if (!('afterMove' in queued)) return queued;
+      const u = v.units.find((x) => x.id === queued.afterMove);
+      const card = u?.pos && this.opts.cards && !own.cardPlayed ? this.afterMoveCard(v, u, u.pos) : null;
+      if (card) return card;
+    }
+    if (!this.openingDone) {
+      this.openingDone = true;
+      const card = this.openingCard(v);
+      if (card) return card;
+    }
+    const firstTurnLimit = v.first === v.side && v.turn.number[v.side] === 1;
+    for (const u of this.order(v)) {
+      if (this.done.has(u.id) || !u.pos) continue;
+      if (own.activated.includes(u.id) && own.active !== u.id) continue;
+      if (firstTurnLimit && own.activated.length >= 1 && own.active !== u.id) continue;
+      const plan = this.planUnit(v, u);
+      const head = plan[0];
+      if (head && 'type' in head && head.type === 'playCard' && head.card === 'sprint') {
+        // Re-plan this unit once the longer move is known.
+        this.sprinted.add(u.id);
+        return head;
+      }
+      this.done.add(u.id);
+      this.queue = plan;
+      return this.next(v);
+    }
+    return { type: 'endTurn' };
+  }
+
+  // ------------------------------------------------------------ memory
+
+  private assignRoles(v: MatchView): void {
+    const mine = v.units;
+    if ([...this.roles.values()].includes('defend')) return;
+    const guard = mine.find((u) => u.cls === 'guard');
+    const slowest = [...mine].sort((a, b) => CLASSES[a.cls].move - CLASSES[b.cls].move || CLASSES[b.cls].sight - CLASSES[a.cls].sight)[0];
+    const d = guard ?? slowest;
+    for (const u of mine) this.roles.set(u.id, u === d ? 'defend' : 'attack');
+  }
+
+  private remember(v: MatchView): void {
+    const core = v.cores[v.side];
+    if (core.at === 'unit') this.coreThief = core.unit;
+    if (core.at === 'pedestal' || core.at === 'ground') this.coreThief = null;
+  }
+
+  private role(u: OwnUnitView): Role {
+    return this.roles.get(u.id) ?? 'attack';
+  }
+
+  private order(v: MatchView): OwnUnitView[] {
+    const rank = (u: OwnUnitView): number => (u.carrying ? 0 : this.role(u) === 'defend' ? 2 : 1);
+    return [...v.units].sort((a, b) => rank(a) - rank(b));
+  }
+
+  // ------------------------------------------------------------ goals
+
+  private dist(from: Pos, to: Pos): number {
+    return (this.distances as Distances).between(from, to);
+  }
+
+  private home(v: MatchView, from: Pos): Pos {
+    const bases = v.board.bases[v.side];
+    return [...bases].sort((a, b) => this.dist(from, a) - this.dist(from, b))[0] as Pos;
+  }
+
+  private goal(v: MatchView, u: OwnUnitView): Pos | null {
+    const pos = u.pos as Pos;
+    const enemy: Side = v.side === 0 ? 1 : 0;
+    if (u.carrying) return this.home(v, pos);
+    const mine = v.cores[v.side];
+    if (mine.at === 'ground') return mine.pos;
+    if (mine.at === 'unit' || mine.at === 'carried') {
+      const thief = this.coreThief;
+      const seen = thief ? v.enemies.find((e) => e.id === thief) : v.enemies.find((e) => e.carrying);
+      if (seen) return seen.pos;
+      const last = thief ? v.lastKnown[thief] : undefined;
+      if (last) return last;
+      return middle(v.board.bases[enemy]);
+    }
+    if (this.role(u) === 'defend') {
+      const ped = v.board.pedestals[v.side];
+      const near = [...v.enemies].sort((a, b) => this.dist(a.pos, ped) - this.dist(b.pos, ped))[0];
+      if (near && this.dist(near.pos, ped) <= 16) return near.pos;
+      if (this.opts.guardPedestal) return this.guardSpot(v);
+      return middle(v.board.bases[v.side]);
+    }
+    const theirs = v.cores[enemy];
+    if (theirs.at === 'pedestal' || theirs.at === 'ground') return theirs.pos;
+    if (theirs.at === 'unit') {
+      const carrier = v.units.find((a) => a.id === theirs.unit);
+      if (carrier?.pos && this.opts.escort) {
+        const threat = [...v.enemies].sort((a, b) => steps(a.pos, carrier.pos as Pos) - steps(b.pos, carrier.pos as Pos))[0];
+        if (threat && steps(threat.pos, carrier.pos) <= 6) return threat.pos;
+        return this.escortSpot(v, carrier.pos);
+      }
+      if (carrier?.pos) return carrier.pos;
+    }
+    return v.board.pedestals[enemy];
+  }
+
+  /** The free tile next to the own pedestal that is closest to the own base. */
+  private guardSpot(v: MatchView): Pos {
+    const ped = v.board.pedestals[v.side];
+    const home = middle(v.board.bases[v.side]);
+    const spots = DIRS.map((d) => add(ped, d)).filter((p) => p.x >= 0 && p.y >= 0 && p.x < v.board.width && p.y < v.board.height && tileAt(v.board, p) !== 'wall');
+    return spots.sort((a, b) => this.dist(a, home) - this.dist(b, home))[0] ?? ped;
+  }
+
+  /** A tile two steps ahead of the carrier on its way home. */
+  private escortSpot(v: MatchView, carrier: Pos): Pos {
+    const toHome = (this.distances as Distances).to(this.home(v, carrier));
+    let p = carrier;
+    for (let i = 0; i < 2; i++) {
+      const nextStep = DIRS.map((d) => add(p, d))
+        .filter((q) => toHome.has(key(q)))
+        .sort((a, b) => (toHome.get(key(a)) ?? FAR) - (toHome.get(key(b)) ?? FAR))[0];
+      if (!nextStep || (toHome.get(key(nextStep)) ?? FAR) >= (toHome.get(key(p)) ?? FAR)) break;
+      p = nextStep;
+    }
+    return p;
+  }
+
+  // ------------------------------------------------------------ a unit's activation
+
+  private planUnit(v: MatchView, u: OwnUnitView): (Intent | { readonly afterMove: string })[] {
+    const pos = u.pos as Pos;
+    const useCards = this.opts.cards && !v.turn.own?.cardPlayed;
+    const goal = this.goal(v, u);
+    const enemies = v.enemies;
+
+    if (useCards && v.hand.includes('sprint') && !this.sprinted.has(u.id) && goal && (u.carrying || this.role(u) === 'attack')) {
+      const d = this.dist(pos, goal);
+      if (u.moveLeft < d && d <= u.moveLeft + 4) return [{ type: 'playCard', card: 'sprint', unit: u.id }];
+    }
+
+    const stands: Stand[] = [{ to: pos, cost: 0 }, ...moveOptions(v, u.id)];
+    const standAt = new Map(stands.map((s) => [key(s.to), s]));
+    const damage = CLASSES[u.cls].damage + (this.unseen.has(u.id) ? 1 : 0);
+
+    // 1) attack opportunities
+    let best: AttackPlan | null = null;
+    for (const e of enemies) {
+      const helpers = this.opts.focus ? this.alliesInReach(v, u, e) : 0;
+      for (const d of DIRS) {
+        const s = standAt.get(key(add(e.pos, d)));
+        if (!s) continue;
+        const kill = e.hp <= damage;
+        let value = (e.carrying ? 3 : 0) + (kill ? 2 : 0) + (this.role(u) === 'defend' ? 1 : 0) - (s.cost / 2) * 0.05;
+        if (this.opts.focus) value += 0.75 * helpers + (e.hp <= 2 * damage ? 0.5 : 0);
+        if (u.carrying) value -= 5;
+        if (!best || value > best.value) best = { value, stand: s, target: e };
+      }
+    }
+    const avoid = new Set(enemies.map((e) => key(e.pos)));
+    for (const b of v.barricades) avoid.add(key(b));
+    if (u.carrying && this.opts.caution) {
+      for (const e of enemies) for (const d of DIRS) avoid.add(key(add(e.pos, d)));
+    }
+    let dm = goal ? distanceTo(v.board, goal, avoid) : new Map<number, number>();
+    const bestMove = Math.min(...stands.map((s) => dm.get(key(s.to)) ?? FAR));
+    if (best && !u.carrying && (dm.get(key(best.stand.to)) ?? FAR) <= bestMove + 4) best = { ...best, value: best.value + 2 };
+    if (best && (best.value >= 1.5 || this.role(u) === 'defend' || best.target.carrying)) return this.attackPlan(v, u, best, useCards);
+
+    // 2) move towards the goal
+    if (!goal) return [];
+    if (bestMove >= FAR) dm = goal ? distanceTo(v.board, goal) : dm;
+    const target = [...stands].sort((a, b) => (dm.get(key(a.to)) ?? FAR) - (dm.get(key(b.to)) ?? FAR) || a.cost - b.cost)[0] as Stand;
+    if (same(target.to, pos)) {
+      const card = useCards ? this.afterMoveCard(v, u, pos) : null;
+      return card ? [card] : [];
+    }
+    return [{ type: 'move', unit: u.id, to: target.to }, { afterMove: u.id }];
+  }
+
+  private alliesInReach(v: MatchView, u: OwnUnitView, e: EnemyView): number {
+    let n = 0;
+    for (const a of v.units) {
+      if (a.id === u.id || !a.pos || this.done.has(a.id) || a.moveLeft <= 0) continue;
+      if (steps(a.pos, e.pos) <= Math.floor(a.moveLeft / 2) + 1) n++;
+    }
+    return n;
+  }
+
+  private attackPlan(v: MatchView, u: OwnUnitView, best: AttackPlan, useCards: boolean | undefined): Intent[] {
+    const plan: Intent[] = [];
+    const e = best.target;
+    const damage = CLASSES[u.cls].damage + (this.unseen.has(u.id) ? 1 : 0);
+    if (!same(best.stand.to, u.pos as Pos)) plan.push({ type: 'move', unit: u.id, to: best.stand.to });
+    if (useCards && v.hand.includes('aim') && e.hp === damage + 1) {
+      plan.push({ type: 'playCard', card: 'aim', unit: u.id });
+    } else if (useCards && v.hand.includes('assault') && e.hp > damage && e.hp <= 2 * damage) {
+      plan.push({ type: 'playCard', card: 'assault', unit: u.id });
+      plan.push({ type: 'attack', unit: u.id, target: e.id });
+    }
+    plan.push({ type: 'attack', unit: u.id, target: e.id });
+    return plan;
+  }
+
+  // ------------------------------------------------------------ cards
+
+  private openingCard(v: MatchView): Intent | null {
+    if (!this.opts.cards || !v.hand.length) return null;
+    const enemy: Side = v.side === 0 ? 1 : 0;
+    const downed = v.units.find((u) => !u.pos && u.returnsAt !== -1);
+    if (v.hand.includes('quickReturn') && downed) return { type: 'playCard', card: 'quickReturn', unit: downed.id };
+    const hurt = v.units.find((u) => u.pos && u.hp <= CLASSES[u.cls].hp - 2);
+    if (v.hand.includes('medkit') && hurt) return { type: 'playCard', card: 'medkit', unit: hurt.id };
+    const mine = v.cores[v.side];
+    if (v.hand.includes('scan') && (mine.at === 'unit' || mine.at === 'carried') && !v.enemies.some((e) => e.carrying)) {
+      const at = (this.coreThief && v.lastKnown[this.coreThief]) || middle(v.board.bases[enemy]);
+      return { type: 'playCard', card: 'scan', at };
+    }
+    return null;
+  }
+
+  private afterMoveCard(v: MatchView, u: OwnUnitView, at: Pos): Intent | null {
+    const hand = v.hand;
+    const has = (c: CardId): boolean => hand.includes(c);
+    const near = v.enemies.filter((e) => steps(e.pos, at) <= 3);
+    if (u.carrying && has('throw')) {
+      const toHome = (this.distances as Distances).to(this.home(v, at));
+      for (const a of v.units) {
+        if (a.id === u.id || !a.pos) continue;
+        const d = steps(a.pos, at);
+        if ((a.pos.x !== at.x && a.pos.y !== at.y) || d > 3) continue;
+        if ((toHome.get(key(a.pos)) ?? FAR) < (toHome.get(key(at)) ?? FAR) - 4 && this.clearLine(v, at, a.pos)) {
+          return { type: 'playCard', card: 'throw', unit: u.id, to: a.id };
+        }
+      }
+    }
+    if (u.carrying && near.length && has('shield')) return { type: 'playCard', card: 'shield', unit: u.id };
+    if (u.carrying && has('silence')) return { type: 'playCard', card: 'silence', unit: u.id };
+    if (u.carrying && near.length && has('barricade')) {
+      const e = [...near].sort((a, b) => steps(a.pos, at) - steps(b.pos, at))[0] as EnemyView;
+      for (const d of DIRS) {
+        const p = add(at, d);
+        if (this.free(v, p) && steps(p, e.pos) < steps(at, e.pos) && !this.isBase(v, p)) return { type: 'playCard', card: 'barricade', at: p };
+      }
+    }
+    if (u.carrying && near.length && has('smoke')) return { type: 'playCard', card: 'smoke', at };
+    if (this.role(u) === 'attack' && has('decoy') && v.turn.number[v.side] >= 2) {
+      const p = { x: at.x + this.rng.pick([-2, 2]), y: at.y + this.rng.pick([-1, 1]) };
+      if (this.free(v, p)) return { type: 'playCard', card: 'decoy', at: p, looksLike: this.rng.pick(['runner', 'scout', 'guard'] as const) };
+    }
+    return null;
+  }
+
+  private isBase(v: MatchView, p: Pos): boolean {
+    return v.board.bases.some((b) => b.some((x) => same(x, p)));
+  }
+
+  /** Inside, not a wall, and nothing known on it. */
+  private free(v: MatchView, p: Pos): boolean {
+    if (p.x < 0 || p.y < 0 || p.x >= v.board.width || p.y >= v.board.height) return false;
+    if (tileAt(v.board, p) === 'wall') return false;
+    const taken = [
+      ...v.units.flatMap((a) => (a.pos ? [a.pos] : [])),
+      ...v.enemies.map((e) => e.pos),
+      ...v.barricades,
+      ...v.decoys.map((d) => d.pos),
+      ...v.board.pedestals,
+    ];
+    for (const c of v.cores) if (c.at === 'ground') taken.push(c.pos);
+    return !taken.some((t) => same(t, p));
+  }
+
+  private clearLine(v: MatchView, from: Pos, to: Pos): boolean {
+    const d = steps(from, to);
+    for (let i = 1; i < d; i++) {
+      const p = { x: from.x + Math.sign(to.x - from.x) * i, y: from.y + Math.sign(to.y - from.y) * i };
+      if (!this.free(v, p)) return false;
+    }
+    return true;
+  }
+}

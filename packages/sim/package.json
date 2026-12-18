@@ -1,0 +1,20 @@
+{
+  "name": "@coreheist/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "sim": "node src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@coreheist/rules": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
+  }
+}
