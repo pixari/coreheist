@@ -1,4 +1,5 @@
 import { key } from './board.ts';
+import { moveLeft } from './engine.ts';
 import { CLASSES } from './ruleset.ts';
 import { seenTiles, visibleDecoys, visibleEnemies } from './sight.ts';
 import type { Board, CardId, ClassId, GameEvent, MatchState, Modifier, Pos, Result, Side, Variant } from './types.ts';
@@ -13,6 +14,8 @@ export interface OwnUnitView {
   readonly carrying: boolean;
   readonly shielded: boolean;
   readonly silent: boolean;
+  /** Half-steps this unit may still move now: 0 outside the side's own turn. */
+  readonly moveLeft: number;
 }
 
 /** An enemy entity as the side sees it. A decoy is indistinguishable from a unit. */
@@ -102,6 +105,7 @@ export function view(state: MatchState, side: Side): MatchView {
       .map((u) => ({
         id: u.id, cls: u.cls, hp: u.hp, pos: u.pos, returnsAt: u.returnsAt, carrying: u.carrying,
         shielded: u.shieldUntil !== null, silent: u.silentUntil !== null,
+        moveLeft: isOwnTurn ? moveLeft(state, u) : 0,
       })),
     enemies,
     lastKnown,

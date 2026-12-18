@@ -12,10 +12,15 @@ that was not fun yet. This time the game comes first, and nothing grows until it
 - [Lessons from the first attempt](docs/lessons.md)
 - [Decisions](docs/decisions.md) and the [parking lot](docs/parking-lot.md)
 - The rules, as specs: [`openspec/specs`](openspec/specs)
+- [Simulation reports](docs/simulation)
 
 ## Develop
 
 ```sh
 pnpm install
 pnpm check   # lint, type checks, tests
+pnpm sim --map alpha --n 400 --a strong --b role   # bot matches and health metrics
 ```
+
+- `packages/rules`: the rules engine, pure and deterministic.
+- `packages/sim`: bots that play from their side's view, the match runner, and the health metrics.

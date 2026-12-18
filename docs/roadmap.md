@@ -29,4 +29,4 @@ No phase has a date: a phase ends when its gate is passed.
 4. `client-vs-bot`: three.js board with simple shapes, one human against the bot, fog enforced by `view`.
 5. `playtest-kit`: the prototype online, a one-tap note after each match.
 
-Phase 0 results and the simulator: rulebook v0.1 and the `sim-v0` folder in the project files.
+Phase 0 results: rulebook v0.1 (the Python simulator lives in the project files). Simulation reports: [docs/simulation](simulation/).
