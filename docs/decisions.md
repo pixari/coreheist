@@ -1,0 +1,16 @@
+# Decisions
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-12-18 | Classic turns (each side moves its whole squad), no alternating activations | Alternating activations felt bad in the first attempt |
+| 2026-12-18 | Units are chosen apart from the deck; the deck holds only special cards | Keeps the deck simple |
+| 2026-12-18 | One card per turn, no energy | Simplicity |
+| 2026-12-18 | The only randomness is the card draw; combat has no dice | Uncertainty comes from the fog and the draw |
+| 2026-12-18 | 1 v 1 between people; the bot exists for tests and practice | |
+| 2026-12-18 | Browser first, designed for mobile; PWA before stores | Reach and iteration speed |
+| 2026-12-18 | Live matches with a timer in v1; asynchronous later | |
+| 2026-12-18 | Map 17 × 11 | Fog: a squad sees about a third of the map; 21 × 13 is too long |
+| 2026-12-18 | Core 6 tiles from the base, 16 turns, Guardian 1 damage and move 3, the first player activates one unit on turn 1 | Phase 0 simulation: captures from 2% to ~60%, first player 44–51%, classes 44–55% |
+| 2026-12-18 | Phase 0 runs in simulation, not on paper; the owner plays alone against the bot in Phase 1 | Owner's choice |
+| 2026-12-18 | TypeScript everywhere; three.js (WebGPU) client; Colyseus self-hosted for Phase 2 | One rules library shared by client, server, simulator; strong visuals in the browser |
+| 2026-12-18 | Art direction open (the three.js toon chess was liked, but not necessarily cartoonish) | Decided in an art phase with visual tests |
