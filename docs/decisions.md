@@ -14,3 +14,5 @@
 | 2026-12-18 | Phase 0 runs in simulation, not on paper; the owner plays alone against the bot in Phase 1 | Owner's choice |
 | 2026-12-18 | TypeScript everywhere; three.js (WebGPU) client; Colyseus self-hosted for Phase 2 | One rules library shared by client, server, simulator; strong visuals in the browser |
 | 2026-12-18 | Art direction open (the three.js toon chess was liked, but not necessarily cartoonish) | Decided in an art phase with visual tests |
+| 2026-12-18 | Two maps in play (`alpha`, `bravo` = Phase 0 maps m3, m4) | With the pedestal 6 tiles in, Phase 0 map m2 has only two disjoint routes; m0 starts at 44% for the first side; m1 has 31% draws |
+| 2026-12-18 | Decoys take a class chosen by their owner; a card on a tile with a hidden enemy is spent with no effect; Throw ignores enemies the thrower cannot see | No rule may reveal hidden information by being rejected |

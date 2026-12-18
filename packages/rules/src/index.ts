@@ -2,6 +2,15 @@
  * @coreheist/rules: the single source of truth for the game's rules.
  *
  * Pure and deterministic. The client, the server and the simulator all import it;
- * none of them re-implements a rule. The engine itself arrives with the `rules-engine` change.
+ * none of them re-implements a rule.
  */
 export const RULESET_VERSION = '0.1';
+
+export { apply, createMatch, moveBudget, paths, RulesError, validateDeck, validateSquad } from './engine.ts';
+export { view } from './view.ts';
+export type { CoreView, EnemyView, MatchView, OwnUnitView } from './view.ts';
+export { disjointRoutes, key, MapError, neighbours, parseBoard, same, steps, tileAt } from './board.ts';
+export { lineOfSight, seenTiles } from './sight.ts';
+export { MAPS } from './maps.ts';
+export { CARD_IDS, CLASS_IDS, CLASSES, RULES } from './ruleset.ts';
+export * from './types.ts';

@@ -16,4 +16,4 @@ rules:
     - State what each player sees of anything the change adds, and why it derives from view(state, side).
   tasks:
     - A change that touches a rule number includes a simulation report task (before and after).
-    - The last task is "Owner tries it": what the owner should do or play to accept the change.
+    - "The last task is \"Owner tries it\", saying what the owner should do or play to accept the change."
