@@ -32,7 +32,11 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 ## Where notes are kept
 
 - On the deployed server: one JSON line per note in `/data/notes.jsonl`. Read them with
-  `curl -H "Authorization: Bearer $NOTES_TOKEN" https://<domain>/api/notes`.
+  `curl -H "Authorization: Bearer $NOTES_TOKEN" https://<domain>/api/notes` (or open
+  `https://<domain>/api/notes?key=<token>` in a browser).
+- After a gate, mark the notes as read: `curl -X POST -H "Authorization: Bearer $NOTES_TOKEN"
+  https://<domain>/api/notes/archive`. They move to `/data/archive/` (never deleted), so
+  `/api/notes` then shows only new notes. Read archived notes with `/api/notes?archived=1`.
 - On the claude.ai page: in the page's database, collection `playtest`. Claude reads it with the
   artifact database tools (`db_list` on the page, collection `playtest`).
 - Locally: in the browser's local storage, key `coreheist.notes`. Copy it from the browser's

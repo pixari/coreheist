@@ -3,9 +3,13 @@
  * No dependencies, so the container needs only Node. Run with `node server/serve.ts`.
  *
  * Environment: PORT (3000), STATIC_DIR (../dist), NOTES_DIR (./data), NOTES_TOKEN (required to read notes).
+ *
+ * Notes: `POST /api/notes` appends one. With the token: `GET /api/notes` reads the new ones,
+ * `POST /api/notes/archive` moves them to `archive/` (nothing is ever deleted), and
+ * `GET /api/notes?archived=1` reads the archived ones.
  */
 import { createReadStream } from 'node:fs';
-import { appendFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 
@@ -67,6 +71,7 @@ async function serveFile(res: ServerResponse, root: string, urlPath: string): Pr
 
 export function serve(opts: ServeOptions): Server {
   const notesFile = join(opts.notesDir, 'notes.jsonl');
+  const archiveDir = join(opts.notesDir, 'archive');
   return createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://local');
@@ -83,14 +88,27 @@ export function serve(opts: ServeOptions): Server {
         await appendFile(notesFile, JSON.stringify({ ...note, receivedAt: new Date().toISOString() }) + '\n');
         return send(res, 201, 'saved');
       }
-      if (url.pathname === '/api/notes' && req.method === 'GET') {
+      const authorized = (): boolean => {
         const given = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key');
-        if (!opts.token || given !== opts.token) return send(res, 401, 'unauthorized');
-        try {
-          return send(res, 200, await readFile(notesFile, 'utf8'), 'application/x-ndjson');
-        } catch {
-          return send(res, 200, '', 'application/x-ndjson');
+        return !!opts.token && given === opts.token;
+      };
+      if (url.pathname === '/api/notes' && req.method === 'GET') {
+        if (!authorized()) return send(res, 401, 'unauthorized');
+        if (url.searchParams.get('archived') === '1') {
+          const files = (await readdir(archiveDir).catch(() => [] as string[])).filter((f) => f.endsWith('.jsonl')).sort();
+          const parts = await Promise.all(files.map((f) => readFile(join(archiveDir, f), 'utf8')));
+          return send(res, 200, parts.join(''), 'application/x-ndjson');
         }
+        return send(res, 200, await readFile(notesFile, 'utf8').catch(() => ''), 'application/x-ndjson');
+      }
+      if (url.pathname === '/api/notes/archive' && req.method === 'POST') {
+        if (!authorized()) return send(res, 401, 'unauthorized');
+        const current = await readFile(notesFile, 'utf8').catch(() => '');
+        const count = current.split('\n').filter((l) => l.trim()).length;
+        if (!count) return send(res, 200, 'archived 0 notes');
+        await mkdir(archiveDir, { recursive: true });
+        await rename(notesFile, join(archiveDir, `notes-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`));
+        return send(res, 200, `archived ${count} notes`);
       }
       if (url.pathname.startsWith('/api/')) return send(res, 404, 'not found');
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');

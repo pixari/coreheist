@@ -13,10 +13,13 @@
 
 - [x] 3.1 Units done and End turn; attack reach and attack after a move; carrier and stolen core banners, glowing base; card mode
 
+- [x] 3.2 From the owner's notes (2026-12-18): the "all units acted" banner ends the turn on click; the card-mode banner hides after the card resolves (its class collided with the hand cards' `.card` style); Aim is refused on a unit that has already attacked; a clear message when a unit has no attack left; the squad panel says how returns work
+- [x] 3.3 Notes archive on the server (`POST /api/notes/archive`, `?archived=1`), never deleting
+
 ## 4. Hosting
 
 - [x] 4.1 `server/serve.ts` (static files, notes, health) with tests; Dockerfile; CI builds the image
-- [ ] 4.2 Owner sets up Coolify (steps in `docs/playtest.md`); hosted claude.ai page republished
+- [x] 4.2 Owner sets up Coolify (steps in `docs/playtest.md`); hosted claude.ai page republished
 - [ ] 4.3 `pnpm check`, browser smoke test, `openspec validate --all --strict` green
 
 ## 5. Close

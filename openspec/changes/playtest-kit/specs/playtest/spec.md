@@ -25,6 +25,13 @@ Notes SHALL be stored on the game server when the client is served by it, in the
 - **WHEN** the client is served by the game server
 - **THEN** notes are appended to its notes file, and listing them without the token is refused
 
+### Requirement: Notes are archived, never deleted
+The game server SHALL let the token holder move the current notes to an archive, so that later readings show only new notes. Archived notes SHALL stay readable with the token, and the server SHALL offer no way to delete a note.
+
+#### Scenario: Notes read at a gate
+- **WHEN** the token holder archives the notes after a gate and a new note arrives
+- **THEN** the notes list shows only the new note, and the archived list still shows the earlier ones
+
 ### Requirement: Deployment from main
 The repository SHALL build one container image that serves the client and the notes, and CI SHALL build it on every change.
 
