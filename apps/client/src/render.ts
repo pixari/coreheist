@@ -10,7 +10,7 @@ export const COLORS = {
   enemy: 0xff7a45,
   open: 0xd9d4c7,
   slow: 0x8f7f5c,
-  high: 0xa9b4c2,
+  high: 0xc29a5b,
   terminal: 0x3fd0e0,
   leap: 0xff9f43,
   wall: 0x3b3f48,
@@ -151,6 +151,13 @@ export class BoardScene {
         m.userData = { pos: p };
         this.#board.add(m);
         this.#tiles.push(m);
+        if (t === 'high') {
+          // A low obstacle you can climb: a crate with a bright rim, unlike the dark walls.
+          const rim = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0xffe2a8 }));
+          rim.scale.copy(m.scale);
+          rim.position.copy(m.position);
+          this.#board.add(rim);
+        }
       }
     }
     for (const [i, ped] of b.pedestals.entries()) {

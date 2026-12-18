@@ -62,3 +62,19 @@ Both maps keep their routes (alpha 3, bravo 4 tile-disjoint routes per side).
   bonus, and prefers it slightly to walking.
 - Attackers take a detour of up to 4 steps over a terminal they have not used yet when the hand has
   fewer than five cards.
+
+## Follow-up: low obstacles you can climb (same day)
+
+In play the owner tried to climb the dark blocks: four high tiles on the flanks were too few and too
+hard to see. Four wall tiles per map (two and their mirrors) became high ground, drawn as sand-coloured
+crates with a bright rim; the tall dark blocks stay walls.
+
+| Map | Walls turned into high ground (and mirror) | Captures | Elim. | Draws | Starting side | Spread | Runner | Scout | Guard |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| alpha | (9,0) (12,2) | 67.2% | 17.8% | 15.0% | 46.1% | 31.9% | 58.7% | 43.9% | 46.6% |
+| bravo | (7,0) (12,2) | 57.8% | 26.2% | 16.1% | 44.5% | 34.3% | 57.0% | 45.7% | 47.1% |
+
+Tried and dropped: turning walls next to the centre into high ground ((4,3) and (10,2)/(4,4)) opened
+the middle again: spread fell to 18–28% and bravo's draws went over 20%.
+Bravo now passes the capture target (≥ 50%) for the first time; Runner squads stay a little strong
+(57–59%) and the starting side on bravo is at 44.5%.

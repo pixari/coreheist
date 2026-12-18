@@ -327,7 +327,7 @@ function rulesPanel(): void {
         'A downed unit skips one turn and comes back at base. From turn 10 on, downed units do not come back.',
         'From turn 9, each side sees the enemy carrier wherever it is. After 16 turns each, the match is a draw.',
         'One card per turn. You draw one card each turn and may hold five.',
-        'High ground (raised grey tiles) costs two steps to climb. From up there a unit sees 2 tiles farther and over walls, and enemies see it over walls too.',
+        'Low obstacles (sand-coloured crates with a bright rim) can be climbed; the tall dark blocks are walls. Climbing costs two steps. From up there a unit sees 2 tiles farther and over walls, and enemies see it over walls too.',
         'Leap: a unit that starts on high ground can jump down up to 2 tiles (orange) instead of moving; its attack right after counts as a surprise. Click an enemy in reach to leap and strike.',
         'Terminals (glowing cyan tiles): each of your units standing on one at the end of your turn draws you a card.',
       ].map((t) => el('li', {}, t)),
