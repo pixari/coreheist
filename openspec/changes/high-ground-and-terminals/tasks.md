@@ -13,10 +13,13 @@
 - [x] 2.3 Metric: spread (a unit at least 5 tiles from its nearest ally)
 - [x] 2.4 Report before and after; pick the variant; replace the layouts
 
+- [x] 2.5 After the first try: four walls per map become climbable low obstacles (report, follow-up section)
+
 ## 3. Prototype
 
 - [x] 3.1 High ground raised in 3D, terminals marked; leap offered on click
 - [x] 3.2 Rules panel and log texts
+- [x] 3.3 Low obstacles drawn as sand-coloured crates with a bright rim, unlike walls
 
 ## 4. Try
 
