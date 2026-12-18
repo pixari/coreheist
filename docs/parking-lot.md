@@ -7,3 +7,15 @@ Ideas that are not for now. Each is reopened only at a gate.
 - Native apps in the stores.
 - A learned bot (self-play).
 - More classes beyond Runner, Scout, Guardian.
+
+Proposed after the first playtest (2026-12-18), against "everyone pushes head-on together":
+
+- Noise: running or leaping shows a "?" on the tile to the enemy through fog; walking slowly is silent.
+- A pulsing core: the carrier is revealed every 2 turns, not only from the alarm.
+- Secret orders: each turn both sides pick a hidden squad order (assault, ambush, retreat) with a small bonus.
+- Decoy pedestal: one real core and one fake; the enemy learns which only on arrival.
+- Levers: a lever on a flank opens a shortcut to the enemy core for 2 turns.
+- Map events: a wall collapses at turn 6, lights go out (sight −1) at turn 8.
+- One signature move per class: Runner slides past an enemy, Guardian shoves one tile, Scout marks an enemy for the squad.
+- Last stand: the last unit standing gets +1 move.
+- Slow-motion replay of the decisive moment at the end of the match.
