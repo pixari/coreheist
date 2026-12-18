@@ -8,6 +8,9 @@ import { Session } from './session.ts';
 import { el, randomChoices, showSetup, toConfig } from './setup.ts';
 import type { Choices } from './setup.ts';
 import { CARD_NAMES, CARD_TEXT, describe, Names, resultText } from './text.ts';
+import { BUILD } from './build.ts';
+import { localStore, pageStore, serverStore, TAGS } from './notes.ts';
+import type { MatchRecord, Note, NoteStore, Tag } from './notes.ts';
 
 const BOT_STEP_MS = 380;
 
@@ -23,6 +26,75 @@ let names = new Names();
 let last: Choices = randomChoices(rng);
 let botTimer: number | null = null;
 let toastTimer: number | null = null;
+
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+let store: NoteStore = localStore(browserStorage());
+const runtime = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude;
+void serverStore(window.fetch.bind(window)).then((s) => { if (s) store = s; }).catch(() => undefined);
+void pageStore(runtime).then((s) => { if (s) store = s; }).catch(() => undefined);
+
+function record(): MatchRecord | null {
+  if (!session) return null;
+  return { build: BUILD, config: session.config, result: session.result, turns: session.turns(), intents: session.intents() };
+}
+
+async function saveNote(note: Omit<Note, 'record' | 'at'>): Promise<boolean> {
+  const r = record();
+  if (!r) return false;
+  try {
+    await store.save({ ...note, at: new Date().toISOString(), record: r });
+    toast(`Note saved ${store.where}.`);
+    return true;
+  } catch {
+    toast('Could not save the note.');
+    return false;
+  }
+}
+
+/** Fun 1–5, tags and a sentence: the parts shared by the end-of-match note and a remark. */
+function noteFields(): { node: HTMLElement; read: () => { fun?: number; tags: Tag[]; text?: string } } {
+  let fun: number | undefined;
+  const tags = new Set<Tag>();
+  const funRow = el('div', { className: 'row' }, 'Fun:');
+  const funButtons = [1, 2, 3, 4, 5].map((n) => {
+    const b = el('button', { className: 'choice', onclick: () => { fun = n; funButtons.forEach((x, i) => x.classList.toggle('on', i + 1 === n)); } }, String(n));
+    return b;
+  });
+  funRow.append(...funButtons);
+  const tagRow = el('div', { className: 'row' });
+  for (const t of TAGS) {
+    const b = el('button', { className: 'choice', onclick: () => { if (tags.has(t)) tags.delete(t); else tags.add(t); b.classList.toggle('on', tags.has(t)); } }, t);
+    tagRow.append(b);
+  }
+  const text = el('textarea', { rows: 2, placeholder: 'Anything else? (optional)', className: 'note-text' });
+  text.id = 'note-text';
+  return {
+    node: el('div', { className: 'note' }, funRow, tagRow, text),
+    read: () => ({ ...(fun ? { fun } : {}), tags: [...tags], ...(text.value.trim() ? { text: text.value.trim() } : {}) }),
+  };
+}
+
+function remarkPanel(): void {
+  if (!session) return;
+  const root = $('remark');
+  const fields = noteFields();
+  root.replaceChildren(
+    el('h1', {}, 'A note about this moment'),
+    el('p', {}, `Saved with the match so far, ${store.where}.`),
+    fields.node,
+    el('div', { className: 'actions' },
+      el('button', { onclick: () => { root.hidden = true; } }, 'Cancel'),
+      el('button', { className: 'primary', onclick: () => { void saveNote({ kind: 'remark', ...fields.read() }); root.hidden = true; } }, 'Save note'),
+    ),
+  );
+  root.hidden = false;
+}
 
 function resize(): void {
   scene.resize(window.innerWidth, window.innerHeight);
@@ -45,7 +117,24 @@ function hint(v: MatchView): string {
   if (input.passing) return 'Click an adjacent ally to hand over the core.';
   if (v.first === v.side && v.turn.number[v.side] === 1) return 'First turn: as the starting side you activate one unit only.';
   if (!input.selected) return 'Select a unit. Right-drag to rotate, wheel to zoom. E ends the turn.';
-  return 'Green: move. Red: attack. Then pick another unit, or end the turn.';
+  return 'Green: move. Red tile: attack now. Red frame: move next to it and attack. Attacks are never diagonal.';
+}
+
+function drawBanner(v: MatchView, allDone: boolean): void {
+  const b = $('banner');
+  const show = (cls: string, text: string): void => {
+    b.className = cls;
+    b.textContent = text;
+    b.hidden = false;
+  };
+  b.hidden = true;
+  if (v.result || !v.turn.own) return;
+  if (input.card) return show('card', `Playing ${CARD_NAMES[input.card]}: click a purple tile for the target. Esc or the card again cancels.`);
+  if (v.units.some((u) => u.carrying && u.pos)) return show('carry', 'You have the enemy core! Run it home: step on a gold tile of your base to win.');
+  const mine = v.cores[v.side];
+  if (mine.at === 'unit' || mine.at === 'carried') return show('stolen', 'Your core was stolen! Find the carrier and take it down before it reaches its base.');
+  if (mine.at === 'ground') return show('stolen', 'Your core is on the ground: step on it to bring it back.');
+  if (allDone) return show('done', 'All your units have acted. End the turn.');
 }
 
 function drawSquad(v: MatchView): void {
@@ -57,18 +146,19 @@ function drawSquad(v: MatchView): void {
       ? u.returnsAt === -1 ? 'out' : `down, back on turn ${u.returnsAt}`
       : [u.carrying && 'carries the core', u.shielded && 'shield', u.silent && 'silent'].filter(Boolean).join(', ');
     const done = v.turn.own ? !canAct(v, u) : false;
+    const state = !v.turn.own || !u.pos ? null : done ? el('span', { className: 'state' }, 'done') : el('span', { className: 'state ready' }, 'ready');
     const row = el(
       'div',
       { className: `unit${input.selected === u.id ? ' selected' : ''}${done ? ' done' : ''}`, onclick: () => handle(clickSquad(v, input, u.id)) },
-      el('div', {}, el('div', {}, CLASS_NAMES[u.cls]), el('div', { className: 'tag' }, status || `move ${k.move} · sight ${k.sight}`)),
-      el('div', { className: 'hp' }, '●'.repeat(Math.max(0, u.hp)) + '○'.repeat(Math.max(0, k.hp - u.hp))),
+      el('div', {}, el('div', {}, CLASS_NAMES[u.cls], ' ', ...(u.carrying ? [el('span', { className: 'state carry' }, 'has the core')] : [])), el('div', { className: 'tag' }, status || `move ${k.move} · sight ${k.sight}`)),
+      el('div', {}, el('div', { className: 'hp' }, '●'.repeat(Math.max(0, u.hp)) + '○'.repeat(Math.max(0, k.hp - u.hp))), ...(state ? [state] : [])),
     );
     root.append(row);
     if (input.selected === u.id && u.carrying && v.turn.own && canAct(v, u)) {
       root.append(el('div', { className: 'unit-actions' }, el('button', { onclick: () => { input = { ...input, passing: true }; refresh(); } }, 'Pass the core')));
     }
   }
-  root.append(el('p', { className: 'backend' }, `Renderer: ${scene.backend}`));
+  root.append(el('p', { className: 'backend' }, `Renderer: ${scene.backend} · build ${BUILD}`));
 }
 
 function drawHand(v: MatchView): void {
@@ -125,20 +215,31 @@ function refresh(): void {
     return `${whose}: carried`;
   };
   $('cores').textContent = `${coreText(v.side)} · ${coreText(v.side === 0 ? 1 : 0)} · cards in deck ${v.deckSize} · bot hand ${v.opponent.handSize}`;
-  ($('end-turn') as HTMLButtonElement).disabled = !own || own.mustDiscard > 0;
+  const allDone = !!own && own.mustDiscard === 0 && !v.units.some((u) => canAct(v, u));
+  const endTurn = $('end-turn') as HTMLButtonElement;
+  endTurn.disabled = !own || own.mustDiscard > 0;
+  endTurn.classList.toggle('ready', allDone && !v.result);
   $('hint').textContent = hint(v);
+  drawBanner(v, allDone);
+  document.body.classList.toggle('card-mode', input.card !== null);
   drawSquad(v);
   drawHand(v);
   drawLog(v);
-  scene.update(v, highlights(v, input), input.selected);
+  const carrying = v.units.some((u) => u.carrying && u.pos);
+  scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
   if (v.result) showResult(v);
 }
 
-function send(intent: Intent): void {
+function send(intent: Intent, then?: Intent): void {
   if (!session) return;
-  const r = session.submit(intent);
+  let r = session.submit(intent);
+  if (r.ok && then && !session.result) r = session.submit(then);
   if (!r.ok) toast(ERRORS[r.error] ?? r.error);
-  if (intent.type === 'endTurn' && r.ok) input = IDLE;
+  if (intent.type === 'endTurn' && r.ok) input = { ...IDLE, decoyLook: input.decoyLook };
+  // A unit with nothing left to do is no longer selected.
+  const v = session.view();
+  const sel = v.units.find((u) => u.id === input.selected);
+  if (sel && !canAct(v, sel)) input = { ...input, selected: null, passing: false };
   refresh();
   if (r.ok && !session.isHumanTurn()) runBot();
 }
@@ -146,7 +247,7 @@ function send(intent: Intent): void {
 function handle(o: Outcome): void {
   input = o.state;
   if (o.hint) toast(o.hint);
-  if (o.intent) send(o.intent);
+  if (o.intent) send(o.intent, o.then);
   else refresh();
 }
 
@@ -170,12 +271,30 @@ function showResult(v: MatchView): void {
   if (!r) return;
   const root = $('result');
   if (!root.hidden) return;
+  let again: boolean | undefined;
+  const againRow = el('div', { className: 'row' }, 'Play again?');
+  const againButtons = [true, false].map((yes) =>
+    el('button', { className: 'choice', onclick: () => { again = yes; againButtons.forEach((b, i) => b.classList.toggle('on', i === (yes ? 0 : 1))); } }, yes ? 'Yes, another one' : 'Not now'),
+  );
+  againRow.append(...againButtons);
+  const fields = noteFields();
+  const finish = async (next: () => void, save: boolean): Promise<void> => {
+    if (save) await saveNote({ kind: 'match', ...(again === undefined ? {} : { again }), ...fields.read() });
+    root.hidden = true;
+    next();
+  };
+  const toSetup = (): void => { hud.hidden = true; showSetup($('setup'), last, rng, start); };
   root.replaceChildren(
     el('h1', {}, resultText(v, r)),
-    el('p', {}, `Ended on turn ${r.turn}.`),
+    el('p', {}, `Ended on turn ${r.turn}. A quick note helps decide what to fix (saved ${store.where}).`),
+    againRow,
+    fields.node,
     el('div', { className: 'actions' },
-      el('button', { onclick: () => { root.hidden = true; hud.hidden = true; showSetup($('setup'), last, rng, start); } }, 'Change setup'),
-      el('button', { className: 'primary', onclick: () => { root.hidden = true; start(last); } }, 'Play again'),
+      el('button', { onclick: () => void finish(toSetup, false) }, 'Skip note'),
+      el('span', { className: 'row' },
+        el('button', { onclick: () => void finish(toSetup, true) }, 'Save, change setup'),
+        el('button', { className: 'primary', onclick: () => void finish(() => start(last), true) }, 'Save, play again'),
+      ),
     ),
   );
   window.setTimeout(() => { root.hidden = false; }, 900);
@@ -230,12 +349,13 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => scene.setHover(session ? scene.pick(e.clientX, e.clientY) : null));
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
-  if (!session) return;
+  if (!session || e.target instanceof HTMLTextAreaElement) return;
   if (e.key === 'Escape') { input = { ...IDLE, decoyLook: input.decoyLook }; refresh(); }
   if ((e.key === 'e' || e.key === 'E') && session.isHumanTurn()) send({ type: 'endTurn' });
 });
 $('end-turn').addEventListener('click', () => send({ type: 'endTurn' }));
 $('rules-btn').addEventListener('click', rulesPanel);
+$('note-btn').addEventListener('click', remarkPanel);
 window.addEventListener('resize', resize);
 
 function clickAt(p: Pos): void {

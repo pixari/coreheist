@@ -32,5 +32,7 @@ jobs:
           pnpm --filter @coreheist/client build
           pnpm --filter @coreheist/client exec playwright install --with-deps chromium
           pnpm --filter @coreheist/client e2e
+      - name: The production image builds
+        run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -t coreheist .
       - name: OpenSpec specs are valid
         run: npx -y @fission-ai/openspec@2.4.1 validate --all --strict --no-interactive

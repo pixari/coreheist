@@ -17,6 +17,7 @@ export const COLORS = {
   pass: 0xffd23f,
   target: 0xb48cff,
   hover: 0xffffff,
+  goal: 0xffd23f,
   smoke: 0x9aa0a6,
   barricade: 0x7a5230,
   background: 0x14171d,
@@ -50,6 +51,7 @@ export class BoardScene {
   readonly #tiles: THREE.Mesh[] = [];
   readonly #hover: THREE.Mesh;
   #tweens: Tween[] = [];
+  #pulse: THREE.MeshBasicMaterial[] = [];
   #width = 0;
   #height = 0;
   #data: Board | null = null;
@@ -209,7 +211,7 @@ export class BoardScene {
   }
 
   /** Redraws everything that changes during a match. */
-  update(v: MatchView, h: Highlights, selected: string | null): void {
+  update(v: MatchView, h: Highlights, selected: string | null, goal: readonly Pos[] = []): void {
     const alive = new Set<string>();
     for (const u of v.units) {
       if (!u.pos) continue;
@@ -252,6 +254,20 @@ export class BoardScene {
     }
     for (const m of h.moves) flat(m.to, COLORS.move, 0.45);
     for (const p of h.attacks) flat(p, COLORS.attack, 0.6);
+    for (const p of h.reach) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.48, 4, 1, Math.PI / 4), new THREE.MeshBasicMaterial({ color: COLORS.attack, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(this.#at(p, 0.03));
+      this.#overlay.add(ring);
+    }
+    this.#pulse = [];
+    for (const p of goal) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.96), new THREE.MeshBasicMaterial({ color: COLORS.goal, transparent: true, opacity: 0.6, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.copy(this.#at(p, 0.014));
+      this.#overlay.add(m);
+      this.#pulse.push(m.material);
+    }
     for (const p of h.passes) flat(p, COLORS.pass, 0.6);
     for (const p of h.targets) flat(p, COLORS.target, 0.35);
 
@@ -324,6 +340,7 @@ export class BoardScene {
       tw.obj.position.lerpVectors(tw.from, tw.to, k * k * (3 - 2 * k));
       return k < 1;
     });
+    for (const m of this.#pulse) m.opacity = 0.45 + 0.35 * Math.sin(t / 220);
     this.#controls.update();
     this.renderer.render(this.#scene, this.#camera);
   }

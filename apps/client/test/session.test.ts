@@ -17,7 +17,7 @@ describe('session', () => {
   it('exposes the person view and nothing else', () => {
     const s = new Session(CONFIG);
     const keys = Object.keys(s).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(s)));
-    expect(keys.sort()).toEqual(['botStep', 'config', 'constructor', 'human', 'isHumanTurn', 'result', 'submit', 'view'].sort());
+    expect(keys.sort()).toEqual(['botStep', 'config', 'constructor', 'human', 'intents', 'isHumanTurn', 'result', 'submit', 'turns', 'view'].sort());
     expect(s.view().side).toBe(0);
     expect(JSON.stringify(s)).not.toContain('rng');
   });
@@ -42,6 +42,25 @@ describe('session', () => {
     }
     expect(s.result).not.toBeNull();
     expect(s.view().result).toEqual(s.result);
+  });
+
+  it('replays a recorded match to the same end', () => {
+    const s = new Session(CONFIG);
+    for (let i = 0; i < 200 && !s.result; i++) {
+      untilHuman(s);
+      if (s.result) break;
+      const v = s.view();
+      if (v.turn.own!.mustDiscard > 0) { s.submit({ type: 'discard', card: v.hand[0]! }); continue; }
+      // Move the first unit that can, one step to the right, then end the turn.
+      const u = v.units.find((x) => x.pos && x.moveLeft > 0);
+      if (u?.pos) s.submit({ type: 'move', unit: u.id, to: { x: u.pos.x + 1, y: u.pos.y } });
+      s.submit({ type: 'endTurn' });
+    }
+    expect(s.result).not.toBeNull();
+    const again = Session.replay(CONFIG, s.intents());
+    expect(again.result).toEqual(s.result);
+    expect(again.turns()).toBe(s.turns());
+    expect(again.view()).toEqual(s.view());
   });
 
   it('reports engine errors without changing the view', () => {

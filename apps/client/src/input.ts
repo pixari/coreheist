@@ -17,6 +17,8 @@ export const IDLE: InputState = { selected: null, card: null, passing: false, de
 export interface Outcome {
   readonly state: InputState;
   readonly intent?: Intent;
+  /** Sent after `intent`, if `intent` was accepted (move then attack). */
+  readonly then?: Intent;
   /** A hint for the person, when nothing was sent. */
   readonly hint?: string;
 }
@@ -40,7 +42,14 @@ function selectedUnit(v: MatchView, s: InputState): OwnUnitView | undefined {
 export function canAct(v: MatchView, u: OwnUnitView): boolean {
   const own = v.turn.own;
   if (!own || !u.pos) return false;
-  if (own.active === u.id) return u.moveLeft > 0 || own.attacksLeft > 0;
+  if (own.active === u.id) {
+    if (u.moveLeft > 0) return true;
+    if (own.attacksLeft <= 0) return false;
+    // Out of moves: it can still act only on what stands right next to it.
+    const pos = u.pos;
+    const next = (p: Pos): boolean => steps(p, pos) === 1;
+    return v.enemies.some((e) => next(e.pos)) || (u.carrying && v.units.some((a) => a.id !== u.id && a.pos !== null && next(a.pos)));
+  }
   if (own.activated.includes(u.id)) return false;
   const firstTurn = v.first === v.side && v.turn.number[v.side] === 1;
   return !(firstTurn && own.activated.length >= 1);
@@ -49,12 +58,14 @@ export function canAct(v: MatchView, u: OwnUnitView): boolean {
 export interface Highlights {
   readonly moves: readonly MoveOption[];
   readonly attacks: readonly Pos[];
+  /** Enemies the selected unit can attack after a move: clicking one moves next to it and attacks. */
+  readonly reach: readonly Pos[];
   readonly passes: readonly Pos[];
   /** Tiles a pending card may target. */
   readonly targets: readonly Pos[];
 }
 
-const NONE: Highlights = { moves: [], attacks: [], passes: [], targets: [] };
+const NONE: Highlights = { moves: [], attacks: [], reach: [], passes: [], targets: [] };
 
 function attacksLeftFor(v: MatchView, u: OwnUnitView): number {
   const own = v.turn.own;
@@ -130,12 +141,20 @@ export function highlights(v: MatchView, s: InputState): Highlights {
   const pos = u.pos;
   const adjacent = (p: Pos): boolean => steps(p, pos) === 1;
   if (s.passing) return { ...NONE, passes: v.units.flatMap((a) => (a.pos && adjacent(a.pos) ? [a.pos] : [])) };
+  const moves = moveOptions(v, u.id);
+  const canAttack = attacksLeftFor(v, u) > 0;
   return {
-    moves: moveOptions(v, u.id),
-    attacks: attacksLeftFor(v, u) > 0 ? v.enemies.filter((e) => adjacent(e.pos)).map((e) => e.pos) : [],
+    moves,
+    attacks: canAttack ? v.enemies.filter((e) => adjacent(e.pos)).map((e) => e.pos) : [],
+    reach: canAttack ? v.enemies.filter((e) => !adjacent(e.pos) && attackSpot(moves, e.pos)).map((e) => e.pos) : [],
     passes: [],
     targets: [],
   };
+}
+
+/** The cheapest reachable tile orthogonally next to `target`: attacks are never diagonal. */
+export function attackSpot(moves: readonly MoveOption[], target: Pos): MoveOption | undefined {
+  return [...moves].filter((m) => steps(m.to, target) === 1).sort((a, b) => a.cost - b.cost)[0];
 }
 
 /** The person clicked a tile of the board. */
@@ -157,6 +176,11 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
   const h = highlights(v, s);
   const enemy = enemyAt(v, p);
   if (enemy && h.attacks.some((a) => same(a, p))) return { state: s, intent: { type: 'attack', unit: u.id, target: enemy.id } };
+  if (enemy && h.reach.some((a) => same(a, p))) {
+    const spot = attackSpot(h.moves, p) as MoveOption;
+    return { state: s, intent: { type: 'move', unit: u.id, to: spot.to }, then: { type: 'attack', unit: u.id, target: enemy.id } };
+  }
+  if (enemy) return { state: s, hint: 'Out of reach: attacks hit only an enemy right next to the unit, not diagonally.' };
   if (h.moves.some((m) => same(m.to, p))) return { state: s, intent: { type: 'move', unit: u.id, to: p } };
   return { state: { ...s, selected: null } };
 }

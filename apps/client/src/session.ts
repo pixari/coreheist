@@ -25,6 +25,7 @@ export class Session {
   #state: MatchState;
   readonly #bot: Bot;
   #botRejections = 0;
+  readonly #intents: Intent[] = [];
 
   constructor(config: SessionConfig) {
     this.config = config;
@@ -55,7 +56,33 @@ export class Session {
     const r = apply(this.#state, this.human, intent);
     if (!r.ok) return { ok: false, error: r.error };
     this.#state = r.state;
+    this.#intents.push(intent);
     return { ok: true };
+  }
+
+  /** The person's accepted intents so far, in order: with the config, they replay the match. */
+  intents(): readonly Intent[] {
+    return [...this.#intents];
+  }
+
+  /** Highest turn number reached by either side. */
+  turns(): number {
+    return Math.max(...this.#state.turnNumber);
+  }
+
+  /** Plays a recorded match again: the bot answers exactly as it did. */
+  static replay(config: SessionConfig, intents: readonly Intent[]): Session {
+    const s = new Session(config);
+    let i = 0;
+    for (let guard = 0; guard < 100_000 && !s.result; guard++) {
+      if (s.isHumanTurn()) {
+        const next = intents[i++];
+        if (!next) break;
+        const r = s.submit(next);
+        if (!r.ok) throw new Error(`replay diverged at intent ${i - 1}: ${r.error}`);
+      } else s.botStep();
+    }
+    return s;
   }
 
   /** Plays one intent of the bot's turn. Returns false when it is not the bot's turn. */
