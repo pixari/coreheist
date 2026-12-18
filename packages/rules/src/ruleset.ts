@@ -1,0 +1,47 @@
+import type { CardId, ClassId } from './types.ts';
+
+export interface ClassStats {
+  readonly hp: number;
+  readonly move: number;
+  readonly sight: number;
+  readonly damage: number;
+}
+
+/** Rules v0.1 (Phase 0 simulation, 2026-12-18). */
+export const CLASSES: Readonly<Record<ClassId, ClassStats>> = {
+  runner: { hp: 3, move: 4, sight: 3, damage: 1 },
+  scout: { hp: 3, move: 3, sight: 5, damage: 1 },
+  guard: { hp: 5, move: 3, sight: 3, damage: 1 },
+};
+
+export const CLASS_IDS: readonly ClassId[] = ['runner', 'scout', 'guard'];
+
+export const CARD_IDS: readonly CardId[] = [
+  'sprint', 'throw', 'quickReturn', 'scan', 'decoy', 'silence',
+  'smoke', 'barricade', 'aim', 'assault', 'shield', 'medkit',
+];
+
+export const RULES = {
+  squadSize: 3,
+  maxSameClass: 2,
+  deckSize: 8,
+  maxCopies: 2,
+  startHand: 3,
+  handLimit: 5,
+  turnLimit: 16,
+  pedestalFromEdge: 6,
+  surpriseBonus: 1,
+  carrierSlowdown: 1,
+  /** Own turns skipped by a downed unit before it returns. */
+  downTurns: 1,
+  alarmRevealTurn: 9,
+  alarmNoReturnTurn: 10,
+  sprintBonus: 2,
+  throwRange: 3,
+  scanRadius: 2,
+  decoyRange: 3,
+  decoyTurns: 2,
+  smokeRange: 4,
+  aimBonus: 1,
+  medkitHeal: 2,
+} as const;
