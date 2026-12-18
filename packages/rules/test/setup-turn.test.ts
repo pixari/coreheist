@@ -32,13 +32,14 @@ describe('match-setup', () => {
     expect(s.hands[s.first]).toHaveLength(4); // three, plus the draw of its first turn
   });
 
-  it('lets the first player activate only one unit in its first turn', () => {
+  it('lets the first player activate only two units in its first turn', () => {
     let s = match();
     const side = s.first;
-    const [a, b] = s.units.filter((u) => u.side === side);
+    const [a, b, c] = s.units.filter((u) => u.side === side);
     const dx = side === 0 ? 1 : -1;
     s = ok(s, side, { type: 'move', unit: a!.id, to: at(a!.pos!.x + dx, a!.pos!.y) });
-    expect(err(s, side, { type: 'move', unit: b!.id, to: at(b!.pos!.x + dx, b!.pos!.y) })).toBe('first_turn_limit');
+    s = ok(s, side, { type: 'move', unit: b!.id, to: at(b!.pos!.x + dx, b!.pos!.y) });
+    expect(err(s, side, { type: 'move', unit: c!.id, to: at(c!.pos!.x + dx, c!.pos!.y) })).toBe('first_turn_limit');
   });
 });
 

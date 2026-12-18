@@ -10,6 +10,8 @@ export interface InputState {
   readonly passing: boolean;
   /** What a Decoy will look like. */
   readonly decoyLook: ClassId;
+  /** A class move waiting for its enemy: the next enemy clicked is shoved or marked. */
+  readonly special?: 'shove' | 'mark' | null;
 }
 
 export const IDLE: InputState = { selected: null, card: null, passing: false, decoyLook: 'runner' };
@@ -54,7 +56,7 @@ export function canAct(v: MatchView, u: OwnUnitView): boolean {
   }
   if (own.activated.includes(u.id)) return false;
   const firstTurn = v.first === v.side && v.turn.number[v.side] === 1;
-  return !(firstTurn && own.activated.length >= 1);
+  return !(firstTurn && own.activated.length >= RULES.firstTurnUnits);
 }
 
 export interface Highlights {
@@ -137,10 +139,32 @@ export function cardTargets(v: MatchView, card: CardId): Pos[] {
   }
 }
 
+/**
+ * Enemies a class move could hit now, as far as the side knows: for a shove, adjacent enemies with a
+ * free tile behind them; for a mark, enemies within the Scout's sight. The engine has the last word.
+ */
+export function specialTargets(v: MatchView, u: OwnUnitView, move: 'shove' | 'mark'): Pos[] {
+  const pos = u.pos;
+  if (!pos || !v.turn.own) return [];
+  if (move === 'shove') {
+    if (u.cls !== 'guard' || attacksLeftFor(v, u) <= 0) return [];
+    return v.enemies.filter((e) => {
+      if (steps(e.pos, pos) !== 1) return false;
+      const to = { x: 2 * e.pos.x - pos.x, y: 2 * e.pos.y - pos.y };
+      return inside(v, to) && tileAt(v.board, to) !== 'wall' && tileAt(v.board, to) !== 'high' && knownFree(v, to) && !ownAt(v, to) && !enemyAt(v, to);
+    }).map((e) => e.pos);
+  }
+  if (u.cls !== 'scout') return [];
+  const sight = CLASSES.scout.sight + (tileAt(v.board, pos) === 'high' ? RULES.highSightBonus : 0);
+  return v.enemies.filter((e) => steps(e.pos, pos) <= sight).map((e) => e.pos);
+}
+
 export function highlights(v: MatchView, s: InputState): Highlights {
   if (!v.turn.own || v.result) return NONE;
   if (s.card) return { ...NONE, targets: cardTargets(v, s.card) };
-  const u = selectedUnit(v, s);
+  const sel = selectedUnit(v, s);
+  if (s.special && sel) return { ...NONE, targets: specialTargets(v, sel, s.special) };
+  const u = sel;
   if (!u?.pos || !canAct(v, u)) return NONE;
   const pos = u.pos;
   const adjacent = (p: Pos): boolean => steps(p, pos) === 1;
@@ -172,6 +196,14 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
   if (s.card) return targetCard(v, s, p);
   const mine = ownAt(v, p);
   const u = selectedUnit(v, s);
+  if (s.special && u) {
+    const done = { ...s, special: null };
+    const enemy = enemyAt(v, p);
+    if (enemy && specialTargets(v, u, s.special).some((t) => same(t, p))) {
+      return { state: done, intent: { type: s.special, unit: u.id, target: enemy.id } };
+    }
+    return { state: done, hint: s.special === 'shove' ? 'Shove cancelled.' : 'Mark cancelled.' };
+  }
   if (s.passing && u) {
     if (mine && mine.id !== u.id && u.pos && mine.pos && steps(mine.pos, u.pos) === 1) {
       return { state: { ...s, passing: false }, intent: { type: 'passCore', unit: u.id, to: mine.id } };
@@ -253,7 +285,9 @@ export const ERRORS: Readonly<Record<string, string>> = {
   already_activated: 'That unit has already acted this turn.',
   already_acted: 'That unit has already used its action.',
   cannot_leap: 'Only a unit that starts its activation on high ground, and has not moved, can leap.',
-  first_turn_limit: 'On the very first turn the starting side activates one unit only.',
+  first_turn_limit: `On the very first turn the starting side activates ${RULES.firstTurnUnits} units only.`,
+  wrong_class: 'Only a Guardian shoves and only a Scout marks.',
+  already_marked: 'This Scout has already marked an enemy this turn.',
   blocked: 'Something is in the way.',
   occupied: 'That tile is taken.',
   out_of_range: 'Too far for this move.',

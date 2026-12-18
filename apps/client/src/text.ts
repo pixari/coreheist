@@ -53,6 +53,10 @@ export function describe(v: MatchView, e: GameEvent, names: Names): string | nul
       return `${cap(names.of(e.unit))} bumped into ${names.of(e.into)} and stopped.`;
     case 'attacked':
       return `${cap(names.of(e.unit))} hit ${names.of(e.target)} for ${e.damage}${e.surprise ? ' (surprise)' : ''}.`;
+    case 'shoved':
+      return `${cap(names.of(e.unit))} shoved ${names.of(e.target)} back.`;
+    case 'marked':
+      return `${cap(names.of(e.unit))} marked ${names.of(e.target)}: attacks on it are surprise attacks this turn.`;
     case 'downed':
       return `${cap(names.of(e.unit))} is down.`;
     case 'returned':

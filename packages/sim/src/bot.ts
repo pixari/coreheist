@@ -1,4 +1,4 @@
-import { CLASSES, key, leapOptions, moveOptions, same, steps, tileAt } from '@coreheist/rules';
+import { CLASSES, key, leapOptions, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
 import type { CardId, EnemyView, Intent, MatchView, OwnUnitView, Pos, Side } from '@coreheist/rules';
 import { Distances, distanceTo, FAR } from './distance.ts';
 import { Random } from './random.ts';
@@ -27,6 +27,8 @@ export interface BotOptions {
   readonly caution?: boolean;
   /** Leaps from high ground when it pays, and sends a lookout to high ground on the way. */
   readonly heights?: boolean;
+  /** Guardians shove carriers and raiders, Scouts mark the focus target. */
+  readonly classMoves?: boolean;
   /** Attackers take a short detour over a terminal to draw a card. */
   readonly terminals?: boolean;
   /** Cards this bot never plays (to measure what a card is worth). */
@@ -59,7 +61,7 @@ export function roleBot(seed: number, options: BotOptions = {}): Bot {
 
 /** The role bot with focus fire, an escort for the carrier, and a careful carrier. */
 export function strongBot(seed: number, options: BotOptions = {}): Bot {
-  return new RoleBot(seed, { cards: true, focus: true, escort: true, caution: true, guardPedestal: true, heights: true, terminals: true, ...options }, 'strong');
+  return new RoleBot(seed, { cards: true, focus: true, escort: true, caution: true, guardPedestal: true, heights: true, terminals: true, classMoves: true, ...options }, 'strong');
 }
 
 class RoleBot implements Bot {
@@ -78,6 +80,8 @@ class RoleBot implements Bot {
   private unseen = new Set<string>();
   /** Terminals each unit has already used. */
   private usedTerminals = new Map<string, Set<number>>();
+  /** Scouts that have marked this turn. */
+  private markedBy = new Set<string>();
 
   private readonly opts: BotOptions;
   readonly name: string;
@@ -105,6 +109,7 @@ class RoleBot implements Bot {
       this.queue = [];
       this.openingDone = false;
       this.sprinted = new Set();
+      this.markedBy = new Set();
       this.unseen = new Set(
         v.units.filter((u) => u.pos && !v.enemies.some((e) => steps(e.pos, u.pos as Pos) <= CLASSES[e.cls].sight)).map((u) => u.id),
       );
@@ -126,7 +131,7 @@ class RoleBot implements Bot {
     for (const u of this.order(v)) {
       if (this.done.has(u.id) || !u.pos) continue;
       if (own.activated.includes(u.id) && own.active !== u.id) continue;
-      if (firstTurnLimit && own.activated.length >= 1 && own.active !== u.id) continue;
+      if (firstTurnLimit && own.activated.length >= RULES.firstTurnUnits && own.active !== u.id) continue;
       const plan = this.planUnit(v, u);
       const head = plan[0];
       if (head && 'type' in head && head.type === 'playCard' && head.card === 'sprint') {
@@ -167,7 +172,9 @@ class RoleBot implements Bot {
   }
 
   private order(v: MatchView): OwnUnitView[] {
-    const rank = (u: OwnUnitView): number => (u.carrying ? 0 : this.role(u) === 'defend' ? 2 : 1);
+    // With class moves, a Scout acts early so that its mark helps the others.
+    const rank = (u: OwnUnitView): number =>
+      u.carrying ? 0 : this.role(u) === 'defend' ? 2 : this.opts.classMoves && u.cls === 'scout' ? 0.5 : 1;
     return [...v.units].sort((a, b) => rank(a) - rank(b));
   }
 
@@ -327,6 +334,15 @@ class RoleBot implements Bot {
     let dm = goal ? distanceTo(v.board, goal, avoid) : new Map<number, number>();
     const bestMove = Math.min(...stands.map((s) => dm.get(key(s.to)) ?? FAR));
     if (best && !u.carrying && (dm.get(key(best.stand.to)) ?? FAR) <= bestMove + 4) best = { ...best, value: best.value + 2 };
+    if (this.opts.classMoves && u.cls === 'scout' && !this.markedBy.has(u.id)) {
+      this.markedBy.add(u.id);
+      const target = this.markTarget(v, u);
+      if (target) return [{ type: 'mark', unit: u.id, target: target.id }, ...this.planUnit(v, u)];
+    }
+    if (this.opts.classMoves && !u.carrying) {
+      const special = this.classMove(v, u, stands, damage);
+      if (special && (!best || !(best.target.hp <= damage) || special.urgent)) return special.plan;
+    }
     if (best && (best.value >= 1.5 || this.role(u) === 'defend' || best.target.carrying)) return this.attackPlan(v, u, best, useCards);
 
     // 2) move towards the goal
@@ -338,6 +354,40 @@ class RoleBot implements Bot {
       return card ? [card] : [];
     }
     return [{ type: 'move', unit: u.id, to: target.to }, { afterMove: u.id }];
+  }
+
+  /** A shove (Guardian) or a mark (Scout) worth more than a plain attack, if any. */
+  private classMove(v: MatchView, u: OwnUnitView, stands: readonly Stand[], damage: number): { plan: Intent[]; urgent: boolean } | null {
+    const pos = u.pos as Pos;
+    if (u.cls === 'guard') {
+      const ped = v.board.pedestals[v.side];
+      for (const e of v.enemies) {
+        const raider = steps(e.pos, ped) <= 1;
+        if (!e.carrying && !raider) continue;
+        if (e.hp <= damage) continue; // a hit downs it and drops the core anyway
+        for (const s of stands) {
+          if (s.leap || steps(s.to, e.pos) !== 1) continue;
+          const to = { x: 2 * e.pos.x - s.to.x, y: 2 * e.pos.y - s.to.y };
+          if (!this.free(v, to) || tileAt(v.board, to) === 'high') continue;
+          if (raider && !e.carrying && steps(to, ped) <= steps(e.pos, ped)) continue;
+          const plan: Intent[] = [];
+          if (!same(s.to, pos)) plan.push({ type: 'move', unit: u.id, to: s.to });
+          plan.push({ type: 'shove', unit: u.id, target: e.id });
+          return { plan, urgent: e.carrying };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The enemy a Scout should mark: one it sees that someone can reach, carriers first. */
+  private markTarget(v: MatchView, u: OwnUnitView): EnemyView | undefined {
+    const pos = u.pos as Pos;
+    const sight = CLASSES.scout.sight + (tileAt(v.board, pos) === 'high' ? 2 : 0);
+    const reach = (e: EnemyView): number => this.alliesInReach(v, u, e) + (steps(e.pos, pos) <= Math.floor(u.moveLeft / 2) + 1 ? 1 : 0);
+    return v.enemies
+      .filter((e) => steps(e.pos, pos) <= sight && reach(e) >= 1)
+      .sort((a, b) => Number(b.carrying) - Number(a.carrying) || a.hp - b.hp)[0];
   }
 
   private alliesInReach(v: MatchView, u: OwnUnitView, e: EnemyView): number {

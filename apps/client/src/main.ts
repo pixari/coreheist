@@ -1,7 +1,7 @@
-import { CLASS_IDS, CLASSES } from '@coreheist/rules';
+import { CLASS_IDS, CLASSES, RULES } from '@coreheist/rules';
 import type { ClassId, Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
-import { canAct, CLASS_NAMES, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, returnRule } from './input.ts';
+import { canAct, CLASS_NAMES, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, returnRule, specialTargets } from './input.ts';
 import type { InputState, Outcome } from './input.ts';
 import { BoardScene } from './render.ts';
 import { Session } from './session.ts';
@@ -115,7 +115,9 @@ function hint(v: MatchView): string {
   if (own.mustDiscard > 0) return `Too many cards: click ${own.mustDiscard} to discard.`;
   if (input.card) return `${CARD_NAMES[input.card]}: click a highlighted target, or the card again to cancel.`;
   if (input.passing) return 'Click an adjacent ally to hand over the core.';
-  if (v.first === v.side && v.turn.number[v.side] === 1) return 'First turn: as the starting side you activate one unit only.';
+  if (input.special === 'shove') return 'Shove: click a highlighted enemy next to your Guardian. It is pushed one tile back; a carrier drops the core.';
+  if (input.special === 'mark') return 'Mark: click an enemy your Scout sees. Your attacks on it this turn are surprise attacks (+1).';
+  if (v.first === v.side && v.turn.number[v.side] === 1) return `First turn: as the starting side you activate ${RULES.firstTurnUnits} units only.`;
   if (!input.selected) return 'Select a unit. Right-drag to rotate, wheel to zoom. E ends the turn.';
   return 'Green: move. Red tile: attack now. Red frame: move next to it and attack. Attacks are never diagonal.';
 }
@@ -154,8 +156,15 @@ function drawSquad(v: MatchView): void {
       el('div', {}, el('div', { className: 'hp' }, '●'.repeat(Math.max(0, u.hp)) + '○'.repeat(Math.max(0, k.hp - u.hp))), ...(state ? [state] : [])),
     );
     root.append(row);
-    if (input.selected === u.id && u.carrying && v.turn.own && canAct(v, u)) {
-      root.append(el('div', { className: 'unit-actions' }, el('button', { onclick: () => { input = { ...input, passing: true }; refresh(); } }, 'Pass the core')));
+    if (input.selected === u.id && v.turn.own && canAct(v, u)) {
+      const actions: HTMLElement[] = [];
+      if (u.carrying) actions.push(el('button', { onclick: () => { input = { ...input, passing: true }; refresh(); } }, 'Pass the core'));
+      for (const move of ['shove', 'mark'] as const) {
+        if (!specialTargets(v, u, move).length) continue;
+        const label = move === 'shove' ? 'Shove an enemy' : 'Mark an enemy';
+        actions.push(el('button', { className: input.special === move ? 'on' : '', onclick: () => { input = { ...input, special: input.special === move ? null : move, passing: false }; refresh(); } }, label));
+      }
+      if (actions.length) root.append(el('div', { className: 'unit-actions' }, ...actions));
     }
   }
   root.append(el('p', { className: 'backend' }, `Renderer: ${scene.backend} · build ${BUILD}`));
@@ -330,6 +339,9 @@ function rulesPanel(): void {
         'Low obstacles (sand-coloured crates with a bright rim) can be climbed; the tall dark blocks are walls. Climbing costs two steps. From up there a unit sees 2 tiles farther and over walls, and enemies see it over walls too.',
         'Leap: a unit that starts on high ground can jump down up to 2 tiles (orange) instead of moving; its attack right after counts as a surprise. Click an enemy in reach to leap and strike.',
         'Terminals (glowing cyan tiles): each of your units standing on one at the end of your turn draws you a card.',
+        'Runner: slips through enemies (it costs one extra step each, and not while carrying the core).',
+        'Guardian: instead of attacking, shoves an adjacent enemy one tile back. A shoved carrier drops the core.',
+        'Scout: once per turn, for free, marks an enemy it sees. Your attacks on that enemy this turn are surprise attacks (+1).',
       ].map((t) => el('li', {}, t)),
     ),
     el('div', { className: 'actions' }, el('span'), el('button', { className: 'primary', onclick: () => { root.hidden = true; } }, 'Close')),

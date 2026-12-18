@@ -1,7 +1,7 @@
 import { createMatch, moveOptions, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { describe, expect, it } from 'vitest';
-import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule } from '../src/input.ts';
+import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule, specialTargets } from '../src/input.ts';
 
 const OPEN = [
   '.................', '.................', '.................', '.................',
@@ -16,7 +16,7 @@ function setup(): { s: MatchState; v: () => MatchView } {
     decks: [['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy'], ['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy']],
   });
   s.first = 1;
-  s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [] };
+  s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [], marked: [], markers: [] };
   s.turnNumber = [3, 3];
   s.hands[0] = ['sprint', 'scan', 'decoy', 'quickReturn'];
   const [r, sc, g, er, es, eg] = s.units;
@@ -157,7 +157,7 @@ describe('input', () => {
       decks: [['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy'], ['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy']],
     });
     s.first = 1;
-    s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [] };
+    s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [], marked: [], markers: [] };
     s.turnNumber = [3, 3];
     const [r, sc, g, er, es, eg] = s.units;
     g!.pos = { x: 4, y: 2 }; r!.pos = { x: 1, y: 4 }; sc!.pos = { x: 1, y: 6 };
@@ -169,5 +169,18 @@ describe('input', () => {
     const o = clickTile(v, sel.state, { x: 5, y: 4 });
     expect(o.intent?.type).toBe('leap');
     expect(o.then).toEqual({ type: 'attack', unit: g!.id, target: er!.id });
+  });
+
+  it('offers a shove to a Guardian next to an enemy, and turns the click into the intent', () => {
+    const { s, v } = setup();
+    const g = s.units[2]!;
+    const enemy = s.units[3]!;
+    g.pos = { x: 4, y: 4 };
+    enemy.pos = { x: 5, y: 4 };
+    const u = v().units.find((x) => x.id === g.id)!;
+    expect(specialTargets(v(), u, 'shove')).toEqual([{ x: 5, y: 4 }]);
+    expect(specialTargets(v(), u, 'mark')).toEqual([]);
+    const o = clickTile(v(), { ...IDLE, selected: g.id, special: 'shove' }, { x: 5, y: 4 });
+    expect(o.intent).toEqual({ type: 'shove', unit: g.id, target: enemy.id });
   });
 });
