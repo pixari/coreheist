@@ -1,7 +1,7 @@
 import { createMatch, moveOptions, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { describe, expect, it } from 'vitest';
-import { cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE } from '../src/input.ts';
+import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE } from '../src/input.ts';
 
 const OPEN = [
   '.................', '.................', '.................', '.................',
@@ -36,6 +36,32 @@ describe('input', () => {
     expect(h.attacks).toEqual([{ x: 5, y: 5 }]);
     expect(clickTile(v(), sel.state, { x: 5, y: 5 }).intent).toEqual({ type: 'attack', unit: r.id, target: s.units[3]!.id });
     expect(clickTile(v(), sel.state, { x: 4, y: 7 }).intent).toEqual({ type: 'move', unit: r.id, to: { x: 4, y: 7 } });
+  });
+
+  it('moves next to a reachable enemy and attacks it, never diagonally', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const enemy = s.units[3]!;
+    enemy.pos = { x: 6, y: 6 };
+    const sel = clickTile(v(), IDLE, r.pos!);
+    const h = highlights(v(), sel.state);
+    expect(h.attacks).toEqual([]);
+    expect(h.reach).toEqual([{ x: 6, y: 6 }]);
+    const o = clickTile(v(), sel.state, { x: 6, y: 6 });
+    expect(o.intent?.type).toBe('move');
+    const to = (o.intent as { to: { x: number; y: number } }).to;
+    expect(Math.abs(to.x - 6) + Math.abs(to.y - 6)).toBe(1);
+    expect(o.then).toEqual({ type: 'attack', unit: r.id, target: enemy.id });
+  });
+
+  it('a unit out of moves with nobody next to it is done', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    s.units[3]!.pos = { x: 12, y: 5 };
+    s.turn.activated = [r.id]; s.turn.active = r.id; s.turn.spent = 8; s.turn.attacksLeft = 1;
+    expect(canAct(v(), v().units[0]!)).toBe(false);
+    s.units[3]!.pos = { x: 4, y: 4 };
+    expect(canAct(v(), v().units[0]!)).toBe(true);
   });
 
   it('clicking empty unreachable ground clears the selection', () => {

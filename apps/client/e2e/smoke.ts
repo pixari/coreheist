@@ -60,6 +60,10 @@ try {
   await page.evaluate(() => window.coreheist?.endTurn());
   v = await waitOwnTurn();
   if (!v.result && v.turn.number[v.side] !== start + 1) fail(`expected own turn ${start + 1}, got ${v.turn.number[v.side]}`);
+  await page.click('#note-btn');
+  await page.fill('#note-text', 'smoke test remark');
+  await page.click('#remark .primary');
+  await page.waitForFunction(() => (localStorage.getItem('coreheist.notes') ?? '').includes('smoke test remark'), undefined, { timeout: 5000 });
   const backend = await page.evaluate(() => window.coreheist?.backend());
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log(`smoke ok: renderer ${backend}, own turn ${v.turn.number[v.side]}, ${v.events.length} events seen`);

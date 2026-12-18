@@ -12,7 +12,7 @@ that was not fun yet. This time the game comes first, and nothing grows until it
 - [Lessons from the first attempt](docs/lessons.md)
 - [Decisions](docs/decisions.md) and the [parking lot](docs/parking-lot.md)
 - The rules, as specs: [`openspec/specs`](openspec/specs)
-- [Simulation reports](docs/simulation)
+- [Simulation reports](docs/simulation) and [playtesting](docs/playtest.md)
 
 ## Develop
 

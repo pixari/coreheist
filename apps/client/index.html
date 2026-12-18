@@ -14,10 +14,12 @@
         <div id="turn"></div>
         <div id="cores"></div>
         <div id="buttons">
+          <button id="note-btn" title="Leave a note about this moment">Note</button>
           <button id="rules-btn" title="Rules">?</button>
           <button id="end-turn" title="End turn (E)">End turn</button>
         </div>
       </header>
+      <div id="banner" hidden></div>
       <aside id="squad"></aside>
       <aside id="log"><h3>Log</h3><ol></ol></aside>
       <footer id="bottom">
@@ -30,6 +32,7 @@
     <section id="setup" class="panel"></section>
     <section id="result" class="panel" hidden></section>
     <section id="rules" class="panel" hidden></section>
+    <section id="remark" class="panel" hidden></section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
