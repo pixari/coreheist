@@ -19,4 +19,4 @@
 
 ## 4. Close
 
-- [ ] 4.1 Owner tries it: open the client (`pnpm dev`, or the prototype page linked in the PR), play one full match against the bot, and say what felt wrong or slow
+- [x] 4.1 Owner tries it: open the client (`pnpm dev`, or the prototype page linked in the PR), play one full match against the bot, and say what felt wrong or slow
