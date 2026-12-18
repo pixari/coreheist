@@ -22,4 +22,4 @@
 ## 4. Close
 
 - [x] 4.1 `pnpm check` and `openspec validate --all --strict` green
-- [ ] 4.2 Owner tries it: run `pnpm sim --map alpha --n 200` (or read the report in the PR) and decide whether the numbers are good enough to build the client on
+- [x] 4.2 Owner tries it: run `pnpm sim --map alpha --n 200` (or read the report in the PR) and decide whether the numbers are good enough to build the client on
