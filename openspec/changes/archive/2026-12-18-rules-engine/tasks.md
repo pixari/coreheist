@@ -26,4 +26,4 @@
 ## 4. Close
 
 - [x] 4.1 `pnpm check` and `openspec validate --all --strict` green
-- [ ] 4.2 Owner tries it: nothing to play yet; read the PR summary of rules made precise and confirm them
+- [x] 4.2 Owner tries it: nothing to play yet; read the PR summary of rules made precise and confirm them
