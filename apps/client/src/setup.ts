@@ -1,0 +1,95 @@
+import { CARD_IDS, CLASS_IDS, RULES, validateDeck, validateSquad } from '@coreheist/rules';
+import type { CardId, ClassId } from '@coreheist/rules';
+import { randomDeck, randomSquad, Random } from '@coreheist/sim';
+import { CLASS_NAMES, describeClass } from './input.ts';
+import type { SessionConfig } from './session.ts';
+import { CARD_NAMES, CARD_TEXT } from './text.ts';
+
+export interface Choices {
+  map: string;
+  squad: ClassId[];
+  deck: CardId[];
+}
+
+const MAPS = ['alpha', 'bravo'];
+
+export function randomChoices(rng: Random): Choices {
+  return { map: rng.pick(MAPS), squad: randomSquad(rng), deck: randomDeck(rng) };
+}
+
+export function toConfig(c: Choices, rng: Random): SessionConfig {
+  return {
+    seed: rng.int(2 ** 31),
+    map: c.map,
+    human: { squad: c.squad, deck: c.deck },
+    bot: { squad: randomSquad(rng), deck: randomDeck(rng) },
+  };
+}
+
+/** Why the choices cannot start a match, or null. */
+export function problem(c: Choices): string | null {
+  try {
+    validateSquad(c.squad);
+    validateDeck(c.deck);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+/** Draws the setup screen into `root` and calls `start` with the chosen setup. */
+export function showSetup(root: HTMLElement, initial: Choices, rng: Random, start: (c: Choices) => void): void {
+  const c: Choices = { map: initial.map, squad: [...initial.squad], deck: [...initial.deck] };
+  const draw = (): void => {
+    root.replaceChildren();
+    root.hidden = false;
+    root.append(
+      el('h1', {}, 'CoreHeist'),
+      el('p', {}, 'Steal the enemy core and bring it home. You play blue against the bot. Prototype: shapes only.'),
+    );
+
+    root.append(el('h2', {}, 'Map'));
+    const maps = el('div', { className: 'row' });
+    for (const m of MAPS) {
+      maps.append(el('button', { className: `choice${c.map === m ? ' on' : ''}`, onclick: () => { c.map = m; draw(); } }, m));
+    }
+    root.append(maps);
+
+    root.append(el('h2', {}, `Squad (${RULES.squadSize} units, at most ${RULES.maxSameClass} of a class)`));
+    for (let i = 0; i < RULES.squadSize; i++) {
+      const row = el('div', { className: 'row' });
+      for (const cls of CLASS_IDS) {
+        row.append(el('button', { className: `choice${c.squad[i] === cls ? ' on' : ''}`, title: describeClass(cls), onclick: () => { c.squad[i] = cls; draw(); } }, CLASS_NAMES[cls]));
+      }
+      root.append(row);
+    }
+    root.append(el('p', {}, CLASS_IDS.map(describeClass).join(' · ') + '. A carrier moves 1 less, except the Runner.'));
+
+    const total = c.deck.length;
+    root.append(el('h2', {}, `Deck (${total}/${RULES.deckSize} cards, at most ${RULES.maxCopies} copies)`));
+    const grid = el('div', { className: 'deck-grid' });
+    for (const card of CARD_IDS) {
+      const n = c.deck.filter((x) => x === card).length;
+      const minus = el('button', { disabled: n === 0, onclick: () => { c.deck.splice(c.deck.indexOf(card), 1); draw(); } }, '−');
+      const plus = el('button', { disabled: n >= RULES.maxCopies || total >= RULES.deckSize, onclick: () => { c.deck.push(card); draw(); } }, '+');
+      grid.append(el('div', { className: 'deck-card', title: CARD_TEXT[card] }, el('span', {}, CARD_NAMES[card]), el('span', { className: 'count' }, minus, String(n), plus)));
+    }
+    root.append(grid);
+
+    const err = problem(c);
+    root.append(el('p', { className: 'error' }, err ?? ''));
+    const random = el('button', { onclick: () => { Object.assign(c, randomChoices(rng)); draw(); } }, 'Random everything');
+    const go = el('button', { className: 'primary', disabled: err !== null, onclick: () => { root.hidden = true; start({ ...c }); } }, 'Play against the bot');
+    go.id = 'start';
+    root.append(el('div', { className: 'actions' }, random, go));
+  };
+  draw();
+}
+
+export { el };

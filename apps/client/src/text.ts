@@ -1,0 +1,88 @@
+import type { CardId, GameEvent, MatchView, Result } from '@coreheist/rules';
+import { CLASS_NAMES } from './input.ts';
+
+export const CARD_NAMES: Readonly<Record<CardId, string>> = {
+  sprint: 'Sprint', throw: 'Throw', quickReturn: 'Quick return', scan: 'Scan', decoy: 'Decoy', silence: 'Silence',
+  smoke: 'Smoke', barricade: 'Barricade', aim: 'Aim', assault: 'Assault', shield: 'Shield', medkit: 'Medkit',
+};
+
+export const CARD_TEXT: Readonly<Record<CardId, string>> = {
+  sprint: 'One unit moves 2 more this turn.',
+  throw: 'The carrier throws the core to an ally in a straight line, up to 3 tiles.',
+  quickReturn: 'A downed unit comes back now, at your base.',
+  scan: 'See the 5 × 5 area around any tile, this turn.',
+  decoy: 'A fake unit within 3 of yours. Vanishes when an enemy is adjacent, or after two turns.',
+  silence: 'One unit is invisible, except to adjacent enemies, until your next turn.',
+  smoke: 'A 3 × 3 cloud within 4 of a unit blocks sight until your next turn.',
+  barricade: 'A free tile next to a unit becomes a wall until your next turn.',
+  aim: 'The next attack of one unit deals +1.',
+  assault: 'One unit may attack twice this turn.',
+  shield: 'One unit ignores the first damage it takes until your next turn.',
+  medkit: 'One unit regains 2 health.',
+};
+
+/** Remembers names of entities from the views it is shown, so the log can say "enemy Scout". */
+export class Names {
+  readonly #names = new Map<string, string>();
+
+  learn(v: MatchView): void {
+    for (const u of v.units) this.#names.set(u.id, `your ${CLASS_NAMES[u.cls]}`);
+    for (const e of v.enemies) if (!this.#names.has(e.id)) this.#names.set(e.id, `enemy ${CLASS_NAMES[e.cls]}`);
+    for (const d of v.decoys) this.#names.set(d.id, 'your decoy');
+  }
+
+  of(id: string): string {
+    return this.#names.get(id) ?? 'an unseen enemy';
+  }
+}
+
+const sideName = (v: MatchView, s: number): string => (s === v.side ? 'You' : 'The bot');
+
+/** One line of the log, or null for events not worth a line. */
+export function describe(v: MatchView, e: GameEvent, names: Names): string | null {
+  switch (e.type) {
+    case 'turnStarted':
+      return `— ${e.side === v.side ? 'Your' : "Bot's"} turn ${e.turn} —`;
+    case 'drew':
+      return e.card ? `You drew ${CARD_NAMES[e.card]}.` : null;
+    case 'discarded':
+      return `${sideName(v, e.side)} discarded ${CARD_NAMES[e.card]}.`;
+    case 'moved':
+      return null;
+    case 'bumped':
+      return `${cap(names.of(e.unit))} bumped into ${names.of(e.into)} and stopped.`;
+    case 'attacked':
+      return `${cap(names.of(e.unit))} hit ${names.of(e.target)} for ${e.damage}${e.surprise ? ' (surprise)' : ''}.`;
+    case 'downed':
+      return `${cap(names.of(e.unit))} is down.`;
+    case 'returned':
+      return `${cap(names.of(e.unit))} is back at base.`;
+    case 'coreTaken':
+      return e.owner === v.side ? 'Alarm: your core was taken!' : 'You took the enemy core!';
+    case 'coreDropped':
+      return `${e.owner === v.side ? 'Your' : 'The enemy'} core was dropped.`;
+    case 'coreRecovered':
+      return `${e.owner === v.side ? 'Your' : 'The enemy'} core is back on its pedestal.`;
+    case 'corePassed':
+      return `The core passed from ${names.of(e.from)} to ${names.of(e.to)}.`;
+    case 'cardPlayed':
+      return `${sideName(v, e.side)} played ${CARD_NAMES[e.card]}${e.unit && e.side === v.side ? ` on ${names.of(e.unit)}` : ''}.`;
+    case 'cardFizzled':
+      return `${CARD_NAMES[e.card]} fizzled: something hidden was there.`;
+    case 'decoyVanished':
+      return 'A decoy vanished.';
+    case 'turnEnded':
+      return null;
+    case 'matchEnded':
+      return resultText(v, e.result);
+  }
+}
+
+export function resultText(v: MatchView, r: Result): string {
+  if (r.winner === null) return 'Draw: the turns ran out.';
+  const who = r.winner === v.side ? 'You win' : 'The bot wins';
+  const how = r.reason === 'capture' ? 'by capture' : r.reason === 'elimination' ? 'by elimination' : `(${r.reason})`;
+  return `${who} ${how}.`;
+}
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

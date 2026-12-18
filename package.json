@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "pnpm -r test",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
-    "sim": "pnpm --filter @coreheist/sim sim"
+    "sim": "pnpm --filter @coreheist/sim sim",
+    "dev": "pnpm --filter @coreheist/client dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

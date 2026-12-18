@@ -19,8 +19,10 @@ that was not fun yet. This time the game comes first, and nothing grows until it
 ```sh
 pnpm install
 pnpm check   # lint, type checks, tests
+pnpm dev     # play against the bot at http://localhost:5173
 pnpm sim --map alpha --n 400 --a strong --b role   # bot matches and health metrics
 ```
 
 - `packages/rules`: the rules engine, pure and deterministic.
 - `packages/sim`: bots that play from their side's view, the match runner, and the health metrics.
+- `apps/client`: the local prototype in the browser (three.js), one person against the bot.
