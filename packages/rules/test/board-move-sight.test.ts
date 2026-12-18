@@ -43,10 +43,11 @@ describe('movement', () => {
     expect(t.turn.spent).toBe(4);
   });
 
-  it('passes through an ally but not an enemy, and stops before a hidden one', () => {
+  it('passes through an ally but not an enemy, and stops before a hidden one (a Runner slips past)', () => {
     const s = match();
     turnOf(s, 0);
-    const r = unit(s, 0, 'runner');
+    const r = unit(s, 0, 'scout');
+    s.turn.sprint = [r.id];
     const a = unit(s, 0, 'guard');
     const e = unit(s, 1, 'guard');
     place(s, [[r, at(2, 2)], [a, at(3, 2)], [e, at(5, 2)]]);
@@ -57,6 +58,10 @@ describe('movement', () => {
     expect(moved.pos).toEqual(at(4, 2));
     expect(t.events.some((x) => x.event.type === 'bumped')).toBe(true);
     expect(view(t, 0).enemies.map((x) => x.id)).toContain(e.id);
+    const runner = unit(s, 0, 'runner');
+    place(s, [[runner, at(2, 2)], [a, at(3, 2)], [e, at(5, 2)]]);
+    const slipped = ok(s, 0, { type: 'move', unit: runner.id, to: at(6, 2) });
+    expect(slipped.units.find((u) => u.id === runner.id)!.pos).toEqual(at(6, 2));
   });
 
   it('slows a Scout carrying the core but not a Runner', () => {

@@ -106,6 +106,10 @@ export interface TurnState {
   scan: Pos[];
   /** Units that leapt from high ground this turn (their next attack is a surprise). */
   leapt: string[];
+  /** Enemies a Scout marked this turn: the side's attacks on them are surprise attacks. */
+  marked: string[];
+  /** Scouts that have marked this turn (once each). */
+  markers: string[];
 }
 
 export type EndReason = 'capture' | 'elimination' | 'draw' | 'forfeit';
@@ -126,6 +130,8 @@ export type GameEvent =
   | { type: 'moved'; unit: string; path: Pos[] }
   | { type: 'bumped'; unit: string; into: string; at: Pos }
   | { type: 'attacked'; unit: string; target: string; damage: number; surprise: boolean }
+  | { type: 'shoved'; unit: string; target: string; to: Pos }
+  | { type: 'marked'; unit: string; target: string }
   | { type: 'downed'; unit: string; at: Pos }
   | { type: 'returned'; unit: string; at: Pos }
   | { type: 'coreTaken'; owner: Side }
@@ -171,6 +177,8 @@ export type Intent =
   | { type: 'attack'; unit: string; target: string }
   | { type: 'passCore'; unit: string; to: string }
   | { type: 'leap'; unit: string; to: Pos }
+  | { type: 'shove'; unit: string; target: string }
+  | { type: 'mark'; unit: string; target: string }
   | { type: 'discard'; card: CardId }
   | { type: 'endTurn' }
   | ({ type: 'playCard' } & CardPlay);

@@ -29,6 +29,8 @@ export const RULES = {
   startHand: 3,
   handLimit: 5,
   turnLimit: 16,
+  /** Units the starting side may activate on its very first turn. */
+  firstTurnUnits: 2,
   pedestalFromEdge: 6,
   surpriseBonus: 1,
   carrierSlowdown: 1,
@@ -48,4 +50,6 @@ export const RULES = {
   highSightBonus: 2,
   /** Farthest a leap from high ground lands, in steps. */
   leapRange: 2,
+  /** Extra half-steps a Runner pays to slip through a tile held by an enemy. */
+  slipCost: 2,
 } as const;

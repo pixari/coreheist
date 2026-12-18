@@ -2,7 +2,7 @@ import { inside, key, parseBoard, same, steps, tileAt } from './board.ts';
 import { pathTo, searchPaths, stepCost as boardStepCost } from './movement.ts';
 import { id as newId, int, seedRng, shuffle } from './rng.ts';
 import { CARD_IDS, CLASSES, CLASS_IDS, RULES } from './ruleset.ts';
-import { isBarricade, seenTiles, seesUnit, visibleDecoys, visibleEnemies } from './sight.ts';
+import { isBarricade, seenTiles, seesUnit, tilesSeenBy, visibleDecoys, visibleEnemies } from './sight.ts';
 import type {
   AddressedEvent,
   ApplyResult,
@@ -43,7 +43,7 @@ function emit(state: MatchState, to: Audience, event: GameEvent): void {
 function freshTurn(side: Side): TurnState {
   return {
     side, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false,
-    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [],
+    mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [], leapt: [], marked: [], markers: [],
   };
 }
 
@@ -133,7 +133,7 @@ export function moveLeft(state: MatchState, u: Unit): number {
   if (u.side !== t.side || !u.pos || state.result) return 0;
   if (t.active === u.id) return t.acted ? 0 : Math.max(0, moveBudget(state, u) - t.spent);
   if (t.activated.includes(u.id)) return 0;
-  if (state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= 1) return 0;
+  if (state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= RULES.firstTurnUnits) return 0;
   return moveBudget(state, u);
 }
 
@@ -205,7 +205,7 @@ function activate(state: MatchState, u: Unit): void {
   const t = state.turn;
   if (t.active === u.id) return;
   if (t.activated.includes(u.id)) fail('already_activated');
-  if (state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= 1) fail('first_turn_limit');
+  if (state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= RULES.firstTurnUnits) fail('first_turn_limit');
   t.active = u.id;
   t.activated.push(u.id);
   t.spent = 0;
@@ -266,7 +266,7 @@ export function canLeap(state: MatchState, u: Unit): boolean {
   if (state.result || u.side !== t.side || !u.pos || tileAt(state.board, u.pos) !== 'high') return false;
   if (t.active === u.id) return t.spent === 0 && !t.acted;
   if (t.activated.includes(u.id)) return false;
-  return !(state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= 1);
+  return !(state.first === t.side && state.turnNumber[t.side] === 1 && t.activated.length >= RULES.firstTurnUnits);
 }
 
 function leap(state: MatchState, side: Side, unitId: string, to: Pos): void {
@@ -299,12 +299,15 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
   const occupant = unitAt(state, to);
   if (occupant && (occupant.side === side || visible.has(key(to)))) fail('occupied');
   const remaining = moveBudget(state, u) - state.turn.spent;
-  const tree = searchPaths(state.board, from, remaining, (p) => isBarricade(state, p) || visible.has(key(p)));
+  const slips = u.cls === 'runner' && !u.carrying;
+  const slipCost = (p: Pos): number => (slips && visible.has(key(p)) ? RULES.slipCost : 0);
+  const tree = searchPaths(state.board, from, remaining, (p) => isBarricade(state, p) || (!slips && visible.has(key(p))), slipCost);
   const path = pathTo(tree, to) ?? fail('out_of_range');
   const walked: Pos[] = [];
-  for (const p of path) {
+  for (const [i, p] of path.entries()) {
     const there = unitAt(state, p);
-    if (there && there.side !== side) {
+    // A Runner slips past enemies; it only stops if one stands where it wanted to end.
+    if (there && there.side !== side && (!slips || i === path.length - 1)) {
       emit(state, 'both', { type: 'bumped', unit: u.id, into: there.id, at: p });
       // Step back off any ally the unit was passing through.
       while (walked.length && state.units.some((a) => a !== u && a.pos !== null && same(a.pos, u.pos as Pos))) {
@@ -319,7 +322,7 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
     vanishDecoysNear(state);
     if (state.result) break;
   }
-  state.turn.spent += walked.reduce((c, p) => c + stepCost(state, p), 0);
+  state.turn.spent += walked.reduce((c, p) => c + stepCost(state, p) + slipCost(p), 0);
   if (walked.length) {
     emit(state, side, { type: 'moved', unit: u.id, path: walked });
     const enemySeen = seenTiles(state, other(side));
@@ -341,7 +344,7 @@ function attack(state: MatchState, side: Side, unitId: string, targetId: string)
   if (!decoy && !target) fail('invalid_target');
   state.turn.acted = true;
   state.turn.attacksLeft--;
-  const surprise = !state.turn.seenAtStart.includes(u.id) || state.turn.leapt.includes(u.id);
+  const surprise = !state.turn.seenAtStart.includes(u.id) || state.turn.leapt.includes(u.id) || state.turn.marked.includes(targetId);
   let damage = CLASSES[u.cls].damage + (surprise ? RULES.surpriseBonus : 0);
   if (state.turn.aim.includes(u.id)) {
     damage += RULES.aimBonus;
@@ -361,6 +364,45 @@ function attack(state: MatchState, side: Side, unitId: string, targetId: string)
   t.hp -= damage;
   emit(state, 'both', { type: 'attacked', unit: u.id, target: t.id, damage, surprise });
   if (t.hp <= 0) down(state, t);
+}
+
+/** Guardian: pushes an adjacent enemy one tile straight away. A pushed carrier drops the core where it stood. */
+function shove(state: MatchState, side: Side, unitId: string, targetId: string): void {
+  const u = ownUnit(state, side, unitId);
+  const at = onBoard(u);
+  if (u.cls !== 'guard') fail('wrong_class');
+  activate(state, u);
+  if (state.turn.acted || state.turn.attacksLeft <= 0) fail('already_acted');
+  const t = visibleEnemies(state, side).find((e) => e.id === targetId && steps(e.pos as Pos, at) === 1) ?? fail('invalid_target');
+  const from = t.pos as Pos;
+  const to = { x: 2 * from.x - at.x, y: 2 * from.y - at.y };
+  if (!passable(state, to) || tileAt(state.board, to) === 'high') fail('blocked');
+  if (unitAt(state, to) || state.decoys.some((d) => same(d.pos, to))) fail('occupied');
+  state.turn.acted = true;
+  state.turn.attacksLeft = 0;
+  if (t.carrying) {
+    t.carrying = false;
+    const owner = other(t.side);
+    state.cores[owner] = { at: 'ground', pos: from };
+    emit(state, 'both', { type: 'coreDropped', owner, at: from });
+  }
+  t.pos = to;
+  emit(state, 'both', { type: 'shoved', unit: u.id, target: t.id, to });
+  touch(state, t);
+}
+
+/** Scout: marks an enemy it sees; the side's attacks on it this turn are surprise attacks. */
+function mark(state: MatchState, side: Side, unitId: string, targetId: string): void {
+  const u = ownUnit(state, side, unitId);
+  onBoard(u);
+  if (u.cls !== 'scout') fail('wrong_class');
+  activate(state, u);
+  if (state.turn.markers.includes(u.id)) fail('already_marked');
+  const seen = new Set(tilesSeenBy(state, u).map(key));
+  const t = visibleEnemies(state, side).find((e) => e.id === targetId && seen.has(key(e.pos as Pos))) ?? fail('invalid_target');
+  state.turn.markers.push(u.id);
+  state.turn.marked.push(t.id);
+  emit(state, 'both', { type: 'marked', unit: u.id, target: t.id });
 }
 
 function passCore(state: MatchState, side: Side, unitId: string, toId: string): void {
@@ -554,6 +596,12 @@ export function apply(state: MatchState, side: Side, intent: Intent): ApplyResul
         break;
       case 'leap':
         leap(s, side, intent.unit, intent.to);
+        break;
+      case 'shove':
+        shove(s, side, intent.unit, intent.target);
+        break;
+      case 'mark':
+        mark(s, side, intent.unit, intent.target);
         break;
       case 'passCore':
         passCore(s, side, intent.unit, intent.to);

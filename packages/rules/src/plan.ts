@@ -24,10 +24,15 @@ export function moveOptions(v: MatchView, unitId: string): MoveOption[] {
   const barricades = new Set(v.barricades.map(key));
   const enemies = new Set(v.enemies.map((e) => key(e.pos)));
   const allies = new Set(v.units.filter((a) => a.id !== unitId && a.pos).map((a) => key(a.pos as Pos)));
-  const tree = searchPaths(v.board, from, u.moveLeft, (p) => barricades.has(key(p)) || enemies.has(key(p)));
+  // A Runner slips past enemies but cannot stop on one.
+  const slips = u.cls === 'runner' && !u.carrying;
+  const tree = searchPaths(
+    v.board, from, u.moveLeft, (p) => barricades.has(key(p)) || (!slips && enemies.has(key(p))),
+    (p) => (slips && enemies.has(key(p)) ? RULES.slipCost : 0),
+  );
   const out: MoveOption[] = [];
   for (const node of tree.values()) {
-    if (same(node.pos, from) || allies.has(key(node.pos))) continue;
+    if (same(node.pos, from) || allies.has(key(node.pos)) || enemies.has(key(node.pos))) continue;
     out.push({ to: node.pos, cost: node.cost, path: pathTo(tree, node.pos) ?? [] });
   }
   return out.sort((a, b) => a.to.y - b.to.y || a.to.x - b.to.x);

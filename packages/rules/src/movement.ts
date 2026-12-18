@@ -18,7 +18,9 @@ export interface PathNode {
  * Cheapest paths in half-steps from `from` within `budget`, never entering walls or tiles for which
  * `blocked` is true. The one path search used by the engine and by every player of the game.
  */
-export function searchPaths(board: Board, from: Pos, budget: number, blocked: (p: Pos) => boolean): Map<number, PathNode> {
+export function searchPaths(
+  board: Board, from: Pos, budget: number, blocked: (p: Pos) => boolean, extra: (p: Pos) => number = () => 0,
+): Map<number, PathNode> {
   const best = new Map<number, PathNode>([[key(from), { cost: 0, prev: null, pos: from }]]);
   const open: { cost: number; pos: Pos }[] = [{ cost: 0, pos: from }];
   while (open.length) {
@@ -28,7 +30,7 @@ export function searchPaths(board: Board, from: Pos, budget: number, blocked: (p
     if (cur.cost > (best.get(key(cur.pos))?.cost ?? Infinity)) continue;
     for (const q of neighbours(board, cur.pos)) {
       if (!inside(board, q) || tileAt(board, q) === 'wall' || blocked(q)) continue;
-      const c = cur.cost + stepCost(board, q);
+      const c = cur.cost + stepCost(board, q) + extra(q);
       if (c <= budget && c < (best.get(key(q))?.cost ?? Infinity)) {
         best.set(key(q), { cost: c, prev: cur.pos, pos: q });
         open.push({ cost: c, pos: q });
