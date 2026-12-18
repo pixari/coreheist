@@ -1,5 +1,5 @@
 /**
- * Maps that passed the Phase 0 simulation gate (rules v0.1, variant B, 400 matches each):
+ * Maps that passed the simulation gate (rules v0.1, variant B, strong bot on both sides, 2000 matches each):
  * fewer than 20% draws and the starting side winning 45-55%, and three disjoint routes to the
  * enemy pedestal once the pedestal sits 6 tiles from the edge (Phase 0 maps m3 and m4).
  *
@@ -24,9 +24,9 @@ export const MAPS: Readonly<Record<string, readonly string[]>> = {
     '.#.#.#.#.####~..#',
     '.#.~.....~#.#....',
     '.#.....~.....~...',
-    '.A..#...~...~..B.',
+    '.A..#...#...~..B.',
     '.A..#~a...b~#..B.',
-    '.A..~...~...#..B.',
+    '.A..~...#...#..B.',
     '...~.....~.....#.',
     '....#.#~.....~.#.',
     '#..~####.#.#.#.#.',
