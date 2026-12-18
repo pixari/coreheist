@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CoreHeist · prototype</title>
+    <meta name="claude:search" content="A turn-based tactical capture the flag game prototype played in the browser against a bot. The player leads a squad of three on a 3D board under fog of war, plays cards, and tries to steal the enemy core and bring it home. Simple geometric shapes on a dark background." />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="board"></canvas>
+    <div id="hud" hidden>
+      <header id="top">
+        <div id="turn"></div>
+        <div id="cores"></div>
+        <div id="buttons">
+          <button id="rules-btn" title="Rules">?</button>
+          <button id="end-turn" title="End turn (E)">End turn</button>
+        </div>
+      </header>
+      <aside id="squad"></aside>
+      <aside id="log"><h3>Log</h3><ol></ol></aside>
+      <footer id="bottom">
+        <div id="hint"></div>
+        <div id="hand"></div>
+        <div id="decoy-look" hidden></div>
+      </footer>
+      <div id="toast" hidden></div>
+    </div>
+    <section id="setup" class="panel"></section>
+    <section id="result" class="panel" hidden></section>
+    <section id="rules" class="panel" hidden></section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

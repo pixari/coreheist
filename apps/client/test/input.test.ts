@@ -1,0 +1,102 @@
+import { createMatch, moveOptions, view } from '@coreheist/rules';
+import type { MatchState, MatchView } from '@coreheist/rules';
+import { describe, expect, it } from 'vitest';
+import { cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE } from '../src/input.ts';
+
+const OPEN = [
+  '.................', '.................', '.................', '.................',
+  '.A.............B.', '.A....a...b....B.', '.A.............B.',
+  '.................', '.................', '.................', '.................',
+];
+
+function setup(): { s: MatchState; v: () => MatchView } {
+  const s = createMatch({
+    seed: 1, map: OPEN,
+    squads: [['runner', 'scout', 'guard'], ['runner', 'scout', 'guard']],
+    decks: [['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy'], ['sprint', 'shield', 'medkit', 'aim', 'scan', 'smoke', 'barricade', 'decoy']],
+  });
+  s.first = 1;
+  s.turn = { side: 0, activated: [], active: null, spent: 0, acted: false, attacksLeft: 0, cardPlayed: false, mustDiscard: 0, seenAtStart: [], sprint: [], aim: [], assault: [], scan: [] };
+  s.turnNumber = [3, 3];
+  s.hands[0] = ['sprint', 'scan', 'decoy', 'quickReturn'];
+  const [r, sc, g, er, es, eg] = s.units;
+  r!.pos = { x: 4, y: 5 }; sc!.pos = { x: 3, y: 2 }; g!.pos = { x: 1, y: 5 };
+  er!.pos = { x: 5, y: 5 }; es!.pos = { x: 15, y: 0 }; eg!.pos = { x: 15, y: 10 };
+  return { s, v: () => view(s, 0) };
+}
+
+describe('input', () => {
+  it('selects, highlights moves and attacks, then moves', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const sel = clickTile(v(), IDLE, r.pos!);
+    expect(sel.state.selected).toBe(r.id);
+    const h = highlights(v(), sel.state);
+    expect(h.moves).toEqual(moveOptions(v(), r.id));
+    expect(h.attacks).toEqual([{ x: 5, y: 5 }]);
+    expect(clickTile(v(), sel.state, { x: 5, y: 5 }).intent).toEqual({ type: 'attack', unit: r.id, target: s.units[3]!.id });
+    expect(clickTile(v(), sel.state, { x: 4, y: 7 }).intent).toEqual({ type: 'move', unit: r.id, to: { x: 4, y: 7 } });
+  });
+
+  it('clicking empty unreachable ground clears the selection', () => {
+    const { s, v } = setup();
+    const sel = clickTile(v(), IDLE, s.units[0]!.pos!);
+    const o = clickTile(v(), sel.state, { x: 14, y: 9 });
+    expect(o.intent).toBeUndefined();
+    expect(o.state.selected).toBeNull();
+  });
+
+  it('plays a unit card straight on the selected unit', () => {
+    const { s, v } = setup();
+    const sel = clickTile(v(), IDLE, s.units[1]!.pos!);
+    expect(clickCard(v(), sel.state, 'sprint').intent).toEqual({ type: 'playCard', card: 'sprint', unit: s.units[1]!.id });
+  });
+
+  it('targets tile cards, and a decoy takes the chosen look', () => {
+    const { v } = setup();
+    const pending = clickCard(v(), IDLE, 'decoy');
+    expect(pending.state.card).toBe('decoy');
+    expect(cardTargets(v(), 'decoy').length).toBeGreaterThan(0);
+    const o = clickTile(v(), { ...pending.state, decoyLook: 'guard' }, { x: 4, y: 3 });
+    expect(o.intent).toEqual({ type: 'playCard', card: 'decoy', at: { x: 4, y: 3 }, looksLike: 'guard' });
+    const scan = clickTile(v(), clickCard(v(), IDLE, 'scan').state, { x: 12, y: 8 });
+    expect(scan.intent).toEqual({ type: 'playCard', card: 'scan', at: { x: 12, y: 8 } });
+  });
+
+  it('brings back a downed unit from the squad panel', () => {
+    const { s, v } = setup();
+    const g = s.units[2]!;
+    const sc = s.units[1]!;
+    g.pos = null; g.returnsAt = 5;
+    sc.pos = null; sc.returnsAt = 5;
+    const pending = clickCard(v(), IDLE, 'quickReturn');
+    expect(pending.state.card).toBe('quickReturn');
+    expect(clickSquad(v(), pending.state, g.id).intent).toEqual({ type: 'playCard', card: 'quickReturn', unit: g.id });
+  });
+
+  it('turns a card click into a discard when the hand is too big', () => {
+    const { s, v } = setup();
+    s.turn.mustDiscard = 1;
+    expect(clickCard(v(), IDLE, 'scan').intent).toEqual({ type: 'discard', card: 'scan' });
+    expect(clickTile(v(), IDLE, s.units[0]!.pos!).hint).toMatch(/Discard/);
+  });
+
+  it('does nothing outside the own turn', () => {
+    const { s, v } = setup();
+    s.turn.side = 1;
+    expect(highlights(v(), { ...IDLE, selected: s.units[0]!.id }).moves).toEqual([]);
+    expect(clickTile(v(), IDLE, s.units[0]!.pos!).intent).toBeUndefined();
+  });
+
+  it('passes the core to an adjacent ally', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const g = s.units[2]!;
+    g.pos = { x: 4, y: 6 };
+    r.carrying = true;
+    s.cores[1] = { at: 'unit', unit: r.id };
+    const passing = { ...IDLE, selected: r.id, passing: true };
+    expect(highlights(v(), passing).passes).toEqual([{ x: 4, y: 6 }]);
+    expect(clickTile(v(), passing, { x: 4, y: 6 }).intent).toEqual({ type: 'passCore', unit: r.id, to: g.id });
+  });
+});
