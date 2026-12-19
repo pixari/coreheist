@@ -12,7 +12,7 @@
     "e2e": "node e2e/smoke.ts && node e2e/online.ts",
     "storybook": "storybook dev -p 6006 --no-open",
     "build-storybook": "storybook build -o storybook-static --quiet",
-    "test:visual": "vitest run --project visual"
+    "test:visual": "VISUAL=1 vitest run --project visual"
   },
   "dependencies": {
     "@colyseus/sdk": "~0.18.10",

@@ -386,10 +386,25 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') scene.setHover(session ? scene.pick(e.clientX, e.clientY) : null);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+/** Keyboard: the camera, the squad and the turn (also listed in the rules panel). */
+const STEP = Math.PI / 16;
 window.addEventListener('keydown', (e) => {
-  if (!session || e.target instanceof HTMLTextAreaElement) return;
-  if (e.key === 'Escape') { input = { ...IDLE, decoyLook: input.decoyLook }; refresh(); }
-  if ((e.key === 'e' || e.key === 'E') && session.isHumanTurn()) send({ type: 'endTurn' });
+  if (!session || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  const camera: Record<string, () => void> = {
+    arrowleft: () => scene.rotateBy(STEP), arrowright: () => scene.rotateBy(-STEP), q: () => scene.rotateBy(STEP), w: () => scene.rotateBy(-STEP),
+    arrowup: () => scene.tiltBy(-STEP / 2), arrowdown: () => scene.tiltBy(STEP / 2),
+    '+': () => scene.zoomBy(0.85), '=': () => scene.zoomBy(0.85), '-': () => scene.zoomBy(1 / 0.85), r: () => scene.resetView(),
+  };
+  const move = camera[key];
+  if (move) { e.preventDefault(); move(); return; }
+  if (key === 'escape') { input = { ...IDLE, decoyLook: input.decoyLook }; refresh(); }
+  if (key === 'e' && session.isHumanTurn()) send({ type: 'endTurn' });
+  if (key === '1' || key === '2' || key === '3') {
+    const unit = session.view().units[Number(key) - 1];
+    if (unit && session.isHumanTurn()) handle(clickSquad(session.view(), input, unit.id));
+  }
 });
 $('end-turn').addEventListener('click', () => send({ type: 'endTurn' }));
 $('banner').addEventListener('click', () => {

@@ -9,6 +9,9 @@
 
 - [ ] 1.7 The owner plays a match and finds nothing changed except the fonts and slightly adjusted colours
 
+- [x] 1.8 Desktop camera (owner, 2026-12-19: "con il trackpad non riesco a ruotare"): a left drag or one finger on a trackpad turns the board, a two-finger sideways swipe turns it, a pinch or scroll zooms, the right button pans; keys ← → / Q W turn, ↑ ↓ tilt, + − zoom, R resets, 1 2 3 select a unit; listed in the rules panel; checked in the smoke test
+- [x] 1.9 The owner's Umami analytics in production builds, counted only on coreheist.com; the CSP allows only analytics.pixari.dev besides the site itself
+
 ## 2. Design system (PR 2)
 
 - [x] 2.1 Storybook with the Preact framework, a11y addon, phone and desktop viewports; `pnpm --filter @coreheist/client storybook`

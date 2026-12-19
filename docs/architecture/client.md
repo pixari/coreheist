@@ -112,8 +112,8 @@ desktop sizes.
 - When a component's look changes on purpose, its snapshot must be regenerated **in CI**: images
   made on another machine differ by a few percent in text rendering. Add the label
   `update-snapshots` to the pull request; the `visual-snapshots` workflow regenerates the images on
-  the branch and commits them. Look at them before merging. (`test:visual --update` locally is only
-  for trying things out; don't commit those images.)
+  the branch and commits them. Look at them before merging. (`pnpm --filter @coreheist/client test:visual` runs them
+  locally, but local images differ; don't commit them.) `pnpm check` skips this project outside CI.
 - Screens import the design system from `ui/index.ts` only.
 
 ## Migration, one PR at a time
