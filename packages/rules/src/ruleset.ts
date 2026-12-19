@@ -19,6 +19,7 @@ export const CLASS_IDS: readonly ClassId[] = ['runner', 'scout', 'guard'];
 export const CARD_IDS: readonly CardId[] = [
   'sprint', 'throw', 'quickReturn', 'scan', 'decoy', 'silence',
   'smoke', 'barricade', 'aim', 'assault', 'shield', 'medkit',
+  'mine', 'hook', 'swap',
 ];
 
 export const RULES = {
@@ -46,6 +47,14 @@ export const RULES = {
   smokeRange: 4,
   aimBonus: 1,
   medkitHeal: 2,
+  /** Mine: placed within this many tiles of a unit, lasts this many own turns, deals this damage. */
+  mineRange: 2,
+  mineTurns: 3,
+  mineDamage: 1,
+  /** Hook: pulls an enemy in a straight line from this far (2 or more) to the tile next to the unit. */
+  hookRange: 3,
+  /** Swap: two own units this close trade places. */
+  swapRange: 5,
   /** Extra sight on high ground. */
   highSightBonus: 2,
   /** Farthest a leap from high ground lands, in steps. */

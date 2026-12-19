@@ -4,6 +4,7 @@ import { CLASS_NAMES } from './input.ts';
 export const CARD_NAMES: Readonly<Record<CardId, string>> = {
   sprint: 'Sprint', throw: 'Throw', quickReturn: 'Quick return', scan: 'Scan', decoy: 'Decoy', silence: 'Silence',
   smoke: 'Smoke', barricade: 'Barricade', aim: 'Aim', assault: 'Assault', shield: 'Shield', medkit: 'Medkit',
+  mine: 'Mine', hook: 'Hook', swap: 'Swap',
 };
 
 export const CARD_TEXT: Readonly<Record<CardId, string>> = {
@@ -19,6 +20,9 @@ export const CARD_TEXT: Readonly<Record<CardId, string>> = {
   assault: 'One unit may attack twice this turn.',
   shield: 'One unit ignores the first damage it takes until your next turn.',
   medkit: 'One unit regains 2 health.',
+  mine: 'A hidden mine within 2 of a unit. The first enemy to step on it stops there and takes 1 damage. Lasts 3 turns.',
+  hook: 'The selected unit pulls an enemy it sees, 2 or 3 tiles away in a straight line, next to itself. A carrier drops the core.',
+  swap: 'The selected unit and another of yours, within 5 tiles, trade places. Not a carrier.',
 };
 
 /** Remembers names of entities from the views it is shown, so the log can say "enemy Scout". */
@@ -82,6 +86,14 @@ export function describe(v: MatchView, e: GameEvent, names: Names): string | nul
       return `${CARD_NAMES[e.card]} fizzled: something hidden was there.`;
     case 'decoyVanished':
       return 'A decoy vanished.';
+    case 'mineTriggered':
+      return `${cap(names.of(e.unit))} stepped on a mine${e.damage ? ` and took ${e.damage}` : ''}.`;
+    case 'mineExpired':
+      return 'One of your mines ran out.';
+    case 'hooked':
+      return `${cap(names.of(e.unit))} hooked ${names.of(e.target)} in.`;
+    case 'swapped':
+      return `${cap(names.of(e.unit))} and ${names.of(e.with)} swapped places.`;
     case 'turnEnded':
       return null;
     case 'matchEnded':

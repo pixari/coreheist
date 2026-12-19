@@ -104,7 +104,7 @@ function knownFree(v: MatchView, p: Pos): boolean {
 }
 
 /** Tiles where a card could go, as far as the side knows. The engine has the last word. */
-export function cardTargets(v: MatchView, card: CardId): Pos[] {
+export function cardTargets(v: MatchView, card: CardId, selected?: string | null): Pos[] {
   const onBoard = v.units.flatMap((u) => (u.pos ? [u.pos] : []));
   switch (card) {
     case 'sprint':
@@ -137,6 +137,27 @@ export function cardTargets(v: MatchView, card: CardId): Pos[] {
     case 'decoy':
       // Never next to an enemy you see: the decoy would vanish at once, so the rules refuse it.
       return allTiles(v).filter((p) => nearOwn(v, p, RULES.decoyRange) && knownFree(v, p) && !v.enemies.some((e) => steps(e.pos, p) <= 1));
+    case 'mine':
+      return allTiles(v).filter(
+        (p) => nearOwn(v, p, RULES.mineRange) && knownFree(v, p) && !v.mines.some((m) => same(m, p)) && !v.board.bases.some((b) => b.some((q) => same(q, p))),
+      );
+    case 'hook': {
+      const from = v.units.find((u) => u.id === selected)?.pos;
+      if (!from) return [];
+      return v.enemies.filter((e) => {
+        const d = steps(e.pos, from);
+        if ((e.pos.x !== from.x && e.pos.y !== from.y) || d < 2 || d > RULES.hookRange) return false;
+        const dir = { x: Math.sign(e.pos.x - from.x), y: Math.sign(e.pos.y - from.y) };
+        for (let i = 1; i < d; i++) if (!knownFree(v, { x: from.x + dir.x * i, y: from.y + dir.y * i })) return false;
+        return true;
+      }).map((e) => e.pos);
+    }
+    case 'swap': {
+      const a = v.units.find((u) => u.id === selected);
+      if (!a?.pos || a.carrying) return [];
+      const from = a.pos;
+      return v.units.flatMap((b) => (b.pos && b.id !== a.id && !b.carrying && steps(b.pos, from) <= RULES.swapRange ? [b.pos] : []));
+    }
   }
 }
 
@@ -162,7 +183,7 @@ export function specialTargets(v: MatchView, u: OwnUnitView, move: 'shove' | 'ma
 
 export function highlights(v: MatchView, s: InputState): Highlights {
   if (!v.turn.own || v.result) return NONE;
-  if (s.card) return { ...NONE, targets: cardTargets(v, s.card) };
+  if (s.card) return { ...NONE, targets: cardTargets(v, s.card, s.selected) };
   const sel = selectedUnit(v, s);
   if (s.special && sel) return { ...NONE, targets: specialTargets(v, sel, s.special) };
   const u = sel;
@@ -233,7 +254,7 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
 function targetCard(v: MatchView, s: InputState, p: Pos): Outcome {
   const card = s.card as CardId;
   const done = { ...s, card: null };
-  if (!cardTargets(v, card).some((t) => same(t, p))) return { state: done, hint: 'Card cancelled.' };
+  if (!cardTargets(v, card, s.selected).some((t) => same(t, p))) return { state: done, hint: 'Card cancelled.' };
   if (UNIT_CARDS.includes(card)) {
     const u = ownAt(v, p);
     if (u && card === 'aim' && attacksLeftFor(v, u) <= 0) return { state: done, hint: AIM_WASTED };
@@ -245,7 +266,12 @@ function targetCard(v: MatchView, s: InputState, p: Pos): Outcome {
     return carrier && to ? { state: done, intent: { type: 'playCard', card: 'throw', unit: carrier.id, to: to.id } } : { state: done };
   }
   if (card === 'decoy') return { state: done, intent: { type: 'playCard', card: 'decoy', at: p, looksLike: s.decoyLook } };
-  if (card === 'scan' || card === 'smoke' || card === 'barricade') return { state: done, intent: { type: 'playCard', card, at: p } };
+  if (card === 'scan' || card === 'smoke' || card === 'barricade' || card === 'mine') return { state: done, intent: { type: 'playCard', card, at: p } };
+  const sel = s.selected;
+  const enemy = enemyAt(v, p);
+  if (card === 'hook' && sel && enemy) return { state: done, intent: { type: 'playCard', card: 'hook', unit: sel, target: enemy.id } };
+  const ally = ownAt(v, p);
+  if (card === 'swap' && sel && ally) return { state: done, intent: { type: 'playCard', card: 'swap', unit: sel, with: ally.id } };
   return { state: done };
 }
 
@@ -267,6 +293,9 @@ export function clickCard(v: MatchView, s: InputState, card: CardId): Outcome {
     return { state: s, intent: { type: 'playCard', card, unit: sel.id } as Intent };
   }
   if (card === 'throw' && !v.units.some((u) => u.carrying)) return { state: s, hint: 'Nobody carries the core.' };
+  if ((card === 'hook' || card === 'swap') && !sel) return { state: s, hint: `Select the unit that ${card === 'hook' ? 'throws the hook' : 'swaps'} first, then play ${card === 'hook' ? 'Hook' : 'Swap'}.` };
+  if (card === 'swap' && sel?.carrying) return { state: s, hint: 'A carrier cannot swap.' };
+  if (!cardTargets(v, card, s.selected).length && (card === 'hook' || card === 'swap')) return { state: s, hint: card === 'hook' ? 'No enemy in a straight line 2 or 3 tiles away, with nothing in between.' : 'No other unit of yours within 5 tiles.' };
   return { state: { ...s, card, passing: false } };
 }
 

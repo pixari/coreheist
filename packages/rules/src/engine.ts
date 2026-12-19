@@ -10,6 +10,7 @@ import type {
   Audience,
   CardPlay,
   GameEvent,
+  Mine,
   Intent,
   MatchConfig,
   MatchState,
@@ -90,7 +91,7 @@ export function createMatch(config: MatchConfig): MatchState {
   const state: MatchState = {
     version: 1, config: clone(config), board, variant: config.variant ?? 'B', modifier, rng, first,
     units, cores: [{ at: 'pedestal' }, { at: 'pedestal' }], decks, hands, turnNumber: [0, 0],
-    turn: freshTurn(first), decoys: [], smoke: [], barricades: [], lastKnown: [{}, {}], events: [], result: null,
+    turn: freshTurn(first), decoys: [], mines: [], smoke: [], barricades: [], lastKnown: [{}, {}], events: [], result: null,
   };
   startTurn(state, first);
   updateLastKnown(state);
@@ -148,6 +149,8 @@ function startTurn(state: MatchState, side: Side): void {
   state.barricades = state.barricades.filter((e) => e.side !== side || e.until > n);
   for (const d of state.decoys.filter((x) => x.side === side && x.until <= n)) emit(state, 'both', { type: 'decoyVanished', id: d.id, at: d.pos });
   state.decoys = state.decoys.filter((d) => d.side !== side || d.until > n);
+  for (const m of state.mines.filter((x) => x.side === side && x.until <= n)) emit(state, side, { type: 'mineExpired', at: m.pos });
+  state.mines = state.mines.filter((m) => m.side !== side || m.until > n);
   for (const u of state.units) {
     if (u.side !== side) continue;
     if (u.shieldUntil !== null && u.shieldUntil <= n) u.shieldUntil = null;
@@ -287,6 +290,8 @@ function leap(state: MatchState, side: Side, unitId: string, to: Pos): void {
   if (seenTiles(state, other(side)).has(key(to)) && u.silentUntil === null) emit(state, other(side), { type: 'moved', unit: u.id, path: [to] });
   touch(state, u);
   vanishDecoysNear(state);
+  const trap = state.result ? undefined : mineAt(state, other(side), to);
+  if (trap) springMine(state, u, trap);
 }
 
 function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
@@ -306,6 +311,7 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
   const tree = searchPaths(state.board, from, remaining, (p) => isBarricade(state, p) || (!slips && visible.has(key(p))), slipCost);
   const path = pathTo(tree, to) ?? fail('out_of_range');
   const walked: Pos[] = [];
+  let trap: Mine | undefined;
   for (const [i, p] of path.entries()) {
     const there = unitAt(state, p);
     // A Runner slips past enemies; it only stops if one stands where it wanted to end.
@@ -323,6 +329,8 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
     touch(state, u);
     vanishDecoysNear(state);
     if (state.result) break;
+    trap = mineAt(state, other(side), p);
+    if (trap) break;
   }
   state.turn.spent += walked.reduce((c, p) => c + stepCost(state, p) + slipCost(p), 0);
   if (walked.length) {
@@ -331,6 +339,26 @@ function move(state: MatchState, side: Side, unitId: string, to: Pos): void {
     const shown = walked.filter((p) => enemySeen.has(key(p)));
     if (shown.length && u.silentUntil === null) emit(state, other(side), { type: 'moved', unit: u.id, path: shown });
   }
+  if (trap) springMine(state, u, trap);
+}
+
+/** An enemy mine on `p`, owned by `owner`. */
+function mineAt(state: MatchState, owner: Side, p: Pos): Mine | undefined {
+  return state.mines.find((m) => m.side === owner && same(m.pos, p));
+}
+
+/** The unit stepped on a mine: it stops for this turn and takes damage; both sides see it. */
+function springMine(state: MatchState, u: Unit, m: Mine): void {
+  state.mines = state.mines.filter((x) => x !== m);
+  state.turn.spent = moveBudget(state, u);
+  let damage: number = RULES.mineDamage;
+  if (u.shieldUntil !== null) {
+    u.shieldUntil = null;
+    damage = 0;
+  }
+  u.hp -= damage;
+  emit(state, 'both', { type: 'mineTriggered', unit: u.id, at: m.pos, damage });
+  if (u.hp <= 0) down(state, u);
 }
 
 // ---------------------------------------------------------------- actions
@@ -464,6 +492,7 @@ function playCard(state: MatchState, side: Side, play: CardPlay): void {
   const seen = seenTiles(state, side);
   let shownTarget: Pos | undefined;
   let fizzledAt: Pos | undefined;
+  let hidden = false;
   switch (play.card) {
     case 'sprint':
     case 'silence':
@@ -520,6 +549,69 @@ function playCard(state: MatchState, side: Side, play: CardPlay): void {
       shownTarget = play.at;
       break;
     }
+    case 'mine': {
+      const p = play.at;
+      if (!passable(state, p) || !nearOwnUnit(state, side, p, RULES.mineRange) || isCoreTile(state, p)) fail('invalid_target');
+      if (state.board.bases.some((b) => b.some((x) => same(x, p)))) fail('invalid_target');
+      if (state.mines.some((m) => same(m.pos, p)) || state.decoys.some((d) => same(d.pos, p))) fail('occupied');
+      const there = unitAt(state, p);
+      if (there && (there.side === side || seesUnit(state, side, there, seen))) fail('occupied');
+      if (there) {
+        fizzledAt = p;
+        break;
+      }
+      state.mines.push({ id: newId(state.rng), side, pos: p, until: n + RULES.mineTurns });
+      // The enemy learns a mine was laid, never where.
+      hidden = true;
+      shownTarget = p;
+      break;
+    }
+    case 'hook': {
+      const u = ownUnit(state, side, play.unit);
+      const at = onBoard(u);
+      const t = visibleEnemies(state, side, seen).find((e) => e.id === play.target) ?? fail('invalid_target');
+      const from = t.pos as Pos;
+      const d = steps(at, from);
+      if ((at.x !== from.x && at.y !== from.y) || d < 2 || d > RULES.hookRange) fail('invalid_target');
+      const dir = { x: Math.sign(from.x - at.x), y: Math.sign(from.y - at.y) };
+      const to = { x: at.x + dir.x, y: at.y + dir.y };
+      for (let i = 1; i < d; i++) {
+        const p = { x: at.x + dir.x * i, y: at.y + dir.y * i };
+        if (!passable(state, p) || unitAt(state, p) || state.decoys.some((x) => same(x.pos, p))) fail('blocked');
+      }
+      if (tileAt(state.board, to) === 'high' && tileAt(state.board, from) !== 'high') fail('blocked');
+      if (t.carrying) {
+        t.carrying = false;
+        const owner = other(t.side);
+        state.cores[owner] = { at: 'ground', pos: from };
+        emit(state, 'both', { type: 'coreDropped', owner, at: from });
+      }
+      t.pos = to;
+      emit(state, 'both', { type: 'hooked', unit: u.id, target: t.id, to });
+      touch(state, t);
+      vanishDecoysNear(state);
+      shownTarget = to;
+      break;
+    }
+    case 'swap': {
+      const a = ownUnit(state, side, play.unit);
+      const b = ownUnit(state, side, play.with);
+      const pa = onBoard(a);
+      const pb = onBoard(b);
+      if (a === b || a.carrying || b.carrying || steps(pa, pb) > RULES.swapRange) fail('invalid_target');
+      a.pos = pb;
+      b.pos = pa;
+      emit(state, side, { type: 'swapped', unit: a.id, with: b.id });
+      const enemySeen = seenTiles(state, other(side));
+      for (const [x, p] of [[a, pb], [b, pa]] as const) {
+        if (enemySeen.has(key(p)) && x.silentUntil === null) emit(state, other(side), { type: 'moved', unit: x.id, path: [p] });
+      }
+      touch(state, a);
+      touch(state, b);
+      vanishDecoysNear(state);
+      shownTarget = pb;
+      break;
+    }
     case 'barricade':
     case 'decoy': {
       const p = play.at;
@@ -559,7 +651,7 @@ function playCard(state: MatchState, side: Side, play: CardPlay): void {
   const enemySeen = seenTiles(state, other(side));
   const theirs: GameEvent = { type: 'cardPlayed', side, card: play.card };
   const hiddenDecoy = play.card === 'decoy' || play.card === 'silence';
-  if (shownTarget && enemySeen.has(key(shownTarget)) && !hiddenDecoy) theirs.target = shownTarget;
+  if (shownTarget && enemySeen.has(key(shownTarget)) && !hiddenDecoy && !hidden) theirs.target = shownTarget;
   emit(state, other(side), theirs);
 }
 

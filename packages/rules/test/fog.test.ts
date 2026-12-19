@@ -22,7 +22,9 @@ function randomIntent(r: RngState, v: MatchView): Intent {
     const unitId = pick(r, v.units).id;
     const spot = { x: Math.floor(next(r) * v.board.width), y: Math.floor(next(r) * v.board.height) };
     if (card === 'throw') return { type: 'playCard', card, unit: unitId, to: pick(r, v.units).id };
-    if (card === 'scan' || card === 'smoke' || card === 'barricade') return { type: 'playCard', card, at: spot };
+    if (card === 'scan' || card === 'smoke' || card === 'barricade' || card === 'mine') return { type: 'playCard', card, at: spot };
+    if (card === 'hook' && v.enemies.length) return { type: 'playCard', card, unit: unitId, target: pick(r, v.enemies).id };
+    if (card === 'hook' || card === 'swap') return { type: 'playCard', card: 'swap', unit: unitId, with: pick(r, v.units).id };
     if (card === 'decoy') return { type: 'playCard', card, at: spot, looksLike: pick(r, CLASS_IDS) };
     return { type: 'playCard', card, unit: unitId };
   }
