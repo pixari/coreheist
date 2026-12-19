@@ -1,3 +1,4 @@
+import { GENERATED_PREFIX, generateMap, isGenerated } from './mapgen.ts';
 import { inside, key, parseBoard, same, steps, tileAt } from './board.ts';
 import { pathTo, searchPaths, stepCost as boardStepCost } from './movement.ts';
 import { id as newId, int, seedRng, shuffle } from './rng.ts';
@@ -69,7 +70,7 @@ export function createMatch(config: MatchConfig): MatchState {
   config.squads.forEach(validateSquad);
   config.decks.forEach(validateDeck);
   const modifier = config.modifier ?? 'none';
-  const board = parseBoard(config.map, modifier);
+  const board = parseBoard(typeof config.map === 'string' && isGenerated(config.map) ? generateMap(Number(config.map.slice(GENERATED_PREFIX.length))) : config.map, modifier);
   const rng = seedRng(config.seed);
   const first: Side = int(rng, 2) === 0 ? 0 : 1;
   const units: Unit[] = [];

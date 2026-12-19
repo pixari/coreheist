@@ -15,6 +15,7 @@ export { view } from './view.ts';
 export type { CoreView, EnemyView, MatchView, OwnUnitView } from './view.ts';
 export { disjointRoutes, key, MapError, neighbours, parseBoard, same, steps, tileAt } from './board.ts';
 export { lineOfSight, seenTiles } from './sight.ts';
-export { MAPS } from './maps.ts';
+export { MAP_POOL, MAPS } from './maps.ts';
+export { GENERATED_PREFIX, generateMap, isGenerated } from './mapgen.ts';
 export { CARD_IDS, CLASS_IDS, CLASSES, RULES } from './ruleset.ts';
 export * from './types.ts';

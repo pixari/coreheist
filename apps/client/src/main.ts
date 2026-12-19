@@ -6,7 +6,7 @@ import type { InputState, Outcome } from './input.ts';
 import { BoardScene } from './render.ts';
 import { Session } from './session.ts';
 import { OnlineSession } from './online.ts';
-import { el, randomChoices, showSetup, toConfig } from './setup.ts';
+import { el, mapName, randomChoices, showSetup, toConfig } from './setup.ts';
 import type { Choices } from './setup.ts';
 import { CARD_NAMES, CARD_TEXT, describe, Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from './text.ts';
 import { BUILD } from './build.ts';
@@ -448,7 +448,7 @@ function drawLobby(s: OnlineSession): void {
     el('h1', {}, s.lobby.seats < 2 ? 'Waiting for your opponent' : 'Waiting for the setups'),
     el('p', {}, s.lobby.seats < 2 ? 'Send this link to the person you want to play against. The match starts when they open it and pick their squad.' : 'Both players are here. The match starts when both squads are ready.'),
     el('input', { className: 'link', readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
-    el('p', {}, `Map: ${s.map ?? '…'} · each turn lasts 30 seconds.`),
+    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'} · each turn lasts 30 seconds.`),
     el('div', { className: 'actions' }, el('button', { onclick: () => { void leaveOnline(); root.hidden = true; showSetup($('setup'), last, rng, start, startOnline); } }, 'Cancel'), el('span', { className: 'row' }, ...share, copy)),
   );
 }
