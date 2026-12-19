@@ -1,0 +1,113 @@
+# Client architecture
+
+Status: proposed in `openspec/changes/client-architecture` (2026-12-19). Once the change is archived
+this file is the rule book for `apps/client`, for people and AI agents alike.
+
+## Why this exists
+
+The client began as a Phase 1 prototype: about 2,700 lines of TypeScript that build the DOM by hand,
+plus one stylesheet. That was right while the interface was provisional ("game first"). The look
+(vault) and the phone-first direction are now decided, and the owner wants a dedicated phone
+interface. Building it on prototype code would turn a small debt into a large one. The rules
+package, the simulator and the server are already layered and tested; this document gives the client
+the same standard.
+
+## Principles
+
+1. **One direction of dependencies.** Each layer imports only the layers below it. A lint rule
+   enforces it, so a wrong import fails `pnpm check`.
+2. **Logic without the DOM.** Everything that decides something (what a tap does, what a turn summary
+   says, which tiles light up) lives in plain TypeScript and is tested in Node.
+3. **Components without the game.** Design-system components get plain props. They don't know about
+   sessions, the server or the match state, so each one can be shown in Storybook alone.
+4. **One source for every look decision.** Colours, type, spacing, corner cuts, shadows and motion
+   come from the design tokens. The 3D theme reads the same tokens.
+5. **Data, not markup.** Card faces, class badges and icons come from catalogs keyed by the rules'
+   ids. A new card is a catalog entry, and a test fails if any card or class lacks one.
+6. **Phone and desktop are separate layouts** over the same state and the same components, not one
+   layout squeezed by breakpoints.
+7. **The game always works.** The migration goes in steps; after each one the e2e match on a phone
+   still passes.
+
+## Layers
+
+```
+apps/client/src/
+  app/        entry point, screen router, form factor, error boundary
+  screens/    one folder per screen: home, loadout, setup, lobby, match, result, rules
+  match/      the match without the DOM: local and online sessions, interaction state machine,
+              wording, turn summary, previews; exposes signals
+  board/      three.js: scene, camera, picking, themes (vault); gets a view and highlights,
+              emits tile taps
+  ui/         the design system: tokens, components, icons, catalogs (cards, classes, kinds)
+  platform/   browser services: notes, recordings, build info, storage, haptics, endpoints
+```
+
+Allowed imports (anything not listed is refused by lint):
+
+| Layer | May import |
+| --- | --- |
+| `app` | `screens`, `match`, `board`, `ui`, `platform` |
+| `screens` | `match`, `board`, `ui`, `platform` |
+| `match` | `platform`, `@coreheist/rules`, `@coreheist/sim`, `@colyseus/sdk` |
+| `board` | `ui/tokens`, `@coreheist/rules` (types and pure helpers), `three` |
+| `ui` | `ui` itself, `@coreheist/rules` types only |
+| `platform` | nothing in the client |
+
+`screens` never call `three` directly and `board` never touches Preact.
+
+## Technology
+
+| Need | Choice | Why |
+| --- | --- | --- |
+| Components | Preact + `@preact/preset-vite` | About 4 KB, JSX with types, mature, first-class Storybook support |
+| State | `@preact/signals` | Fine-grained updates without a store library; signals also work in plain TS (`match/`) and in Node tests |
+| Styles | CSS Modules next to each component, values only from token variables | Scoped styles, no runtime, works with the strict CSP |
+| Tokens | `ui/tokens.ts`, turned into CSS custom properties at start-up | One typed source for CSS and three.js |
+| Icons | `lucide-preact`, one import per icon, through `ui/icons.ts` | Tree-shaken, consistent stroke style, one registry |
+| Fonts | Chakra Petch (display) and Inter (text), self-hosted with `@fontsource` | No third-party requests; the CSP stays `self` |
+| Routing | A small typed router in `app/` using the History API | Five screens don't need a library; the phone's back button works |
+| Gallery | Storybook (`@storybook/preact-vite`) with the a11y addon | Every component and screen state seen and reviewed alone |
+| Tests | Vitest (Node) for `match/` and catalogs; Vitest + Testing Library + happy-dom for components; Storybook stories run as tests; Playwright for visual snapshots and the full e2e | Each layer tested at the cheapest level that catches its bugs |
+
+## Design system
+
+- **Tokens:** colour (team, kinds, states, surfaces), type scale (display and text), spacing (4 px
+  grid), radii and corner cuts, borders, glows, z-index layers, durations and easing, safe-area
+  insets, touch target minimum (44 px).
+- **Primitives:** `Panel` (chamfered, with an edge tone), `Button` (primary, secondary, ghost,
+  danger), `IconButton`, `Chip`, `Segmented`, `Sheet` (from the bottom, with a grab handle),
+  `TabBar`, `Meter` (pips and bars), `Toast`.
+- **Game components:** `CardFace` (full, compact, slot), `UnitBadge`, `UnitCard`, `TurnTrack` (16
+  segments and the alarm turn), `CoreStatus`, `EndTurnButton` (with the clock), `Coach` (one
+  instruction line), `IntelStrip` (turn summary), `ActionBar`, `HandRow`.
+- **Catalogs:** `cards.ts` (id to kind, icon, short text), `kinds.ts` (kind to colour token and
+  icon), `classes.ts` (class to icon and stat bars). Wording stays in `match/text.ts`.
+
+Every component has stories for each state (idle, selected, disabled, done, danger) at phone and
+desktop sizes.
+
+## Tests and checks
+
+- `pnpm check`: lint (with layer boundaries), typecheck, all Vitest suites, Storybook stories as
+  tests.
+- `pnpm --filter @coreheist/client e2e`: the full local and online matches on desktop and on a phone,
+  as today.
+- Visual snapshots: Playwright captures each story at phone size and compares it to committed images;
+  a change to an image is reviewed in the PR.
+- Catalog completeness: every `CardId` and `ClassId` has an icon, a kind and a face.
+- Bundle budget: the main bundle may not grow by more than an agreed size without a note in the PR.
+
+## Migration, one PR at a time
+
+1. **Foundation:** folders and layer lint (moving current code with no behaviour change), Preact and
+   signals, tokens shared with the vault theme, self-hosted fonts.
+2. **Design system:** Storybook, primitives, game components, catalogs, visual snapshots.
+3. **Screens outside the match:** home, loadout (squad and deck), setup, lobby, result, rules, and the
+   router.
+4. **Match on the phone:** the thumb-zone layout, the two-tap move with a path preview, the attack
+   preview, card targets on the board, the threat zone, the turn track.
+5. **Match on the desktop:** the same parts in a wide layout.
+6. **Clean-up:** the prototype modules (`dom.ts`, `hud.ts`, `panels.ts`, `style.css`) are deleted.
+
+Each step keeps the e2e match green and is played by the owner before the next one starts.
