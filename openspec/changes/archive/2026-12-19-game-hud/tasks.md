@@ -8,4 +8,4 @@
 ## 2. Check
 
 - [x] 2.1 `pnpm check`; e2e on desktop, phone and online; screenshots
-- [ ] 2.2 The owner plays on a phone and on a computer
+- [x] 2.2 The owner plays on a phone and on a computer (owner, 2026-12-19: "Per ora nulla da dire, funziona")

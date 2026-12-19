@@ -89,3 +89,82 @@ The setup screen SHALL offer to play a friend: it SHALL create a match on the se
 #### Scenario: Reload
 - **WHEN** a person reloads the page during a match
 - **THEN** they are back in the same match on the same side
+
+### Requirement: Phone-first game screen
+
+The game screen SHALL put the turn, the clock and the cores' state in a top bar with a menu (rules,
+note, log), and the squad, the hand and End turn at the bottom within reach of a thumb. A card's full
+text SHALL show while the card is chosen. The camera SHALL frame the board in the space between the
+bars.
+
+#### Scenario: Playing upright on a phone
+
+- **WHEN** a match starts on a phone held upright
+- **THEN** End turn, the squad tokens and the cards are on screen and tappable, and the board is not
+  hidden behind the bars
+
+#### Scenario: Reading a card
+
+- **WHEN** the person taps a card
+- **THEN** its full text shows above the squad until the card is played or tapped again
+
+### Requirement: Playable on a phone
+The client SHALL be fully playable on a phone in portrait and in landscape, with touch only. A tap SHALL act like a click; one finger dragging SHALL rotate the camera and two fingers SHALL zoom and pan. No action SHALL need a keyboard, a right button or a hover. On a narrow screen no control SHALL be cut off or hidden under another panel. Every change to the client SHALL keep this true.
+
+#### Scenario: Tap to play
+- **WHEN** the person taps an own unit and then a highlighted tile on a phone
+- **THEN** the unit is selected and moves there, as with a mouse click
+
+#### Scenario: Drag is not a tap
+- **WHEN** the person drags or pinches on the board
+- **THEN** the camera moves and no tile is chosen
+
+#### Scenario: Portrait screen
+- **WHEN** the match starts on a phone held upright
+- **THEN** the whole board is in view and every own unit, card and the end turn button can be tapped
+
+### Requirement: Turn summary
+When the person's turn starts after an opponent turn, the client SHALL show a short summary of that opponent turn, built only from the person's view: hits and downs, core events, cards played and discarded, and how many enemy units were seen moving. The summary SHALL go away by itself after a few seconds, or sooner on a tap or the first action, without asking for confirmation, and SHALL fit a phone screen.
+
+#### Scenario: Something happened
+- **WHEN** the bot hit one of the person's units during its turn
+- **THEN** the summary at the start of the person's turn names the hit
+
+#### Scenario: Goes away by itself
+- **WHEN** the person does nothing for a few seconds, taps the summary or makes a move
+- **THEN** the summary closes without asking for an OK and stays closed until the next opponent turn
+
+### Requirement: Summary only when something was seen
+The summary SHALL appear only when the person saw something in the opponent turn: a hit, a card, a core event or an enemy moving in sight. After a quiet turn it SHALL NOT appear; the turn stays in the log.
+
+#### Scenario: Nothing in sight
+- **WHEN** the bot's turn happened entirely in the fog
+- **THEN** no summary appears and no hidden unit is named
+
+### Requirement: Vault board
+
+The board SHALL be drawn as a vault at night with holographic game marks: the own side in blue and
+the enemy in orange (each piece with a ring of its colour), each class with its own figure, glowing
+cores, and fog as a dark veil. The scene SHALL use at most one shadow-casting light. Walls, climbable crates, slow ground, terminals and bases SHALL each look different.
+
+#### Scenario: Reading the board
+
+- **WHEN** a match starts
+- **THEN** own pieces glow blue, enemy pieces orange, and walls are taller than crates
+
+### Requirement: The look is a theme
+
+Every mesh and material of the board SHALL come from a theme module; the board logic SHALL NOT
+create materials of its own, and redrawing SHALL reuse the theme's shared geometries and materials.
+
+#### Scenario: Many redraws
+
+- **WHEN** the same view is drawn a hundred times
+- **THEN** the number of distinct materials in the scene does not grow
+
+### Requirement: Moves follow their path
+When a unit moves, the board SHALL animate it along the tiles of its path, not in a straight line, and SHALL show climbing onto or off high ground.
+
+#### Scenario: Around a wall
+- **WHEN** a unit walks around a wall to a crate
+- **THEN** it is drawn going around the wall and stepping up, never through the wall

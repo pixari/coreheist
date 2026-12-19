@@ -10,4 +10,4 @@
 
 ## 3. Try it
 
-- [ ] 3.1 The owner plays a match and says if the summary tells them what they need
+- [x] 3.1 The owner plays a match and says if the summary tells them what they need (owner, 2026-12-19: "Per ora nulla da dire, funziona")

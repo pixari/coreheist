@@ -18,4 +18,4 @@
 
 ## 4. Try it
 
-- [ ] 4.1 The owner plays a match on their phone
+- [x] 4.1 The owner plays a match on their phone (owner, 2026-12-19: "Per ora nulla da dire, funziona")
