@@ -51,7 +51,7 @@ try {
   const second = first === host ? guest : host;
   if (first === host) await host.click('#end-turn');
   else {
-    if (await guest.locator('#summary').isVisible()) await guest.tap('#summary button');
+    if (await guest.locator('#summary').isVisible()) await guest.tap('#summary');
     await guest.tap('#end-turn');
   }
   await waitFor('the other side to get the turn', async () => !!(await view(second))?.turn.own);

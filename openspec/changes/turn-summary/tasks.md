@@ -1,7 +1,7 @@
 ## 1. Summary
 
 - [x] 1.1 `summarizeOpponentTurn(view, names)` from view events only, with tests
-- [x] 1.2 Summary box at the start of the person's turn; OK or the first action closes it
+- [x] 1.2 Summary box at the start of the person's turn; it fades out by itself (no OK), a tap or the first action closes it sooner
 - [x] 1.3 Fits a phone (portrait and landscape screenshots), smoke test green
 
 ## 2. Try it

@@ -120,9 +120,10 @@ body.card-mode #board { cursor: crosshair; }
 }
 #summary[hidden] { display: none; }
 #summary h3 { margin: 0 0 6px; font-size: 14px; color: var(--enemy); }
-#summary ul { margin: 0 0 8px; padding-left: 18px; }
+#summary ul { margin: 0; padding-left: 18px; }
+#summary { cursor: pointer; animation: summary-in 0.2s ease-out; }
+@keyframes summary-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 #summary li { margin: 3px 0; }
-#summary button { width: 100%; }
 
 #lobby .link { width: 100%; font: inherit; font-size: 14px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; margin: 10px 0; }
 #clock.low { color: #ff8080; font-weight: 700; }

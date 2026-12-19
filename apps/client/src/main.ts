@@ -147,17 +147,23 @@ function hint(v: MatchView): string {
 
 /** The opponent turn the person has already closed the summary of. */
 let summarySeen = -1;
+let summaryShown = -1;
+let summaryTimer: number | null = null;
 
+/** Shows what the opponent did; it goes away by itself after a few seconds, on a tap, or on the first action. */
 function drawSummary(v: MatchView): boolean {
   const box = $('summary');
   const s = v.turn.own && !v.result ? summarizeOpponentTurn(v, names) : null;
   const key = v.events.length > 0 ? v.turn.number[v.side] : -1;
   if (!s || summarySeen === key) { box.hidden = true; return false; }
-  box.replaceChildren(
-    el('h3', {}, s.title),
-    el('ul', {}, ...s.lines.map((t) => el('li', {}, t))),
-    el('button', { className: 'primary', onclick: () => { summarySeen = key; refresh(); } }, 'OK'),
-  );
+  const close = (): void => { summarySeen = key; refresh(); };
+  if (summaryShown !== key) {
+    summaryShown = key;
+    if (summaryTimer !== null) clearTimeout(summaryTimer);
+    summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) close(); }, Math.min(6000, 2500 + 900 * s.lines.length));
+  }
+  box.onclick = close;
+  box.replaceChildren(el('h3', {}, s.title), el('ul', {}, ...s.lines.map((t) => el('li', {}, t))));
   box.hidden = false;
   return true;
 }
@@ -365,6 +371,7 @@ function start(c: Choices): void {
   void leaveOnline();
   setOpponent(false);
   summarySeen = -1;
+  summaryShown = -1;
   last = c;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
@@ -404,6 +411,7 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   botTimer = null;
   setOpponent(true);
   summarySeen = -1;
+  summaryShown = -1;
   last = c;
   input = IDLE;
   names = new Names();
