@@ -1,0 +1,80 @@
+import { apply, createMatch, MAPS, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchState, MatchView, Result, Side } from '@coreheist/rules';
+
+export interface Loadout {
+  readonly squad: readonly ClassId[];
+  readonly deck: readonly CardId[];
+}
+
+export type HostResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
+
+/**
+ * One match between two seats, with no transport: the server room wraps it. The match state never
+ * leaves this class; a seat only ever gets `view(state, side)`.
+ */
+export class MatchHost {
+  readonly map: string;
+  readonly #seed: number;
+  readonly #loadouts: [Loadout | null, Loadout | null] = [null, null];
+  #state: MatchState | null = null;
+
+  constructor(map: string, seed: number) {
+    if (!(map in MAPS)) throw new Error(`unknown map ${map}`);
+    this.map = map;
+    this.#seed = seed;
+  }
+
+  get started(): boolean {
+    return this.#state !== null;
+  }
+
+  get result(): Result | null {
+    return this.#state?.result ?? null;
+  }
+
+  /** Whose turn it is, or null before the start and after the end. */
+  get turn(): Side | null {
+    return this.#state && !this.#state.result ? this.#state.turn.side : null;
+  }
+
+  ready(side: Side): boolean {
+    return this.#loadouts[side] !== null;
+  }
+
+  /** A seat picks its squad and deck; the match starts when both have. */
+  setup(side: Side, loadout: Loadout): HostResult {
+    if (this.#state) return { ok: false, error: 'already_started' };
+    if (!loadout || !Array.isArray(loadout.squad) || !Array.isArray(loadout.deck)) return { ok: false, error: 'invalid_setup' };
+    try {
+      validateSquad(loadout.squad);
+      validateDeck(loadout.deck);
+    } catch (e) {
+      return { ok: false, error: e instanceof RulesError ? e.code : 'invalid_setup' };
+    }
+    this.#loadouts[side] = { squad: [...loadout.squad], deck: [...loadout.deck] };
+    const [a, b] = this.#loadouts;
+    if (a && b) this.#state = createMatch({ seed: this.#seed, map: this.map, squads: [a.squad, b.squad], decks: [a.deck, b.deck] });
+    return { ok: true };
+  }
+
+  submit(side: Side, intent: Intent): HostResult {
+    if (!this.#state) return { ok: false, error: 'not_started' };
+    if (this.#state.result) return { ok: false, error: 'match_over' };
+    if (this.#state.turn.side !== side) return { ok: false, error: 'not_your_turn' };
+    let r: ReturnType<typeof apply>;
+    try {
+      // Intents come from the network: a malformed one must not take the room down.
+      r = apply(this.#state, side, intent);
+    } catch {
+      return { ok: false, error: 'bad_intent' };
+    }
+    if (!r.ok) return { ok: false, error: r.error };
+    this.#state = r.state;
+    return { ok: true };
+  }
+
+  /** What a seat may know, and nothing more. */
+  view(side: Side): MatchView | null {
+    return this.#state ? view(this.#state, side) : null;
+  }
+}
