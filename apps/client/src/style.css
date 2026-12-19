@@ -22,6 +22,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: #2f6fb3; border-color: #4aa3ff; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud > * { pointer-events: auto; }
+/* The bars' see-through parts let taps reach the board; only their controls catch them. */
+#hud > #top, #hud > #bottom { pointer-events: none; }
+#top > *, #bottom > * { pointer-events: auto; }
+#bottom > #hint { pointer-events: none; }
 #top {
   position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px;
   padding: 10px 14px; background: linear-gradient(var(--panel), transparent);
