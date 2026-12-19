@@ -78,7 +78,7 @@ export function createMatch(config: MatchConfig): MatchState {
     config.squads[side].forEach((cls, i) => {
       units.push({
         id: newId(rng), side, cls, hp: CLASSES[cls].hp, pos: board.bases[side][i] ?? null,
-        returnsAt: null, carrying: false, shieldUntil: null, silentUntil: null,
+        returnsAt: null, carrying: false, shieldUntil: null, silentUntil: null, exposedUntil: null,
       });
     });
   }
@@ -152,6 +152,7 @@ function startTurn(state: MatchState, side: Side): void {
     if (u.side !== side) continue;
     if (u.shieldUntil !== null && u.shieldUntil <= n) u.shieldUntil = null;
     if (u.silentUntil !== null && u.silentUntil <= n) u.silentUntil = null;
+    if (u.exposedUntil !== null && u.exposedUntil <= n) u.exposedUntil = null;
   }
   emit(state, 'both', { type: 'turnStarted', side, turn: n });
   for (const u of state.units) {
@@ -345,6 +346,8 @@ function attack(state: MatchState, side: Side, unitId: string, targetId: string)
   if (!decoy && !target) fail('invalid_target');
   state.turn.acted = true;
   state.turn.attacksLeft--;
+  // Night: the muzzle flash shows the attacker to the enemy through the enemy's next turn.
+  if (state.modifier === 'night') u.exposedUntil = state.turnNumber[side] + 1;
   const surprise = !state.turn.seenAtStart.includes(u.id) || state.turn.leapt.includes(u.id) || state.turn.marked.includes(targetId);
   let damage = CLASSES[u.cls].damage + (surprise ? RULES.surpriseBonus : 0);
   if (state.turn.aim.includes(u.id)) {

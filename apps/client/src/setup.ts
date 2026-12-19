@@ -7,6 +7,8 @@ import { CARD_NAMES, CARD_TEXT } from './text.ts';
 
 export interface Choices {
   map: string;
+  /** The Night modifier: sight −1, an attacker is seen until its next turn. */
+  night: boolean;
   squad: ClassId[];
   deck: CardId[];
 }
@@ -24,13 +26,14 @@ export function mapName(map: string): string {
 }
 
 export function randomChoices(rng: Random): Choices {
-  return { map: rng.next() < 0.5 ? newMap(rng) : rng.pick(MAPS), squad: randomSquad(rng), deck: randomDeck(rng) };
+  return { map: rng.next() < 0.5 ? newMap(rng) : rng.pick(MAPS), night: rng.next() < 0.25, squad: randomSquad(rng), deck: randomDeck(rng) };
 }
 
 export function toConfig(c: Choices, rng: Random): SessionConfig {
   return {
     seed: rng.int(2 ** 31),
     map: c.map,
+    modifier: c.night ? 'night' : 'none',
     human: { squad: c.squad, deck: c.deck },
     bot: { squad: randomSquad(rng), deck: randomDeck(rng) },
   };
@@ -62,7 +65,7 @@ export function showSetup(
   online?: (c: Choices, roomId?: string) => void,
   joinId?: string,
 ): void {
-  const c: Choices = { map: initial.map, squad: [...initial.squad], deck: [...initial.deck] };
+  const c: Choices = { map: initial.map, night: initial.night, squad: [...initial.squad], deck: [...initial.deck] };
   const draw = (): void => {
     root.replaceChildren();
     root.hidden = false;
@@ -83,6 +86,12 @@ export function showSetup(
       maps.append(el('button', { className: `choice${generated ? ' on' : ''}`, title: 'A different generated map each time', onclick: () => { c.map = newMap(rng); draw(); } }, generated ? `${mapName(c.map)} ↻` : 'new map'));
     }
     root.append(maps);
+    const light = el('div', { className: 'row' });
+    for (const [night, label] of [[false, 'day'], [true, 'night']] as const) {
+      light.append(el('button', { className: `choice${c.night === night ? ' on' : ''}`, title: night ? 'Everyone sees 1 tile less; whoever attacks is seen until their next turn' : 'Normal sight', onclick: () => { c.night = night; draw(); } }, label));
+    }
+    root.append(light);
+    if (c.night) root.append(el('p', {}, 'Night: every unit sees 1 tile less. A unit that attacks gives itself away: the enemy sees it, wherever it goes, until its next turn.'));
 
     root.append(el('h2', {}, `Squad (${RULES.squadSize} units, at most ${RULES.maxSameClass} of a class)`));
     for (let i = 0; i < RULES.squadSize; i++) {

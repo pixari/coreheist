@@ -24,7 +24,7 @@ export type CardId =
   | 'medkit';
 
 export type Variant = 'A' | 'B';
-export type Modifier = 'none' | 'thickFog' | 'lane';
+export type Modifier = 'none' | 'thickFog' | 'lane' | 'night';
 
 export interface MatchConfig {
   readonly seed: number;
@@ -61,6 +61,8 @@ export interface Unit {
   carrying: boolean;
   shieldUntil: number | null;
   silentUntil: number | null;
+  /** Night: after attacking, the unit is seen by the enemy until the start of its own turn with this number. */
+  exposedUntil: number | null;
 }
 
 export type CoreState =

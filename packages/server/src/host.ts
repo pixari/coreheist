@@ -1,5 +1,5 @@
 import { apply, createMatch, isGenerated, MAPS, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
-import type { CardId, ClassId, Intent, MatchState, MatchView, Result, Side } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchState, Modifier, MatchView, Result, Side } from '@coreheist/rules';
 
 export interface Loadout {
   readonly squad: readonly ClassId[];
@@ -14,13 +14,15 @@ export type HostResult = { readonly ok: true } | { readonly ok: false; readonly 
  */
 export class MatchHost {
   readonly map: string;
+  readonly modifier: Modifier;
   readonly #seed: number;
   readonly #loadouts: [Loadout | null, Loadout | null] = [null, null];
   #state: MatchState | null = null;
 
-  constructor(map: string, seed: number) {
+  constructor(map: string, seed: number, modifier: Modifier = 'none') {
     if (!(map in MAPS) && !isGenerated(map)) throw new Error(`unknown map ${map}`);
     this.map = map;
+    this.modifier = modifier;
     this.#seed = seed;
   }
 
@@ -72,7 +74,7 @@ export class MatchHost {
     }
     this.#loadouts[side] = { squad: [...loadout.squad], deck: [...loadout.deck] };
     const [a, b] = this.#loadouts;
-    if (a && b) this.#state = createMatch({ seed: this.#seed, map: this.map, squads: [a.squad, b.squad], decks: [a.deck, b.deck] });
+    if (a && b) this.#state = createMatch({ seed: this.#seed, map: this.map, modifier: this.modifier, squads: [a.squad, b.squad], decks: [a.deck, b.deck] });
     return { ok: true };
   }
 
