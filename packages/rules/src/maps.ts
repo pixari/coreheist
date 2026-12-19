@@ -47,3 +47,8 @@ export const MAP_POOL: readonly string[] = [
   'gen-216', 'gen-220', 'gen-229', 'gen-230', 'gen-240', 'gen-253', 'gen-271', 'gen-273', 'gen-277',
   'gen-285', 'gen-288', 'gen-295', 'gen-297', 'gen-298', 'gen-301',
 ];
+
+/** True for a map of the catalog (an own key: never `toString` and the like). */
+export function isCatalogMap(name: string): boolean {
+  return Object.hasOwn(MAPS, name);
+}

@@ -14,4 +14,4 @@
 ## 3. Deploy and try
 
 - [x] 3.1 Dockerfile runs the workspace (client, notes, matches on port 3000)
-- [ ] 3.2 The owner plays a match by link with someone (or with themself on two devices)
+- [x] 3.2 The owner plays a match by link with someone (or with themself on two devices) (owner played online, 2026-12-19)

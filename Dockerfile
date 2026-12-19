@@ -15,8 +15,11 @@ RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
 
 FROM node:22-alpine
 WORKDIR /app
+# Build arguments end with their stage: declare it again so the running server knows its commit.
+ARG SOURCE_COMMIT
+ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 COPY --from=build /app /app
-ENV NODE_ENV=production PORT=3000 STATIC_DIR=/app/apps/client/dist NOTES_DIR=/data
+ENV NODE_ENV=production PORT=3000 STATIC_DIR=/app/apps/client/dist NOTES_DIR=/data BEHIND_PROXY=1
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data

@@ -1,4 +1,4 @@
-import { apply, createMatch, isGenerated, MAPS, Recorder, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
+import { apply, createMatch, isCatalogMap, isGenerated, Recorder, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
 import type { CardId, ClassId, Intent, MatchState, Modifier, MatchView, Recording, Result, Side } from '@coreheist/rules';
 
 export interface Loadout {
@@ -24,7 +24,7 @@ export class MatchHost {
   #recorder: Recorder | null = null;
 
   constructor(map: string, seed: number, modifier: Modifier = 'none') {
-    if (!(map in MAPS) && !isGenerated(map)) throw new Error(`unknown map ${map}`);
+    if (!isCatalogMap(map) && !isGenerated(map)) throw new Error(`unknown map ${map}`);
     this.map = map;
     this.modifier = modifier;
     this.#seed = seed;

@@ -31,7 +31,11 @@ const waitFor = async (what: string, test: () => Promise<boolean>, ms = 15_000):
 try {
   const host = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const guest = await browser.newPage({ ...devices['iPhone 13'] });
-  for (const p of [host, guest]) p.on('pageerror', (e) => errors.push(e.message));
+  for (const p of [host, guest]) {
+    p.on('pageerror', (e) => errors.push(e.message));
+    // The production server sends a strict content security policy: nothing the game needs may break it.
+    p.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
+  }
   await host.goto(`http://localhost:${PORT}/`);
   await host.click('#friend', { timeout: 20_000 });
   await host.waitForSelector('#lobby .link');
