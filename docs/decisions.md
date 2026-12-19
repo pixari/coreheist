@@ -18,3 +18,4 @@
 | 2026-12-18 | Decoys take a class chosen by their owner; a card on a tile with a hidden enemy is spent with no effect; Throw ignores enemies the thrower cannot see | No rule may reveal hidden information by being rejected |
 | 2026-12-19 | Phase 1 gate passed; Phase 2 (minimal multiplayer) starts | Owner played the prototype: "I like the game… a good first version" |
 | 2026-12-19 | Turn timer in multiplayer: 30 seconds per turn in total, then the turn ends | Owner: nobody can stall a match |
+| 2026-12-19 | Phase 2 gate taken as passed without outside players; `invite-kit` is postponed until players are invited | Owner: "players will come; let's continue as if it had worked" |

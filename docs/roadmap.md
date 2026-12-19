@@ -7,7 +7,7 @@ No phase has a date: a phase ends when its gate is passed.
 | --- | --- | --- |
 | 0. Rules and simulation | Rulebook v0.1, throwaway Python simulator with role bots | Metrics in range in simulation, no ambiguous rule. **Passed 2026-12-18.** |
 | 1. Rules engine and local prototype | `@coreheist/rules`, TypeScript simulator, three.js client against the bot, no server | Metrics in range, and 10 matches by the owner against the bot after which they want to play again. **Passed 2026-12-19** (owner: "a good first version"). |
-| 2. Minimal multiplayer | Authoritative server (Colyseus, self-hosted), fog on the server, a match by link, no accounts | 20 outside players, at least half play a second match |
+| 2. Minimal multiplayer | Authoritative server (Colyseus, self-hosted), fog on the server, a match by link, no accounts | 20 outside players, at least half play a second match. **Passed by the owner's decision 2026-12-19**: multiplayer works (two browsers, emulated players on the live server); outside players will come later. |
 | 3. Depth | More cards and classes, generated maps with modifiers, practice bot | Players come back without being invited |
 | 4. Platform | Accounts, matchmaking, rating, replays, site | Only what players ask for, in the order they ask |
 

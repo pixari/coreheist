@@ -531,8 +531,10 @@ function playCard(state: MatchState, side: Side, play: CardPlay): void {
       }
       if (play.card === 'decoy') {
         if (!(CLASS_IDS as readonly string[]).includes(play.looksLike)) fail('invalid_target');
+        // Next to an enemy it would vanish at once: refused, but only for enemies the side sees, so a
+        // refusal never reveals a hidden one. A hidden neighbour makes it vanish when that enemy moves.
+        if (visibleEnemies(state, side, seen).some((e) => steps(e.pos as Pos, p) <= 1)) fail('enemy_adjacent');
         state.decoys.push({ id: newId(state.rng), side, cls: play.looksLike, pos: p, until: n + RULES.decoyTurns });
-        vanishDecoysNear(state);
       } else state.barricades.push({ side, tiles: [p], until: n + 1 });
       shownTarget = p;
       break;

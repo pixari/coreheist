@@ -65,6 +65,23 @@ describe('cards', () => {
     expect(t.decoys).toHaveLength(0);
   });
 
+  it('Decoy is refused next to an enemy the side sees, but not next to a hidden one', () => {
+    const s = setup(['decoy']);
+    const g = unit(s, 0, 'guard');
+    const e = unit(s, 1, 'scout');
+    place(s, [[g, at(6, 2)], [e, at(8, 3)]]);
+    expect(err(s, 0, { type: 'playCard', card: 'decoy', at: at(8, 2), looksLike: 'runner' })).toBe('enemy_adjacent');
+    // Hidden neighbour: placed, nothing revealed; it vanishes when that enemy moves.
+    place(s, [[g, at(6, 2)], [e, at(10, 2)]]);
+    expect(view(s, 0).enemies).toHaveLength(0);
+    let t = ok(s, 0, { type: 'playCard', card: 'decoy', at: at(9, 2), looksLike: 'scout' });
+    expect(t.decoys).toHaveLength(1);
+    expect(view(t, 0).events.some((x) => x.type === 'decoyVanished')).toBe(false);
+    t = ok(t, 0, { type: 'endTurn' });
+    t = ok(t, 1, { type: 'move', unit: e.id, to: at(9, 1) });
+    expect(t.decoys).toHaveLength(0);
+  });
+
   it('Silence hides a unit except from adjacent enemies', () => {
     const s = setup(['silence']);
     const r = unit(s, 0, 'runner');
