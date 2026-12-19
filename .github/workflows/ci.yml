@@ -26,12 +26,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # The client's stories and visual snapshots run in a real browser.
+      - run: pnpm --filter @coreheist/client exec playwright install --with-deps chromium
       - run: pnpm test
+      - name: Upload visual diffs when snapshots differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diffs
+          path: |
+            apps/client/.vitest/attachments/
+            apps/client/test/visual/__screenshots__/
+          if-no-files-found: ignore
       - name: Client builds and plays in a browser
         run: |
           pnpm --filter @coreheist/client build
-          pnpm --filter @coreheist/client exec playwright install --with-deps chromium
           pnpm --filter @coreheist/client e2e
+      - name: Storybook builds
+        run: pnpm --filter @coreheist/client build-storybook
       - name: The production image builds
         run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -t coreheist .
       - name: OpenSpec specs are valid

@@ -1,0 +1,8 @@
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--space-8) * 5); transform: translateX(-50%); z-index: var(--layer-toast);
+  max-width: min(420px, calc(100vw - 2 * var(--space-4))); padding: var(--space-2) var(--space-4);
+  background: var(--colour-surface-raised); border: 1px solid var(--tone); color: var(--colour-text); font-size: 13px; line-height: 1.4;
+  animation: pop var(--motion-base) var(--ease-out);
+}
+@keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

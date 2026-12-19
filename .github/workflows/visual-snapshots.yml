@@ -1,0 +1,48 @@
+name: visual-snapshots
+
+# Visual snapshots must come from CI's own browser and fonts: images made on another machine differ
+# by a few percent in text rendering. Adding the label `update-snapshots` to a pull request from this
+# repository regenerates the snapshots on its branch, commits them, and removes the label.
+# Look at the committed images before merging.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    if: github.event.label.name == 'update-snapshots' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @coreheist/client exec playwright install --with-deps chromium
+      - name: Regenerate the snapshots
+        run: |
+          rm -rf apps/client/test/visual/__screenshots__
+          pnpm --filter @coreheist/client exec vitest run --project visual --update
+      - name: Commit them to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/client/test/visual/__screenshots__
+          git diff --cached --quiet && exit 0
+          git commit -m "Update visual snapshots from CI"
+          git push
+      - name: Remove the label
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/update-snapshots" || true

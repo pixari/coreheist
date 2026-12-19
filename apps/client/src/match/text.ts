@@ -7,13 +7,6 @@ export const CARD_NAMES: Readonly<Record<CardId, string>> = {
   mine: 'Mine', hook: 'Hook', swap: 'Swap',
 };
 
-/** What a card is for, in one word, on its compact face. */
-export const CARD_KIND: Readonly<Record<CardId, string>> = {
-  sprint: 'move', throw: 'core', quickReturn: 'squad', scan: 'sight', decoy: 'trick', silence: 'trick',
-  smoke: 'sight', barricade: 'cover', aim: 'attack', assault: 'attack', shield: 'defend', medkit: 'defend',
-  mine: 'trap', hook: 'pull', swap: 'move',
-};
-
 export const CARD_TEXT: Readonly<Record<CardId, string>> = {
   sprint: 'One unit moves 2 more this turn.',
   throw: 'The carrier throws the core to an ally in a straight line, up to 3 tiles.',

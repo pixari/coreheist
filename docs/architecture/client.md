@@ -103,6 +103,19 @@ desktop sizes.
 - Catalog completeness: every `CardId` and `ClassId` has an icon, a kind and a face.
 - Bundle budget: the main bundle may not grow by more than an agreed size without a note in the PR.
 
+## Working on components
+
+- `pnpm --filter @coreheist/client storybook` opens the gallery on port 6006.
+- A new component gets a `.module.css`, stories for each of its states, and a behaviour test in
+  `test/ui/` when it has behaviour.
+- Its stories must pass the accessibility checks (`a11y: { test: 'error' }`).
+- When a component's look changes on purpose, its snapshot must be regenerated **in CI**: images
+  made on another machine differ by a few percent in text rendering. Add the label
+  `update-snapshots` to the pull request; the `visual-snapshots` workflow regenerates the images on
+  the branch and commits them. Look at them before merging. (`test:visual --update` locally is only
+  for trying things out; don't commit those images.)
+- Screens import the design system from `ui/index.ts` only.
+
 ## Migration, one PR at a time
 
 1. **Foundation:** folders and layer lint (moving current code with no behaviour change), Preact and

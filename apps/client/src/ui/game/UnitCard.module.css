@@ -1,0 +1,14 @@
+.button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.button:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 2px; }
+.name { font-family: var(--font-display); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+/* profile: tall, for home and the squad screen */
+.profile { height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: var(--space-3) 6px var(--space-2); gap: 6px;
+  background: radial-gradient(ellipse 80% 60% at 50% 35%, color-mix(in srgb, var(--colour-own) 22%, transparent), transparent 70%), linear-gradient(180deg, var(--colour-surface-raised), var(--colour-surface)); }
+.profile .name { font-size: 14px; }
+.bars { display: flex; flex-direction: column; gap: 3px; width: 82%; }
+/* dock: a row in the match's thumb zone */
+.dock { height: 64px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); }
+.dock .name { font-size: 12px; display: block; margin-bottom: 3px; }
+.stats { display: flex; flex-direction: column; gap: 4px; }
+.done { opacity: 0.4; }
+.state { font-size: 10px; color: var(--colour-ok); font-family: var(--font-display); letter-spacing: 0.08em; }

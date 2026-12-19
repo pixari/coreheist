@@ -38,7 +38,7 @@ function clientLayers() {
 }
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '.agents/**', '.claude/**'] },
+  { ignores: ['**/dist/**', '**/storybook-static/**', '**/__screenshots__/**', '**/node_modules/**', '.agents/**', '.claude/**'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
