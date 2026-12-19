@@ -6,7 +6,9 @@ export type Tag = (typeof TAGS)[number];
 
 export interface MatchRecord {
   readonly build: string;
-  readonly config: SessionConfig;
+  /** The local match setup; null for a match against a person (the server keeps that one). */
+  readonly config: SessionConfig | null;
+  readonly online?: { readonly roomId: string; readonly side: number };
   readonly result: Result | null;
   readonly turns: number;
   readonly intents: readonly Intent[];

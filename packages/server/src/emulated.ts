@@ -79,6 +79,7 @@ export class EmulatedPlayer {
     });
     room.onMessage('lobby', () => {});
     room.onMessage('opponent', () => {});
+    room.onMessage('clock', () => {});
     room.onMessage('view', (v: MatchView) => this.#onView(v));
     room.onMessage('refused', (m: { error: string }) => this.#onRefused(m.error));
   }

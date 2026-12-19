@@ -43,3 +43,41 @@ describe('emulated players through the real server', () => {
     }
   }, 120_000);
 });
+
+describe('turn timer', () => {
+  it('ends the turn of a player who does nothing', async () => {
+    const port = PORT + 1;
+    const quick = matchServer(undefined, { turnSeconds: 0.3 });
+    await quick.listen(port);
+    try {
+      const { Client } = await import('@colyseus/sdk');
+      const c0 = new Client(`ws://127.0.0.1:${port}`);
+      const c1 = new Client(`ws://127.0.0.1:${port}`);
+      const setup = { squad: ['runner', 'scout', 'guard'], deck: ['sprint', 'sprint', 'aim', 'aim', 'shield', 'shield', 'medkit', 'medkit'] };
+      const r0 = await c0.create('match', { map: 'alpha' });
+      const r1 = await c1.joinById(r0.roomId);
+      const clocks: { side: number; ms: number }[] = [];
+      const turns: string[] = [];
+      for (const r of [r0, r1]) {
+        r.onMessage('seat', () => {});
+        r.onMessage('lobby', () => {});
+        r.onMessage('opponent', () => {});
+        r.onMessage('refused', () => {});
+      }
+      r1.onMessage('view', () => {});
+      r0.onMessage('clock', (m: { side: number; ms: number }) => clocks.push(m));
+      r1.onMessage('clock', () => {});
+      r0.onMessage('view', (v: { turn: { side: number }; turnNumber?: unknown }) => turns.push(String(v.turn.side)));
+      r0.send('setup', setup);
+      r1.send('setup', setup);
+      await new Promise((r) => setTimeout(r, 1500));
+      // Nobody played: the clock still moved the match through several turns.
+      expect(clocks.length).toBeGreaterThanOrEqual(3);
+      expect(clocks[0]?.ms).toBe(300);
+      expect(new Set(clocks.map((c) => c.side)).size).toBe(2);
+      await Promise.all([r0.leave(), r1.leave()]);
+    } finally {
+      await quick.gracefullyShutdown(false);
+    }
+  }, 20_000);
+});

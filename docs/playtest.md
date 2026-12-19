@@ -47,3 +47,13 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 A match counts when it ended (any result) and has a note of kind `match`. The gate summary lists, for
 those matches: how many, the share with "play again", the average fun, the most common tags, and
 the sentences.
+
+## Playing a person by link (Phase 2)
+
+On the setup screen, pick a squad and a deck and press **Play a friend (link)**. Copy or share the link; the
+other person opens it, picks their squad and deck and presses **Join the match**. Each turn lasts 30 seconds;
+when time runs out the turn ends as it stands. Reloading the page during a match puts you back in it.
+
+The match server runs inside the same container and port as the site (WebSocket on the same host). To check
+it without people: `pnpm --filter @coreheist/server emulate 100 wss://coreheist.com` plays 100 matches between
+emulated players against the live server.

@@ -1,0 +1,69 @@
+/**
+ * Two browsers play by link through the production server (client, notes and match server on one
+ * port): one creates the match, the other opens the link on a phone and joins. Run after
+ * `pnpm build`: `node e2e/online.ts`.
+ */
+import { chromium, devices } from 'playwright';
+import type { Page } from 'playwright';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { attachMatches } from '@coreheist/server';
+import type { MatchView } from '@coreheist/rules';
+import { serve } from '../server/serve.ts';
+
+const fail = (msg: string): never => {
+  throw new Error(msg);
+};
+const PORT = 4175;
+const http = serve({ staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: undefined });
+const matches = await attachMatches(http, { turnSeconds: 4 });
+await new Promise<void>((r) => http.listen(PORT, r));
+const browser = await chromium.launch();
+const errors: string[] = [];
+const view = (p: Page): Promise<MatchView | null> => p.evaluate(() => (window as unknown as { coreheist?: { view(): MatchView | null } }).coreheist?.view() ?? null);
+const waitFor = async (what: string, test: () => Promise<boolean>, ms = 15_000): Promise<void> => {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    if (await test()) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  fail(`timed out waiting for ${what}`);
+};
+try {
+  const host = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const guest = await browser.newPage({ ...devices['iPhone 13'] });
+  for (const p of [host, guest]) p.on('pageerror', (e) => errors.push(e.message));
+  await host.goto(`http://localhost:${PORT}/`);
+  await host.click('#friend', { timeout: 20_000 });
+  await host.waitForSelector('#lobby .link');
+  const link = await host.inputValue('#lobby .link');
+  if (!link.includes('?match=')) fail(`bad link ${link}`);
+
+  await guest.goto(link);
+  await guest.tap('#join', { timeout: 20_000 });
+  await waitFor('both views', async () => !!(await view(host)) && !!(await view(guest)));
+  const vh = (await view(host)) ?? fail('no host view');
+  const vg = (await view(guest)) ?? fail('no guest view');
+  if (vh.side === vg.side) fail('both players got the same side');
+  if (JSON.stringify(vh).includes('"hand"') && JSON.stringify(vg.opponent).includes('hand":[')) fail('a hand leaked');
+
+  // Whoever plays first ends the turn by hand; the other side then gets the turn.
+  const first = vh.turn.own ? host : guest;
+  const second = first === host ? guest : host;
+  if (first === host) await host.click('#end-turn');
+  else {
+    if (await guest.locator('#summary').isVisible()) await guest.tap('#summary button');
+    await guest.tap('#end-turn');
+  }
+  await waitFor('the other side to get the turn', async () => !!(await view(second))?.turn.own);
+  const clock = await second.textContent('#clock');
+  if (!clock || !/\d+s/.test(clock)) fail(`no turn clock shown (${clock})`);
+
+  // Nobody plays now: the 4-second test clock hands the turn back.
+  await waitFor('the clock to end the turn', async () => !!(await view(first))?.turn.own, 12_000);
+  if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
+  console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);
+} finally {
+  await browser.close();
+  await matches.gracefullyShutdown(false);
+  http.close();
+}

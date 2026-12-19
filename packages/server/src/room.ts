@@ -9,6 +9,9 @@ import type { Loadout } from './host.ts';
 /** Seconds a dropped player has to come back before the seat is given up. */
 export const RECONNECT_SECONDS = 120;
 
+/** Seconds per turn; when they run out the turn ends as it stands (owner's decision, 2026-12-19). */
+export const TURN_SECONDS = 30;
+
 /**
  * Messages the server sends:
  * - `seat`     `{ side, map }` once, on joining
@@ -16,10 +19,16 @@ export const RECONNECT_SECONDS = 120;
  * - `view`     the seat's `MatchView`, after every change
  * - `refused`  `{ error }` when a setup or an intent is rejected
  * - `opponent` `{ connected }` when the other seat drops, comes back or leaves
+ * - `clock`    `{ side, ms }` when a turn starts: the time that turn has left
  */
 export class MatchRoom extends Room {
   override maxClients = 2;
+  /** Seconds per turn; a subclass may change it (tests use a short one). */
+  turnSeconds = TURN_SECONDS;
   #host!: MatchHost;
+  #turnKey: string | null = null;
+  #turnTimer: { clear(): void } | null = null;
+  #turnEndsAt = 0;
   readonly #seats = new Map<string, Side>();
   readonly #present: [boolean, boolean] = [false, false];
 
@@ -72,6 +81,12 @@ export class MatchRoom extends Room {
     this.#tellOther(side, true);
     client.send('seat', { side, map: this.#host.map });
     this.#sendTo(client, side);
+    const turn = this.#host.turn;
+    if (turn !== null) client.send('clock', { side: turn, ms: Math.max(0, this.#turnEndsAt - Date.now()) });
+  }
+
+  override onDispose(): void {
+    this.#turnTimer?.clear();
   }
 
   override onLeave(client: Client): void {
@@ -81,12 +96,28 @@ export class MatchRoom extends Room {
     this.#tellOther(side, false);
   }
 
-  /** Each seat gets its own view; before the start, the lobby state. */
+  /** Each seat gets its own view; before the start, the lobby state. A new turn starts the clock. */
   #publish(): void {
     for (const client of this.clients) {
       const side = this.#seats.get(client.sessionId);
       if (side !== undefined) this.#sendTo(client, side);
     }
+    const key = this.#host.turnKey;
+    if (key === this.#turnKey) return;
+    this.#turnKey = key;
+    this.#turnTimer?.clear();
+    this.#turnTimer = null;
+    const side = this.#host.turn;
+    if (side === null) return;
+    const ms = this.turnSeconds * 1000;
+    this.#turnEndsAt = Date.now() + ms;
+    this.#turnTimer = this.clock.setTimeout(() => {
+      this.#turnTimer = null;
+      if (this.#host.turnKey !== key) return;
+      this.#host.timeOut(side);
+      this.#publish();
+    }, ms);
+    this.broadcast('clock', { side, ms });
   }
 
   #sendTo(client: Client, side: Side): void {

@@ -44,14 +44,23 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 
 /** Draws the setup screen into `root` and calls `start` with the chosen setup. */
-export function showSetup(root: HTMLElement, initial: Choices, rng: Random, start: (c: Choices) => void): void {
+export function showSetup(
+  root: HTMLElement,
+  initial: Choices,
+  rng: Random,
+  start: (c: Choices) => void,
+  online?: (c: Choices, roomId?: string) => void,
+  joinId?: string,
+): void {
   const c: Choices = { map: initial.map, squad: [...initial.squad], deck: [...initial.deck] };
   const draw = (): void => {
     root.replaceChildren();
     root.hidden = false;
     root.append(
       el('h1', {}, 'CoreHeist'),
-      el('p', {}, 'Steal the enemy core and bring it home. You play blue against the bot. Prototype: shapes only.'),
+      el('p', {}, joinId
+        ? 'You were invited to a match. Pick your squad and deck, then join. Each turn lasts 30 seconds.'
+        : 'Steal the enemy core and bring it home. Play against the bot, or send a link to a friend. Prototype: shapes only.'),
     );
 
     root.append(el('h2', {}, 'Map'));
@@ -85,9 +94,13 @@ export function showSetup(root: HTMLElement, initial: Choices, rng: Random, star
     const err = problem(c);
     root.append(el('p', { className: 'error' }, err ?? ''));
     const random = el('button', { onclick: () => { Object.assign(c, randomChoices(rng)); draw(); } }, 'Random everything');
-    const go = el('button', { className: 'primary', disabled: err !== null, onclick: () => { root.hidden = true; start({ ...c }); } }, 'Play against the bot');
+    const go = el('button', { className: joinId ? '' : 'primary', disabled: err !== null, onclick: () => { root.hidden = true; start({ ...c }); } }, 'Play against the bot');
     go.id = 'start';
-    root.append(el('div', { className: 'actions' }, random, go));
+    const friend = online
+      ? [el('button', { className: joinId ? 'primary' : '', disabled: err !== null, onclick: () => { root.hidden = true; online({ ...c }, joinId); } }, joinId ? 'Join the match' : 'Play a friend (link)')]
+      : [];
+    if (friend[0]) friend[0].id = joinId ? 'join' : 'friend';
+    root.append(el('div', { className: 'actions' }, random, el('span', { className: 'row' }, go, ...friend)));
   };
   draw();
 }

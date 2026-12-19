@@ -29,9 +29,15 @@ importers:
 
   apps/client:
     dependencies:
+      '@colyseus/sdk':
+        specifier: ~0.18.10
+        version: 0.18.10(@colyseus/core@0.18.30)(typescript@6.0.3)
       '@coreheist/rules':
         specifier: workspace:*
         version: link:../../packages/rules
+      '@coreheist/server':
+        specifier: workspace:*
+        version: link:../../packages/server
       '@coreheist/sim':
         specifier: workspace:*
         version: link:../../packages/sim
