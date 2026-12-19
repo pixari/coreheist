@@ -140,24 +140,30 @@ function hint(v: MatchView): string {
   if (input.passing) return 'Click an adjacent ally to hand over the core.';
   if (input.special === 'shove') return 'Shove: click a highlighted enemy next to your Guardian. It is pushed one tile back; a carrier drops the core.';
   if (input.special === 'mark') return 'Mark: click an enemy your Scout sees. Your attacks on it this turn are surprise attacks (+1).';
-  if (v.first === v.side && v.turn.number[v.side] === 1) return `First turn: as the starting side you activate ${RULES.firstTurnUnits} units only.`;
+  if (v.first === v.side && v.turn.number[v.side] === 1) return `First turn: the starting side moves only ${RULES.firstTurnUnits} of its 3 units. The third waits for turn 2.`;
   if (!input.selected) return TOUCH ? 'Tap a unit. Drag to rotate, pinch to zoom, two fingers to pan.' : 'Select a unit. Right-drag to rotate, wheel to zoom. E ends the turn.';
   return 'Green: move. Red tile: attack now. Red frame: move next to it and attack. Attacks are never diagonal.';
 }
 
 /** The opponent turn the person has already closed the summary of. */
 let summarySeen = -1;
+let summaryShown = -1;
+let summaryTimer: number | null = null;
 
+/** Shows what the opponent did; it goes away by itself after a few seconds, on a tap, or on the first action. */
 function drawSummary(v: MatchView): boolean {
   const box = $('summary');
   const s = v.turn.own && !v.result ? summarizeOpponentTurn(v, names) : null;
   const key = v.events.length > 0 ? v.turn.number[v.side] : -1;
   if (!s || summarySeen === key) { box.hidden = true; return false; }
-  box.replaceChildren(
-    el('h3', {}, s.title),
-    el('ul', {}, ...s.lines.map((t) => el('li', {}, t))),
-    el('button', { className: 'primary', onclick: () => { summarySeen = key; refresh(); } }, 'OK'),
-  );
+  const close = (): void => { summarySeen = key; refresh(); };
+  if (summaryShown !== key) {
+    summaryShown = key;
+    if (summaryTimer !== null) clearTimeout(summaryTimer);
+    summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) close(); }, Math.min(6000, 2500 + 900 * s.lines.length));
+  }
+  box.onclick = close;
+  box.replaceChildren(el('h3', {}, s.title), el('ul', {}, ...s.lines.map((t) => el('li', {}, t))));
   box.hidden = false;
   return true;
 }
@@ -188,7 +194,11 @@ function drawSquad(v: MatchView): void {
       ? u.returnsAt === -1 ? 'out for good' : `down, back on turn ${u.returnsAt}`
       : [u.carrying && 'carries the core', u.shielded && 'shield', u.silent && 'silent'].filter(Boolean).join(', ');
     const done = v.turn.own ? !canAct(v, u) : false;
-    const state = !v.turn.own || !u.pos ? null : done ? el('span', { className: 'state' }, 'done') : el('span', { className: 'state ready' }, 'ready');
+    // On the starting side's first turn a unit that has not moved is not "done": it waits for turn 2.
+    const waits = done && !!v.turn.own && !v.turn.own.activated.includes(u.id) && v.turn.own.active !== u.id;
+    const state = !v.turn.own || !u.pos ? null
+      : waits ? el('span', { className: 'state', title: `First turn: the starting side moves only ${RULES.firstTurnUnits} units.` }, 'next turn')
+      : done ? el('span', { className: 'state' }, 'done') : el('span', { className: 'state ready' }, 'ready');
     const row = el(
       'div',
       { className: `unit${input.selected === u.id ? ' selected' : ''}${done ? ' done' : ''}`, onclick: () => handle(clickSquad(v, input, u.id)) },
@@ -365,6 +375,7 @@ function start(c: Choices): void {
   void leaveOnline();
   setOpponent(false);
   summarySeen = -1;
+  summaryShown = -1;
   last = c;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
@@ -404,6 +415,7 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   botTimer = null;
   setOpponent(true);
   summarySeen = -1;
+  summaryShown = -1;
   last = c;
   input = IDLE;
   names = new Names();

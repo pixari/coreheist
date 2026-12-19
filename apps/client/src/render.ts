@@ -32,9 +32,11 @@ const HIGH_LIFT = 0.45;
 
 interface Tween {
   readonly obj: THREE.Object3D;
-  readonly from: THREE.Vector3;
+  /** Where the piece passes, tile by tile: it walks the real path instead of sliding through walls. */
+  readonly points: readonly THREE.Vector3[];
   readonly to: THREE.Vector3;
   readonly start: number;
+  readonly ms: number;
 }
 
 function classGeometry(cls: ClassId): THREE.BufferGeometry {
@@ -242,7 +244,7 @@ export class BoardScene {
     }
   }
 
-  #place(id: string, cls: ClassId, color: number, p: Pos, hp: number, opacity = 1): THREE.Group {
+  #place(id: string, cls: ClassId, color: number, p: Pos, hp: number, opacity = 1, path: readonly Pos[] = []): THREE.Group {
     let g = this.#pieces.get(id);
     if (!g || g.userData['cls'] !== cls || g.userData['color'] !== color || g.userData['opacity'] !== opacity) {
       g?.removeFromParent();
@@ -254,7 +256,10 @@ export class BoardScene {
       const to = this.#at(p);
       if (!g.position.equals(to) && !this.#tweens.some((t) => t.obj === g && t.to.equals(to))) {
         this.#tweens = this.#tweens.filter((t) => t.obj !== g);
-        this.#tweens.push({ obj: g, from: g.position.clone(), to, start: performance.now() });
+        const last = path[path.length - 1];
+        const via = last && same(last, p) ? path.slice(0, -1).map((q) => this.#at(q)) : [];
+        const points = [g.position.clone(), ...via, to];
+        this.#tweens.push({ obj: g, points, to, start: performance.now(), ms: TWEEN_MS * Math.max(1, (points.length - 1) * 0.6) });
       }
     }
     this.#pips(g, hp, CLASSES[cls].hp);
@@ -264,14 +269,16 @@ export class BoardScene {
   /** Redraws everything that changes during a match. */
   update(v: MatchView, h: Highlights, selected: string | null, goal: readonly Pos[] = []): void {
     const alive = new Set<string>();
+    const paths = new Map<string, readonly Pos[]>();
+    for (const e of v.events) if (e.type === 'moved') paths.set(e.unit, e.path);
     for (const u of v.units) {
       if (!u.pos) continue;
       alive.add(u.id);
-      this.#place(u.id, u.cls, COLORS.own, u.pos, u.hp);
+      this.#place(u.id, u.cls, COLORS.own, u.pos, u.hp, 1, paths.get(u.id));
     }
     for (const e of v.enemies) {
       alive.add(e.id);
-      this.#place(e.id, e.cls, COLORS.enemy, e.pos, e.hp);
+      this.#place(e.id, e.cls, COLORS.enemy, e.pos, e.hp, 1, paths.get(e.id));
     }
     for (const d of v.decoys) {
       alive.add(d.id);
@@ -388,8 +395,16 @@ export class BoardScene {
 
   #frame(t: number): void {
     this.#tweens = this.#tweens.filter((tw) => {
-      const k = Math.min(1, (t - tw.start) / TWEEN_MS);
-      tw.obj.position.lerpVectors(tw.from, tw.to, k * k * (3 - 2 * k));
+      const k = Math.max(0, Math.min(1, (t - tw.start) / tw.ms));
+      const segs = tw.points.length - 1;
+      const f = k * segs;
+      const i = Math.max(0, Math.min(segs - 1, Math.floor(f)));
+      const a = tw.points[i] as THREE.Vector3;
+      const b = tw.points[i + 1] as THREE.Vector3;
+      const local = f - i;
+      tw.obj.position.lerpVectors(a, b, local);
+      // A small hop when climbing onto or off a crate.
+      if (Math.abs(a.y - b.y) > 0.01) tw.obj.position.y = Math.max(a.y, b.y) * Math.sin(local * Math.PI) + (1 - Math.sin(local * Math.PI)) * tw.obj.position.y;
       return k < 1;
     });
     for (const m of this.#pulse) m.opacity = 0.45 + 0.35 * Math.sin(t / 220);

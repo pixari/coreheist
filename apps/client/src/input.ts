@@ -135,7 +135,8 @@ export function cardTargets(v: MatchView, card: CardId): Pos[] {
         (p) => nearOwn(v, p, 1) && knownFree(v, p) && !v.board.bases.some((b) => b.some((q) => same(q, p))),
       );
     case 'decoy':
-      return allTiles(v).filter((p) => nearOwn(v, p, RULES.decoyRange) && knownFree(v, p));
+      // Never next to an enemy you see: the decoy would vanish at once, so the rules refuse it.
+      return allTiles(v).filter((p) => nearOwn(v, p, RULES.decoyRange) && knownFree(v, p) && !v.enemies.some((e) => steps(e.pos, p) <= 1));
   }
 }
 
@@ -281,6 +282,7 @@ export function clickSquad(v: MatchView, s: InputState, id: string): Outcome {
 /** Readable names for the engine's error codes. */
 export const ERRORS: Readonly<Record<string, string>> = {
   not_your_turn: 'It is not your turn.',
+  enemy_adjacent: 'A decoy cannot go next to an enemy you see: it would vanish at once.',
   must_discard: 'Discard down to five cards first.',
   already_activated: 'That unit has already acted this turn.',
   already_acted: 'That unit has already used its action.',

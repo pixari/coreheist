@@ -459,7 +459,7 @@ class RoleBot implements Bot {
     if (u.carrying && near.length && has('smoke')) return { type: 'playCard', card: 'smoke', at };
     if (this.role(u) === 'attack' && has('decoy') && v.turn.number[v.side] >= 2) {
       const p = { x: at.x + this.rng.pick([-2, 2]), y: at.y + this.rng.pick([-1, 1]) };
-      if (this.free(v, p)) return { type: 'playCard', card: 'decoy', at: p, looksLike: this.rng.pick(['runner', 'scout', 'guard'] as const) };
+      if (this.free(v, p) && !v.enemies.some((e) => steps(e.pos, p) <= 1)) return { type: 'playCard', card: 'decoy', at: p, looksLike: this.rng.pick(['runner', 'scout', 'guard'] as const) };
     }
     return null;
   }
