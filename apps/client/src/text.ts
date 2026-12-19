@@ -120,8 +120,8 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * A few lines on the opponent's last finished turn, as the person's side saw it: what hit them, what
- * changed with the cores, which cards were played, how many enemies were seen moving. Empty before
- * the opponent has played a turn.
+ * changed with the cores, which cards were played, how many enemies were seen moving. Null before
+ * the opponent has played a turn, and after a turn in which the person saw nothing.
  */
 export function summarizeOpponentTurn(v: MatchView, names: Names): { title: string; lines: string[] } | null {
   const events = v.events;
@@ -148,8 +148,9 @@ export function summarizeOpponentTurn(v: MatchView, names: Names): { title: stri
     if (line) lines.push(line);
   }
   const seen = [...movers].filter((id) => !v.units.some((u) => u.id === id)).length;
-  lines.unshift(seen === 0 ? 'You saw no enemy move.' : seen === 1 ? 'You saw 1 enemy unit move.' : `You saw ${seen} enemy units move.`);
-  if (lines.length === 1 && seen === 0) lines[0] = 'Nothing happened in sight of your squad.';
+  // A quiet turn gets no summary: when the box shows up, it means something happened.
+  if (lines.length === 0 && seen === 0) return null;
+  if (seen > 0) lines.unshift(seen === 1 ? 'You saw 1 enemy unit move.' : `You saw ${seen} enemy units move.`);
   const mine = v.cores[v.side];
   if (mine.at !== 'pedestal') lines.push(mine.at === 'ground' ? 'Your core is on the ground: step on it to bring it back.' : 'Your core is being carried: stop the carrier.');
   return { title, lines };
