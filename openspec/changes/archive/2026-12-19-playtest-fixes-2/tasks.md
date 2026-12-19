@@ -8,4 +8,4 @@
 
 ## 2. Try it
 
-- [ ] 2.1 The owner plays and the notes are read back
+- [x] 2.1 The owner plays and the notes are read back (owner, 2026-12-19: "Per ora nulla da dire, funziona")

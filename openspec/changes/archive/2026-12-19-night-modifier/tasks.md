@@ -8,4 +8,4 @@
 - [x] 2.1 Setup day/night choice; random setup picks night 1 in 4
 - [x] 2.2 Night lighting, exposed ring, status text, top bar and lobby
 - [x] 2.3 Match server carries the modifier
-- [ ] 2.4 The owner plays a few nights and the notes are read back
+- [x] 2.4 The owner plays a few nights and the notes are read back (owner, 2026-12-19: "Per ora nulla da dire, funziona")

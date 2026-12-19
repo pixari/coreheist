@@ -12,4 +12,4 @@
 
 - [x] 3.1 Setup: "new map" button, random setup picks pool maps; lobby shows the map name
 - [x] 3.2 Match server accepts generated maps and picks from the pool
-- [ ] 3.3 The owner plays a few generated maps and the notes are read back
+- [x] 3.3 The owner plays a few generated maps and the notes are read back (owner, 2026-12-19: "Per ora nulla da dire, funziona")
