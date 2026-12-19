@@ -83,7 +83,8 @@ try {
   const pview = (): Promise<MatchView> => phone.evaluate(() => window.coreheist?.view() as MatchView);
   for (let i = 0; i < 200 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
   // A person closes the turn summary before playing; it covers part of the board.
-  if (await phone.locator('#summary').isVisible()) await phone.tap('#summary');
+  // It also goes away by itself, so it may be gone before the tap lands.
+  if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
   const size = phone.viewportSize() ?? fail('no viewport');
   for (const sel of ['#end-turn', '#note-btn', '#rules-btn', '#hand .card', '#squad .unit']) {
     const box = (await phone.locator(sel).first().boundingBox()) ?? fail(`${sel} is not shown on a phone`);
