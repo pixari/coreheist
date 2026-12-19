@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { serve } from '../server/serve.ts';
+import { RateLimiter } from '@coreheist/server';
+import { MAX_BODY_BYTES, MAX_RECORDED_MOVES, serve } from '../server/serve.ts';
+import type { ServeOptions } from '../server/serve.ts';
 
 let base = '';
 let close: () => void = () => undefined;
@@ -83,4 +85,66 @@ describe('server', () => {
     expect(match.recording.moves).toHaveLength(1);
     expect((await fetch(`${base}/api/matches?day=../../etc`, { headers: auth })).status).toBe(404);
   });
+
+  it('sends security headers and refuses a malformed path', async () => {
+    const res = await fetch(`${base}/`);
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect((await fetch(`${base}/api/notes`)).headers.get('x-content-type-options')).toBe('nosniff');
+    expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(400);
+  });
+
+  it('reads with the token in the header or the key, and refuses a wrong one', async () => {
+    expect((await fetch(`${base}/api/notes`, { headers: { authorization: 'Bearer secreT' } })).status).toBe(401);
+    expect((await fetch(`${base}/api/notes?key=secre`)).status).toBe(401);
+    expect((await fetch(`${base}/api/notes?key=secret`)).status).toBe(200);
+  });
+
+  it('refuses a body that is too large', async () => {
+    const big = JSON.stringify({ kind: 'remark', text: 'x'.repeat(MAX_BODY_BYTES) });
+    expect((await fetch(`${base}/api/notes`, { method: 'POST', body: big })).status).toBe(413);
+  });
+
+  it('refuses recordings it should not spend time on: maps sent as rows, unknown maps, too many moves', async () => {
+    const config = { seed: 3, map: 'alpha', squads: [['runner', 'scout', 'guard'], ['runner', 'scout', 'guard']], decks: [[], []] };
+    const post = (recording: unknown): Promise<number> =>
+      fetch(`${base}/api/matches`, { method: 'POST', body: JSON.stringify({ recording }) }).then((r) => r.status);
+    const ok = { v: 1, config, moves: [], result: null };
+    expect(await post({ ...ok, config: { ...config, map: Array.from({ length: 40 }, () => '.'.repeat(40)) } })).toBe(400);
+    expect(await post({ ...ok, config: { ...config, map: 'toString' } })).toBe(400);
+    expect(await post({ ...ok, config: { ...config, map: 'nowhere' } })).toBe(400);
+    expect(await post({ ...ok, moves: Array.from({ length: MAX_RECORDED_MOVES + 1 }, () => [0, { type: 'endTurn' }]) })).toBe(400);
+    expect(await post({ ...ok, moves: [[2, { type: 'endTurn' }]] })).toBe(400);
+  });
 });
+
+describe('server limits', () => {
+  async function start(extra: Partial<ServeOptions>): Promise<{ url: string; stop: () => void }> {
+    const dir = await mkdtemp(join(tmpdir(), 'coreheist-'));
+    const server = serve({ staticDir: dir, notesDir: join(dir, 'data'), token: 'secret', ...extra });
+    await new Promise<void>((r) => server.listen(0, r));
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => server.close() };
+  }
+  const note = (url: string, headers: Record<string, string> = {}): Promise<number> =>
+    fetch(`${url}/api/notes`, { method: 'POST', body: '{"kind":"remark","text":"hi"}', headers }).then((r) => r.status);
+
+  it('limits writes per address, by the proxy address when behind one', async () => {
+    const { url, stop } = await start({ writeLimit: new RateLimiter(2, 0), behindProxy: true });
+    expect(await note(url, { 'x-forwarded-for': '9.9.9.9, 1.1.1.1' })).toBe(201);
+    // The first entry is the client's own word: changing it does not give a fresh allowance.
+    expect(await note(url, { 'x-forwarded-for': '8.8.8.8, 1.1.1.1' })).toBe(201);
+    expect(await note(url, { 'x-forwarded-for': '7.7.7.7, 1.1.1.1' })).toBe(429);
+    expect(await note(url, { 'x-forwarded-for': '2.2.2.2' })).toBe(201);
+    stop();
+  });
+
+  it('refuses new writes once the data budget is spent, and still reads', async () => {
+    const { url, stop } = await start({ maxDataBytes: 100 });
+    expect(await note(url)).toBe(201);
+    expect(await note(url)).toBe(201);
+    expect(await note(url)).toBe(507);
+    expect((await fetch(`${url}/api/notes`, { headers: { authorization: 'Bearer secret' } })).status).toBe(200);
+    stop();
+  });
+});
+

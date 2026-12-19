@@ -6,6 +6,9 @@ import { Random, randomDeck, randomSquad, strongBot } from '@coreheist/sim';
 /** After this many refused intents in one turn the player ends its turn, like the local session. */
 const REFUSALS_PER_TURN = 20;
 
+/** Gap between two intents of an emulated player: well under the server's message limit. */
+const SEND_GAP_MS = 40;
+
 export interface EmulatedOptions {
   readonly endpoint: string;
   readonly seed: number;
@@ -45,6 +48,7 @@ export class EmulatedPlayer {
   #refusedThisTurn = 0;
   #turnSeen = -1;
   #dropped = false;
+  #lastSentAt = 0;
   #done!: (r: EmulatedReport) => void;
   readonly finished: Promise<EmulatedReport>;
 
@@ -120,10 +124,20 @@ export class EmulatedPlayer {
     this.#send(this.#refusedThisTurn >= REFUSALS_PER_TURN ? { type: 'endTurn' } : this.#bot.next(v));
   }
 
+  /**
+   * Sends at most one intent every SEND_GAP_MS: the server drops a client that floods it, and a
+   * person never sends faster than this either.
+   */
   #send(intent: Intent): void {
     this.#lastIntent = intent;
     this.report.intents++;
-    this.#room?.send('intent', intent);
+    const wait = this.#lastSentAt + SEND_GAP_MS - Date.now();
+    const go = (): void => {
+      this.#lastSentAt = Date.now();
+      this.#room?.send('intent', intent);
+    };
+    if (wait > 0) setTimeout(go, wait);
+    else go();
   }
 
   async #dropAndReconnect(): Promise<void> {

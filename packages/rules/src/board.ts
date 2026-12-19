@@ -1,4 +1,4 @@
-import { MAPS } from './maps.ts';
+import { isCatalogMap, MAPS } from './maps.ts';
 import type { Board, Modifier, Pos, Tile } from './types.ts';
 
 export const DIRS: readonly Pos[] = [
@@ -30,7 +30,7 @@ export class MapError extends Error {}
 
 /** Parses a map (catalog id or rows) and checks that it is fair: mirrored, with three routes per side. */
 export function parseBoard(map: string | readonly string[], modifier: Modifier = 'none'): Board {
-  const rows = typeof map === 'string' ? MAPS[map] : map;
+  const rows = typeof map === 'string' ? (isCatalogMap(map) ? MAPS[map] : undefined) : map;
   if (!rows) throw new MapError(`unknown map ${String(map)}`);
   const height = rows.length;
   const width = rows[0]?.length ?? 0;

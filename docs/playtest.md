@@ -16,11 +16,16 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 2. Build pack: **Dockerfile** (the one at the repository root). Port: **3000**.
 3. Storage: a persistent volume mounted at **/data** (notes in `/data/notes.jsonl`, match recordings
    in `/data/matches/`). Without it, a redeploy loses both.
-4. Environment: `NOTES_TOKEN` = a long random string (needed to read notes). Optionally tick
-   "Build variable" for `SOURCE_COMMIT` so the build stamp shows the commit.
-5. Domain: the one chosen for the prototype, with HTTPS.
-6. Enable automatic deployment on push (webhook or GitHub App), so every merge to `main` deploys.
-7. Health check path: `/api/health`.
+4. Environment: `NOTES_TOKEN` = a long random string (needed to read notes). In the application's
+   settings, turn on "Include Source Commit in Build" so `SOURCE_COMMIT` reaches the build and the
+   running server (the build stamp and recordings then show the commit, not "unknown").
+   Optional: `MAX_DATA_MB` (default 1024): past it the server refuses new notes and recordings.
+5. Limits (built in): notes and recordings, 30 per address at once then one every 10 seconds, 128 KB
+   each; matchmaking 20 per address then one every 3 seconds; 500 open matches; a client sending
+   more than 30 messages a second is dropped.
+6. Domain: the one chosen for the prototype, with HTTPS.
+7. Enable automatic deployment on push (webhook or GitHub App), so every merge to `main` deploys.
+8. Health check path: `/api/health`.
 
 ## Notes
 

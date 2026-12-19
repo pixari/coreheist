@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
-import { isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
+import { isCatalogMap, isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
 import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
@@ -19,6 +19,13 @@ export const RECONNECT_SECONDS = 120;
  */
 export const DISCONNECT_SECONDS = 120;
 
+/** Messages per second a client may send; past it the server drops the connection (as a disconnect). */
+export const MAX_MESSAGES_PER_SECOND = 30;
+
+/** Matches open at once on this server; more are refused until some end. */
+export const MAX_ROOMS = 500;
+let openRooms = 0;
+
 /** Seconds per turn; when they run out the turn ends as it stands (owner's decision, 2026-12-19). */
 export const TURN_SECONDS = 30;
 
@@ -34,6 +41,8 @@ export const TURN_SECONDS = 30;
  */
 export class MatchRoom extends Room {
   override maxClients = 2;
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
+  #counted = false;
   /** Seconds per turn; a subclass may change it (tests use a short one). */
   turnSeconds = TURN_SECONDS;
   /** Total seconds a player may be away during a match; a subclass may change it. */
@@ -56,9 +65,12 @@ export class MatchRoom extends Room {
   readonly #present: [boolean, boolean] = [false, false];
 
   override onCreate(options: { map?: string; modifier?: string } = {}): void {
+    if (openRooms >= MAX_ROOMS) throw new Error('the server is full, try again in a few minutes');
+    openRooms += 1;
+    this.#counted = true;
     const maps = [...Object.keys(MAPS), ...MAP_POOL];
     const asked = options.map;
-    const map = asked && (asked in MAPS || isGenerated(asked)) ? asked : (maps[randomInt(maps.length)] ?? 'alpha');
+    const map = typeof asked === 'string' && (isCatalogMap(asked) || isGenerated(asked)) ? asked : (maps[randomInt(maps.length)] ?? 'alpha');
     const modifier: Modifier = options.modifier === 'night' ? 'night' : 'none';
     this.#host = new MatchHost(map, randomInt(2 ** 31), modifier);
     this.#awayLeft = [this.disconnectSeconds * 1000, this.disconnectSeconds * 1000];
@@ -117,6 +129,8 @@ export class MatchRoom extends Room {
   }
 
   override onDispose(): void {
+    if (this.#counted) openRooms -= 1;
+    this.#counted = false;
     this.#turnTimer?.clear();
     for (const t of this.#awayTimer) t?.clear();
     this.#saveRecording();

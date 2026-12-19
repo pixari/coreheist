@@ -12,4 +12,4 @@
 
 ## 3. Try it
 
-- [ ] 3.1 Covered by the owner when `match-by-link` lets two browsers play
+- [x] 3.1 Covered by the owner when `match-by-link` lets two browsers play (owner played online, 2026-12-19)
