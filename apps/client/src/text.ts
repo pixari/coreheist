@@ -90,3 +90,40 @@ export function resultText(v: MatchView, r: Result): string {
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * A few lines on the opponent's last finished turn, as the person's side saw it: what hit them, what
+ * changed with the cores, which cards were played, how many enemies were seen moving. Empty before
+ * the opponent has played a turn.
+ */
+export function summarizeOpponentTurn(v: MatchView, names: Names): { title: string; lines: string[] } | null {
+  const events = v.events;
+  let end = -1;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e && e.type === 'turnEnded' && e.side !== v.side) { end = i; break; }
+  }
+  if (end < 0) return null;
+  let start = end;
+  while (start > 0) {
+    const e = events[start - 1];
+    if (e && e.type === 'turnStarted' && e.side !== v.side) break;
+    start--;
+  }
+  const head = events[start - 1];
+  const title = head && head.type === 'turnStarted' ? `Bot's turn ${head.turn}` : "Bot's turn";
+  const lines: string[] = [];
+  const movers = new Set<string>();
+  for (const e of events.slice(start, end + 1)) {
+    if (e.type === 'moved') { movers.add(e.unit); continue; }
+    if (e.type === 'drew' || e.type === 'turnStarted' || e.type === 'turnEnded') continue;
+    const line = describe(v, e, names);
+    if (line) lines.push(line);
+  }
+  const seen = [...movers].filter((id) => !v.units.some((u) => u.id === id)).length;
+  lines.unshift(seen === 0 ? 'You saw no enemy move.' : seen === 1 ? 'You saw 1 enemy unit move.' : `You saw ${seen} enemy units move.`);
+  if (lines.length === 1 && seen === 0) lines[0] = 'Nothing happened in sight of your squad.';
+  const mine = v.cores[v.side];
+  if (mine.at !== 'pedestal') lines.push(mine.at === 'ground' ? 'Your core is on the ground: step on it to bring it back.' : 'Your core is being carried: stop the carrier.');
+  return { title, lines };
+}

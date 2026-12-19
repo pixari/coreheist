@@ -40,4 +40,4 @@ Goal: two people play a match by link, with the server deciding everything. No a
 3. `match-by-link`: create a match, share the link, the second player joins; both pick squad and deck; a turn timer ends a turn that runs out, so nobody can stall.
 4. `invite-kit`: deploy, a short how-to-play, and counters for the gate (matches started, finished, players who play a second match).
 
-The bot stays for practice and for the simulator.
+The bot stays for practice and for the simulator. Before inviting people, bots play through the real server as emulated players (two clients per match, many matches at once): they check fog leaks, reconnects and the 30-second turn timer. Only real people can say whether it is fun.

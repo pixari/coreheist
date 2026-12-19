@@ -7,7 +7,7 @@ import { BoardScene } from './render.ts';
 import { Session } from './session.ts';
 import { el, randomChoices, showSetup, toConfig } from './setup.ts';
 import type { Choices } from './setup.ts';
-import { CARD_NAMES, CARD_TEXT, describe, Names, resultText } from './text.ts';
+import { CARD_NAMES, CARD_TEXT, describe, Names, resultText, summarizeOpponentTurn } from './text.ts';
 import { BUILD } from './build.ts';
 import { localStore, pageStore, serverStore, TAGS } from './notes.ts';
 import type { MatchRecord, Note, NoteStore, Tag } from './notes.ts';
@@ -139,6 +139,23 @@ function hint(v: MatchView): string {
   return 'Green: move. Red tile: attack now. Red frame: move next to it and attack. Attacks are never diagonal.';
 }
 
+/** The opponent turn the person has already closed the summary of. */
+let summarySeen = -1;
+
+function drawSummary(v: MatchView): boolean {
+  const box = $('summary');
+  const s = v.turn.own && !v.result ? summarizeOpponentTurn(v, names) : null;
+  const key = v.events.length > 0 ? v.turn.number[v.side] : -1;
+  if (!s || summarySeen === key) { box.hidden = true; return false; }
+  box.replaceChildren(
+    el('h3', {}, s.title),
+    el('ul', {}, ...s.lines.map((t) => el('li', {}, t))),
+    el('button', { className: 'primary', onclick: () => { summarySeen = key; refresh(); } }, 'OK'),
+  );
+  box.hidden = false;
+  return true;
+}
+
 function drawBanner(v: MatchView, allDone: boolean): void {
   const b = $('banner');
   const show = (cls: string, text: string): void => {
@@ -247,7 +264,8 @@ function refresh(): void {
   endTurn.classList.toggle('ready', allDone && !v.result);
   $('hint').textContent = forTouch(hint(v));
   placePanels();
-  drawBanner(v, allDone);
+  if (drawSummary(v)) $('banner').hidden = true;
+  else drawBanner(v, allDone);
   document.body.classList.toggle('card-mode', input.card !== null);
   drawSquad(v);
   drawHand(v);
@@ -258,6 +276,7 @@ function refresh(): void {
 }
 
 function send(intent: Intent, then?: Intent): void {
+  if (session?.isHumanTurn()) summarySeen = session.view().turn.number[session.view().side];
   if (!session) return;
   let r = session.submit(intent);
   if (r.ok && then && !session.result) r = session.submit(then);
@@ -328,6 +347,7 @@ function showResult(v: MatchView): void {
 }
 
 function start(c: Choices): void {
+  summarySeen = -1;
   last = c;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
