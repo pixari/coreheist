@@ -23,3 +23,4 @@ Proposed after the first playtest (2026-12-18), against "everyone pushes head-on
 Proposed by the owner on 2026-12-19:
 
 - Discarded cards go to the opponent (to their deck, with a small bonus for discarding). Not simulated.
+- Accounts without email (for when accounts are needed, agreed 2026-12-19): the server creates a random account ID (never incremental, so it cannot be guessed or reveal the player count) and the player picks a password. ID + password sign in; no email or other personal data. The ID is shown with a copy/save button, an optional passkey helps recovery, and the screen explains that a lost ID or password means a lost account.

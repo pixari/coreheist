@@ -19,3 +19,4 @@
 | 2026-12-19 | Phase 1 gate passed; Phase 2 (minimal multiplayer) starts | Owner played the prototype: "I like the game… a good first version" |
 | 2026-12-19 | Turn timer in multiplayer: 30 seconds per turn in total, then the turn ends | Owner: nobody can stall a match |
 | 2026-12-19 | Phase 2 gate taken as passed without outside players; `invite-kit` is postponed until players are invited | Owner: "players will come; let's continue as if it had worked" |
+| 2026-12-19 | Phase 3 starts with generated maps and modifiers | Owner's pick; it was in the keep list from the start |

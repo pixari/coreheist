@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
-import { MAPS } from '@coreheist/rules';
+import { isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
 import type { Intent, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
@@ -33,8 +33,9 @@ export class MatchRoom extends Room {
   readonly #present: [boolean, boolean] = [false, false];
 
   override onCreate(options: { map?: string } = {}): void {
-    const maps = Object.keys(MAPS);
-    const map = options.map && maps.includes(options.map) ? options.map : (maps[randomInt(maps.length)] ?? 'alpha');
+    const maps = [...Object.keys(MAPS), ...MAP_POOL];
+    const asked = options.map;
+    const map = asked && (asked in MAPS || isGenerated(asked)) ? asked : (maps[randomInt(maps.length)] ?? 'alpha');
     this.#host = new MatchHost(map, randomInt(2 ** 31));
     this.setMetadata({ map });
 

@@ -1,4 +1,4 @@
-import { apply, createMatch, MAPS, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
+import { apply, createMatch, isGenerated, MAPS, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
 import type { CardId, ClassId, Intent, MatchState, MatchView, Result, Side } from '@coreheist/rules';
 
 export interface Loadout {
@@ -19,7 +19,7 @@ export class MatchHost {
   #state: MatchState | null = null;
 
   constructor(map: string, seed: number) {
-    if (!(map in MAPS)) throw new Error(`unknown map ${map}`);
+    if (!(map in MAPS) && !isGenerated(map)) throw new Error(`unknown map ${map}`);
     this.map = map;
     this.#seed = seed;
   }

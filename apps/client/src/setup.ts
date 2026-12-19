@@ -1,4 +1,4 @@
-import { CARD_IDS, CLASS_IDS, RULES, validateDeck, validateSquad } from '@coreheist/rules';
+import { CARD_IDS, CLASS_IDS, GENERATED_PREFIX, isGenerated, MAP_POOL, RULES, validateDeck, validateSquad } from '@coreheist/rules';
 import type { CardId, ClassId } from '@coreheist/rules';
 import { randomDeck, randomSquad, Random } from '@coreheist/sim';
 import { CLASS_NAMES, describeClass } from './input.ts';
@@ -13,8 +13,18 @@ export interface Choices {
 
 const MAPS = ['alpha', 'bravo'];
 
+/** A generated map from the vetted pool. */
+function newMap(rng: Random): string {
+  return MAP_POOL.length ? rng.pick(MAP_POOL) : 'alpha';
+}
+
+/** How a map is named on screen. */
+export function mapName(map: string): string {
+  return isGenerated(map) ? `map #${map.slice(GENERATED_PREFIX.length)}` : map;
+}
+
 export function randomChoices(rng: Random): Choices {
-  return { map: rng.pick(MAPS), squad: randomSquad(rng), deck: randomDeck(rng) };
+  return { map: rng.next() < 0.5 ? newMap(rng) : rng.pick(MAPS), squad: randomSquad(rng), deck: randomDeck(rng) };
 }
 
 export function toConfig(c: Choices, rng: Random): SessionConfig {
@@ -67,6 +77,10 @@ export function showSetup(
     const maps = el('div', { className: 'row' });
     for (const m of MAPS) {
       maps.append(el('button', { className: `choice${c.map === m ? ' on' : ''}`, onclick: () => { c.map = m; draw(); } }, m));
+    }
+    if (MAP_POOL.length) {
+      const generated = isGenerated(c.map);
+      maps.append(el('button', { className: `choice${generated ? ' on' : ''}`, title: 'A different generated map each time', onclick: () => { c.map = newMap(rng); draw(); } }, generated ? `${mapName(c.map)} ↻` : 'new map'));
     }
     root.append(maps);
 
