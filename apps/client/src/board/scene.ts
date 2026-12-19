@@ -1,10 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CLASSES, key, same, tileAt } from '@coreheist/rules';
-import type { Board, ClassId, MatchView, Pos } from '@coreheist/rules';
-import type { Highlights } from './input.ts';
+import type { Board, ClassId, MatchView, MoveOption, Pos } from '@coreheist/rules';
 import type { Stage, Team, Theme } from './theme.ts';
 import { vaultTheme } from './themes/vault.ts';
+
+/** What the board lights up. The match layer computes it; the board only draws it. */
+export interface Highlights {
+  readonly moves: readonly MoveOption[];
+  readonly attacks: readonly Pos[];
+  readonly reach: readonly Pos[];
+  readonly leaps: readonly Pos[];
+  readonly passes: readonly Pos[];
+  readonly targets: readonly Pos[];
+}
 
 const TWEEN_MS = 220;
 

@@ -56,6 +56,11 @@ Allowed imports (anything not listed is refused by lint):
 
 `screens` never call `three` directly and `board` never touches Preact.
 
+The rule lives in `eslint.config.mjs` (`clientLayers()`), and `apps/client/test/layers.test.ts` proves
+that it refuses what this table refuses. When two layers must agree on a shape that neither may
+import from the other (for example the board's `Highlights` and the match's tile highlights), each
+declares it and `app/` connects them; TypeScript checks that the shapes match where they meet.
+
 ## Technology
 
 | Need | Choice | Why |

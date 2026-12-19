@@ -34,6 +34,6 @@ already layered and tested; the client must reach the same standard before new s
 - `apps/client`: new folders, new dependencies (preact, @preact/signals, @preact/preset-vite,
   lucide-preact, @fontsource fonts, storybook, testing library, happy-dom), CSS Modules.
 - `eslint.config.mjs`: layer boundaries for the client.
-- `apps/client/src/themes/vault.ts`: colours come from the tokens.
+- `apps/client/src/board/themes/vault.ts` (was `src/themes/vault.ts`): colours come from the tokens.
 - CI: Storybook tests and visual snapshots join `pnpm check`.
 - Bundle size grows by about 10 KB (Preact, signals) plus fonts (latin subsets only).

@@ -1,9 +1,10 @@
 import { CARD_IDS, CLASS_IDS, GENERATED_PREFIX, isGenerated, MAP_POOL, RULES, validateDeck, validateSquad } from '@coreheist/rules';
 import type { CardId, ClassId } from '@coreheist/rules';
 import { randomDeck, randomSquad, Random } from '@coreheist/sim';
-import { CLASS_NAMES, describeClass } from './input.ts';
-import type { SessionConfig } from './session.ts';
-import { CARD_NAMES, CARD_TEXT } from './text.ts';
+import { CLASS_NAMES, describeClass } from '../match/input.ts';
+import type { SessionConfig } from '../match/session.ts';
+import { CARD_NAMES, CARD_TEXT } from '../match/text.ts';
+import { el } from '../ui/dom.ts';
 
 export interface Choices {
   map: string;
@@ -50,11 +51,6 @@ export function problem(c: Choices): string | null {
   }
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = Object.assign(document.createElement(tag), props);
-  e.append(...kids);
-  return e;
-}
 
 /** Draws the setup screen into `root` and calls `start` with the chosen setup. */
 export function showSetup(
@@ -128,4 +124,3 @@ export function showSetup(
   draw();
 }
 
-export { el };

@@ -9,22 +9,24 @@ import { pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { ClassId, Tile } from '@coreheist/rules';
 import type { MarkKind, RingKind, Stage, Team, Theme } from '../theme.ts';
+import { colour } from '../../ui/tokens.ts';
 
+/** The vault's colours, all from the design tokens. */
 export const VAULT = {
-  own: 0x3f9bff,
-  enemy: 0xff7038,
-  screen: 0x39e6ff,
-  move: 0x3dffa0,
-  leap: 0xffa23d,
-  attack: 0xff3355,
-  pass: 0xffe066,
-  target: 0xb48cff,
-  goal: 0xffe066,
-  flash: 0xfff1a8,
-  mine: 0xff2d55,
-  lamp: 0xffd6a0,
-  background: 0x07080b,
-  night: 0x020306,
+  own: colour('own'),
+  enemy: colour('enemy'),
+  screen: colour('screen'),
+  move: colour('move'),
+  leap: colour('leap'),
+  attack: colour('attack'),
+  pass: colour('pass'),
+  target: colour('target'),
+  goal: colour('goal'),
+  flash: colour('flash'),
+  mine: colour('mine'),
+  lamp: colour('lamp'),
+  background: colour('background'),
+  night: colour('night'),
 } as const;
 
 /** Heights: open ground's top is y = 0. */

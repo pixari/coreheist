@@ -1,11 +1,13 @@
 ## 1. Foundation (PR 1)
 
-- [ ] 1.1 Move the current modules into `app`, `screens`, `match`, `board`, `ui`, `platform` with no behaviour change; e2e unchanged and green
-- [ ] 1.2 Lint rule for layer boundaries (`eslint-plugin-boundaries`), with a test file proving a forbidden import fails
-- [ ] 1.3 Preact, signals and the Vite preset; the app entry renders through Preact while the old HUD still works inside it
-- [ ] 1.4 `ui/tokens.ts` as the single source; CSS custom properties generated from it; the vault theme reads its colours from it
-- [ ] 1.5 Self-hosted fonts (latin subsets), CSP unchanged, online e2e still sees no CSP violation
-- [ ] 1.6 `docs/architecture/client.md` and CLAUDE.md point agents to the layer rules
+- [x] 1.1 Move the current modules into `app`, `screens`, `match`, `board`, `ui`, `platform` with no behaviour change; e2e unchanged and green
+- [x] 1.2 Lint rule for layer boundaries (`@typescript-eslint/no-restricted-imports` per layer), with a test proving a forbidden import fails
+- [x] 1.3 Preact, signals and the Vite preset; the app entry renders through Preact while the old HUD still works inside it
+- [x] 1.4 `ui/tokens.ts` as the single source; CSS custom properties generated from it; the vault theme reads its colours from it
+- [x] 1.5 Self-hosted fonts (latin subsets), CSP unchanged, online e2e still sees no CSP violation
+- [x] 1.6 `docs/architecture/client.md` and CLAUDE.md point agents to the layer rules
+
+- [ ] 1.7 The owner plays a match and finds nothing changed except the fonts and slightly adjusted colours
 
 ## 2. Design system (PR 2)
 

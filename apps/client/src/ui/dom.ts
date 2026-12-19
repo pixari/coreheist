@@ -12,3 +12,10 @@ export function forTouch(text: string): string {
     .replace(/\bClick/g, 'Tap')
     .replace(/\bclick/g, 'tap');
 }
+
+/** Builds an element with properties and children. */
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}

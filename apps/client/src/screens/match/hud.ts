@@ -5,12 +5,11 @@
  */
 import { CLASS_IDS, CLASSES, RULES } from '@coreheist/rules';
 import type { CardId, ClassId, MatchView } from '@coreheist/rules';
-import { canAct, CLASS_NAMES, returnRule, specialTargets } from './input.ts';
-import type { InputState } from './input.ts';
-import { $, forTouch, TOUCH } from './dom.ts';
-import { el } from './setup.ts';
-import { CARD_KIND, CARD_NAMES, CARD_TEXT, describe, opponent, resultText } from './text.ts';
-import type { Names } from './text.ts';
+import { canAct, CLASS_NAMES, returnRule, specialTargets } from '../../match/input.ts';
+import type { InputState } from '../../match/input.ts';
+import { $, el, forTouch, TOUCH } from '../../ui/dom.ts';
+import { CARD_KIND, CARD_NAMES, CARD_TEXT, describe, opponent, resultText } from '../../match/text.ts';
+import type { Names } from '../../match/text.ts';
 
 /** What to do next, in one line; with a card chosen, the card's full text. */
 export function hint(v: MatchView, input: InputState): string {

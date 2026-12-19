@@ -1,22 +1,28 @@
+import 'virtual:tokens.css';
+import '../ui/fonts.ts';
+import { h, render } from 'preact';
 import type { Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
-import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE } from './input.ts';
-import type { InputState, Outcome } from './input.ts';
-import { BoardScene } from './render.ts';
-import { $, forTouch } from './dom.ts';
-import { drawBanner, drawHand, drawHint, drawLog, drawSquad, drawTop, drawUnitActions } from './hud.ts';
-import { noteFields, rulesPanel } from './panels.ts';
-import { Session } from './session.ts';
-import { OnlineSession } from './online.ts';
-import { el, mapName, randomChoices, showSetup, toConfig } from './setup.ts';
-import type { Choices } from './setup.ts';
-import { Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from './text.ts';
-import { BUILD } from './build.ts';
-import { sendRecording } from './recordings.ts';
-import { localStore, pageStore, serverStore } from './notes.ts';
-import type { MatchRecord, Note, NoteStore } from './notes.ts';
+import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE } from '../match/input.ts';
+import type { InputState, Outcome } from '../match/input.ts';
+import { BoardScene } from '../board/scene.ts';
+import { $, el, forTouch } from '../ui/dom.ts';
+import { drawBanner, drawHand, drawHint, drawLog, drawSquad, drawTop, drawUnitActions } from '../screens/match/hud.ts';
+import { noteFields, rulesPanel } from '../screens/panels.ts';
+import { Session } from '../match/session.ts';
+import { OnlineSession } from '../match/online.ts';
+import { mapName, randomChoices, showSetup, toConfig } from '../screens/setup.ts';
+import type { Choices } from '../screens/setup.ts';
+import { Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
+import { BUILD } from '../platform/build.ts';
+import { sendRecording } from '../match/recordings.ts';
+import { localStore, pageStore, serverStore } from '../match/notes.ts';
+import type { MatchRecord, Note, NoteStore } from '../match/notes.ts';
+import { App } from './App.tsx';
 
 const BOT_STEP_MS = 380;
+
+render(h(App, null), $('app'));
 
 const canvas = $<HTMLCanvasElement>('board');
 const hud = $('hud');
