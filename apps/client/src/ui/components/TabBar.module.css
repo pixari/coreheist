@@ -1,0 +1,15 @@
+.bar {
+  display: flex; padding: var(--space-2) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(8, 10, 14, 0.6), rgba(8, 10, 14, 0.98)); border-top: 1px solid var(--colour-edge);
+}
+.tab {
+  position: relative; flex: 1; min-height: var(--touch); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border: 0; background: none; cursor: pointer; color: var(--colour-text-faint);
+  font-family: var(--font-display); font-size: var(--size-caption); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent;
+}
+.tab[aria-current='page'] { color: var(--colour-own-light); }
+.tab[aria-current='page']::before {
+  content: ''; position: absolute; top: calc(-1 * var(--space-2)); width: 34px; height: 2px;
+  background: var(--colour-own); box-shadow: 0 0 10px var(--colour-own);
+}

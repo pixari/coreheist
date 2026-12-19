@@ -8,7 +8,8 @@ import type { CardId, ClassId, MatchView } from '@coreheist/rules';
 import { canAct, CLASS_NAMES, returnRule, specialTargets } from '../../match/input.ts';
 import type { InputState } from '../../match/input.ts';
 import { $, el, forTouch, TOUCH } from '../../ui/dom.ts';
-import { CARD_KIND, CARD_NAMES, CARD_TEXT, describe, opponent, resultText } from '../../match/text.ts';
+import { CARDS } from '../../ui/catalog/cards.ts';
+import { CARD_NAMES, CARD_TEXT, describe, opponent, resultText } from '../../match/text.ts';
 import type { Names } from '../../match/text.ts';
 
 /** What to do next, in one line; with a card chosen, the card's full text. */
@@ -141,7 +142,7 @@ export function drawHand(v: MatchView, input: InputState, onCard: (card: CardId)
         title: CARD_TEXT[card],
         onclick: () => onCard(card),
       },
-      el('span', { className: 'kind' }, CARD_KIND[card]),
+      el('span', { className: 'kind' }, CARDS[card].kind),
       el('b', {}, CARD_NAMES[card]),
     ));
   });

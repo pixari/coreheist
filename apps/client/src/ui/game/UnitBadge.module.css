@@ -1,0 +1,10 @@
+.badge {
+  --team: var(--colour-own);
+  width: var(--d, 44px); height: var(--d, 44px); flex: none; border-radius: 50%;
+  display: grid; place-items: center; color: color-mix(in srgb, var(--team) 40%, white);
+  background: radial-gradient(circle, color-mix(in srgb, var(--team) 35%, transparent), color-mix(in srgb, var(--team) 5%, transparent) 70%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--team) 55%, transparent), 0 0 18px color-mix(in srgb, var(--team) 35%, transparent);
+}
+.badge svg { filter: drop-shadow(0 0 6px var(--team)); }
+.enemy { --team: var(--colour-enemy); }
+.carrying { box-shadow: 0 0 0 2px var(--colour-warn), 0 0 18px color-mix(in srgb, var(--colour-warn) 55%, transparent); }

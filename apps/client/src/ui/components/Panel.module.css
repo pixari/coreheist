@@ -1,0 +1,21 @@
+/* A chamfered panel: an outer shape paints the gradient edge, the inner one the fill. */
+.panel {
+  --tone: var(--colour-edge);
+  --c: var(--cut-medium);
+  position: relative;
+  padding: 1px;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
+  background: linear-gradient(150deg, var(--tone), color-mix(in srgb, var(--tone) 15%, transparent) 45%, color-mix(in srgb, var(--tone) 60%, transparent));
+}
+.neutral {
+  background: linear-gradient(150deg, rgba(160, 190, 230, 0.38), rgba(160, 190, 230, 0.06) 40%, rgba(160, 190, 230, 0.18));
+}
+.small { --c: var(--cut-small); }
+.large { --c: var(--cut-large); }
+.fill {
+  clip-path: inherit;
+  height: 100%;
+  background: linear-gradient(180deg, var(--colour-surface-raised), var(--colour-surface));
+  color: var(--colour-text);
+}
+.glow { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tone) 55%, transparent)); }

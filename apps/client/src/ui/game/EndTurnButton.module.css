@@ -1,0 +1,17 @@
+.button { position: relative; width: 84px; height: 84px; flex: none; border: 0; padding: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.button:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 4px; }
+.button:active:not(:disabled) { transform: scale(0.96); }
+.button:disabled { opacity: 0.45; cursor: default; }
+.hex, .inner { position: absolute; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.hex { inset: 0; background: linear-gradient(180deg, #5a6578, #2a303b); }
+.inner { inset: 2px; background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.08), rgba(6, 10, 9, 0.95) 70%); }
+.ready .hex { background: linear-gradient(180deg, var(--colour-ok), color-mix(in srgb, var(--colour-ok) 45%, black)); }
+.ready .inner { background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--colour-ok) 35%, transparent), rgba(6, 10, 9, 0.95) 70%); }
+.ready { animation: breathe 2.2s var(--ease-in-out) infinite; }
+@keyframes breathe { 50% { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--colour-ok) 60%, transparent)); } }
+.low .hex { background: linear-gradient(180deg, var(--colour-danger), color-mix(in srgb, var(--colour-danger) 45%, black)); }
+@media (prefers-reduced-motion: reduce) { .ready { animation: none; } }
+.label { position: relative; font-family: var(--font-display); font-weight: 700; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.1; color: var(--colour-text); text-align: center; }
+.clock { display: block; font-size: 20px; letter-spacing: 0; color: var(--colour-text); font-variant-numeric: tabular-nums; }
+.ready .clock { color: var(--colour-ok); text-shadow: 0 0 10px var(--colour-ok); }
+.low .clock { color: #ffd0d8; }
