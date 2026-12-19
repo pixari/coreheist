@@ -13,4 +13,4 @@
 
 ## 3. Try
 
-- [ ] 3.1 Owner plays bravo on the deployed build and leaves a note
+- [x] 3.1 Owner plays bravo on the deployed build and leaves a note (owner played and passed the Phase 1 gate on 2026-12-19)

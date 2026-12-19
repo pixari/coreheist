@@ -6,7 +6,7 @@ No phase has a date: a phase ends when its gate is passed.
 | Phase | What | Gate to leave it |
 | --- | --- | --- |
 | 0. Rules and simulation | Rulebook v0.1, throwaway Python simulator with role bots | Metrics in range in simulation, no ambiguous rule. **Passed 2026-12-18.** |
-| 1. Rules engine and local prototype | `@coreheist/rules`, TypeScript simulator, three.js client against the bot, no server | Metrics in range, and 10 matches by the owner against the bot after which they want to play again |
+| 1. Rules engine and local prototype | `@coreheist/rules`, TypeScript simulator, three.js client against the bot, no server | Metrics in range, and 10 matches by the owner against the bot after which they want to play again. **Passed 2026-12-19** (owner: "a good first version"). |
 | 2. Minimal multiplayer | Authoritative server (Colyseus, self-hosted), fog on the server, a match by link, no accounts | 20 outside players, at least half play a second match |
 | 3. Depth | More cards and classes, generated maps with modifiers, practice bot | Players come back without being invited |
 | 4. Platform | Accounts, matchmaking, rating, replays, site | Only what players ask for, in the order they ask |
@@ -30,3 +30,14 @@ No phase has a date: a phase ends when its gate is passed.
 5. `playtest-kit`: the prototype online, a one-tap note after each match.
 
 Phase 0 results: rulebook v0.1 (the Python simulator lives in the project files). Simulation reports: [docs/simulation](simulation/).
+
+## Phase 2, in order
+
+Goal: two people play a match by link, with the server deciding everything. No accounts, no lobby.
+
+1. `turn-summary`: a box that says, in a few lines, what happened in the last turn (yours and the opponent's), from `view` only. Needed as soon as the opponent is a person.
+2. `match-server`: authoritative server (Colyseus, self-hosted next to the site). It holds the state, applies intents with `@coreheist/rules`, and sends each seat only `view(state, side)`. Reconnect after a dropped connection.
+3. `match-by-link`: create a match, share the link, the second player joins; both pick squad and deck; a turn timer ends a turn that runs out, so nobody can stall.
+4. `invite-kit`: deploy, a short how-to-play, and counters for the gate (matches started, finished, players who play a second match).
+
+The bot stays for practice and for the simulator. Before inviting people, bots play through the real server as emulated players (two clients per match, many matches at once): they check fog leaks, reconnects and the 30-second turn timer. Only real people can say whether it is fun.

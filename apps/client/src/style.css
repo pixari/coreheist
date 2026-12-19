@@ -22,6 +22,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: #2f6fb3; border-color: #4aa3ff; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud > * { pointer-events: auto; }
+/* The bars' see-through parts let taps reach the board; only their controls catch them. */
+#hud > #top, #hud > #bottom { pointer-events: none; }
+#top > *, #bottom > * { pointer-events: auto; }
+#bottom > #hint { pointer-events: none; }
 #top {
   position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px;
   padding: 10px 14px; background: linear-gradient(var(--panel), transparent);
@@ -108,6 +112,17 @@ body.card-mode #board { cursor: crosshair; }
 .unit .state { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #2a303b; color: var(--muted); }
 .unit .state.ready { background: #1d3a2b; color: #6fe3a0; }
 .unit .state.carry { background: #3d3412; color: #ffe27a; }
+
+#summary {
+  position: absolute; top: calc(var(--top, 56px) + 6px); left: 50%; transform: translateX(-50%);
+  width: min(420px, 92vw); padding: 10px 14px; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--enemy); font-size: 14px; z-index: 5; background: #1b1f27;
+}
+#summary[hidden] { display: none; }
+#summary h3 { margin: 0 0 6px; font-size: 14px; color: var(--enemy); }
+#summary ul { margin: 0 0 8px; padding-left: 18px; }
+#summary li { margin: 3px 0; }
+#summary button { width: 100%; }
 
 /* ---------------------------------------------------------------- phones
    Playable on a phone, not a phone design: the same panels, smaller, never on top of each other.

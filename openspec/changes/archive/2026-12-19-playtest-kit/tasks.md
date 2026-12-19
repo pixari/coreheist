@@ -20,8 +20,8 @@
 
 - [x] 4.1 `server/serve.ts` (static files, notes, health) with tests; Dockerfile; CI builds the image
 - [x] 4.2 Owner sets up Coolify (steps in `docs/playtest.md`); hosted claude.ai page republished
-- [ ] 4.3 `pnpm check`, browser smoke test, `openspec validate --all --strict` green
+- [x] 4.3 `pnpm check`, browser smoke test, `openspec validate --all --strict` green 
 
 ## 5. Close
 
-- [ ] 5.1 Owner tries it: play a match on the deployed prototype and leave a note; read it back together
+- [x] 5.1 Owner tries it: play a match on the deployed prototype and leave a note; read it back together  (owner played and passed the Phase 1 gate on 2026-12-19)

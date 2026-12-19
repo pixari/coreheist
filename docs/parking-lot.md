@@ -19,3 +19,7 @@ Proposed after the first playtest (2026-12-18), against "everyone pushes head-on
 - One signature move per class: Runner slides past an enemy, Guardian shoves one tile, Scout marks an enemy for the squad.
 - Last stand: the last unit standing gets +1 move.
 - Slow-motion replay of the decisive moment at the end of the match.
+
+Proposed by the owner on 2026-12-19:
+
+- Discarded cards go to the opponent (to their deck, with a small bonus for discarding). Not simulated.
