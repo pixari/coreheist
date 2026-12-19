@@ -80,8 +80,21 @@ export class BoardScene {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
+  /** Screen space the HUD covers at the top and the bottom (CSS pixels): the board is framed between. */
+  #insets = { top: 0, bottom: 0 };
+  #size = { w: 1, h: 1 };
+
+  setInsets(top: number, bottom: number): void {
+    const t = Math.round(top);
+    const b = Math.round(bottom);
+    if (t === this.#insets.top && b === this.#insets.bottom) return;
+    this.#insets = { top: t, bottom: b };
+    this.#fit();
+  }
+
   resize(w: number, h: number): void {
     this.renderer.setSize(w, h, false);
+    this.#size = { w, h };
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
     this.#stage.resize(w, h);
@@ -94,11 +107,15 @@ export class BoardScene {
    */
   #fit(): void {
     if (!this.#data) return;
-    const aspect = this.#camera.aspect;
-    const tall = aspect < 1;
+    // Frame the board in the free band between the HUD's bars, and centre the picture on that band.
+    const { w, h } = this.#size;
+    const free = Math.max(h * 0.4, h - this.#insets.top - this.#insets.bottom);
+    this.#camera.setViewOffset(w, h, 0, (this.#insets.bottom - this.#insets.top) / 2, w, h);
+    const aspect = w / free;
+    const tall = this.#camera.aspect < 1;
     const across = tall ? this.#height : this.#width;
     const depth = tall ? this.#width : this.#height;
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2));
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2)) * (free / h);
     const elevation = Math.atan2(0.95, 0.75);
     const fitAcross = (across / 2 + 0.5) / (tanHalf * aspect);
     const fitDepth = ((depth * Math.sin(elevation)) / 2 + 0.5) / tanHalf;
