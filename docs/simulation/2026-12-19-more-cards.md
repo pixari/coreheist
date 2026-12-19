@@ -11,38 +11,56 @@ the decks.
 | Maps | | Captures | Eliminations | Draws | Starting side | Runner | Scout | Guardian |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | alpha | before | 55.5% | 31.0% | 13.5% | 48.3% | 54.6% | 50.1% | 45.2% |
+| alpha | first draft | 55.5% | 31.0% | 13.5% | 49.1% | 52.1% | 49.6% | 47.5% |
+| alpha | after | 61.5% | 26.3% | 12.3% | 50.1% | 52.4% | 49.9% | 47.3% |
 | bravo | before | 39.0% | 45.0% | 16.0% | 43.5% | 53.6% | 52.0% | 45.8% |
+| bravo | first draft | 37.5% | 49.3% | 13.3% | 46.4% | 52.2% | 52.9% | 45.7% |
+| bravo | after | 44.3% | 42.8% | 13.0% | 47.1% | 52.3% | 52.0% | 45.7% |
 | pool (11 maps) | before | 49.9% | 41.0% | 9.2% | 50.1% | 50.5% | 52.9% | 46.3% |
-| alpha | after | 55.5% | 31.0% | 13.5% | 49.1% | 52.1% | 49.6% | 47.5% |
-| bravo | after | 37.5% | 49.3% | 13.3% | 46.4% | 52.2% | 52.9% | 45.7% |
-| pool (11 maps) | after | 45.5% | 45.1% | 9.4% | 47.5% | 50.5% | 53.0% | 47.0% |
+| pool (11 maps) | first draft | 45.5% | 45.1% | 9.4% | 47.5% | 50.5% | 53.0% | 47.0% |
+| pool (11 maps) | after | 51.5% | 40.2% | 8.2% | 47.7% | 50.6% | 52.7% | 47.2% |
 
-## Each card: win rate of a deck that holds it (decided matches)
+## First draft: captures fell
+
+In the first draft Swap refused a carrier. Captures on the pool fell from 49.9% to 45.5%. The owner
+asked that captures must not drop.
+
+Where the drop came from: the same matches with the bot never playing one of the new cards (it still
+holds it) gave pool captures of 46.7% without Mine, 45.7% without Hook and 45.2% without Swap. No
+single card did it: the new cards took deck slots from the cards that carry the core home (Sprint,
+Throw, Silence), and none of them helped the attacker.
+
+Fix: **Swap carries the core**. A carrier may swap with an ally up to 5 tiles away, taking the core
+along, but never straight onto a base tile. The bot's carrier swaps with an ally at least 3 steps
+closer to home. With that, captures are higher than before on every map group.
+
+## Each card: win rate of a deck that holds it (decided matches, after)
 
 | Card | Before | After |
 | --- | --- | --- |
-| medkit | 52.5% | 54.1% |
-| shield | 50.9% | 52.3% |
-| assault | 50.6% | 51.8% |
-| sprint | 51.2% | 51.7% |
-| aim | 51.4% | 50.9% |
-| swap | – | 50.6% |
-| quickReturn | 51.1% | 50.2% |
-| silence | 49.6% | 49.7% |
+| medkit | 52.5% | 54.3% |
+| swap | – | 53.5% |
+| assault | 50.6% | 52.2% |
+| shield | 50.9% | 51.5% |
+| sprint | 51.2% | 51.1% |
+| aim | 51.4% | 50.7% |
+| quickReturn | 51.1% | 50.4% |
 | hook | – | 49.5% |
-| mine | – | 49.5% |
-| smoke | 49.8% | 48.9% |
-| barricade | 48.2% | 48.9% |
-| throw | 49.3% | 48.2% |
-| decoy | 49.3% | 47.7% |
-| scan | 48.9% | 47.6% |
+| silence | 49.6% | 49.3% |
+| mine | – | 49.0% |
+| smoke | 49.8% | 48.7% |
+| barricade | 48.2% | 48.7% |
+| throw | 49.3% | 47.9% |
+| decoy | 49.3% | 47.8% |
+| scan | 48.9% | 47.3% |
 
 ## Reading
 
-- No card dominates: every card sits between 47.6% and 54.1%. Medkit stays on top, as before.
-- The game gets a little more defensive: on the pool, captures drop 4.4 points (49.9% → 45.5%) and
-  eliminations rise. Mine and Hook are answers to the rush, which is what they were for; captures
-  stay inside the map filter (≥ 45% on average) but are worth watching.
-- The starting side drops slightly on the pool (50.1% → 47.5%), inside 45–55%. Draws do not change.
-- Limit: the bot uses the new cards in simple, fixed ways (hook a carrier, swap a unit about to fall,
-  mine next to its own pedestal). People will find better uses, which is the owner's test.
+- Captures go up: pool 49.9% → 51.5%, alpha 55.5% → 61.5%, bravo 39.0% → 44.3% (bravo, the weak map,
+  gains most). Draws go down a little.
+- No card dominates: every card sits between 47.3% and 54.3%. Swap is the second strongest (53.5%),
+  after Medkit, as before.
+- The starting side stays inside 45–55% on the pool (47.7%); on bravo it improves (43.5% → 47.1%).
+- Limit: the bot uses the new cards in simple, fixed ways (hook a carrier, swap the carrier forward or
+  a unit about to fall, mine next to its own pedestal). People will find better uses, which is the
+  owner's test.

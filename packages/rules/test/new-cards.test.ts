@@ -66,7 +66,7 @@ describe('Hook', () => {
 });
 
 describe('Swap', () => {
-  it('Two own units within 5 trade places; never a carrier', () => {
+  it('Two own units within 5 trade places; the core travels with its carrier, never onto a base', () => {
     const s = setup(['swap']);
     const g = unit(s, 0, 'guard');
     const r = unit(s, 0, 'runner');
@@ -76,6 +76,10 @@ describe('Swap', () => {
     expect(t.units.find((u) => u.id === r.id)?.pos).toEqual(at(3, 5));
     r.carrying = true;
     s.cores[1] = { at: 'unit', unit: r.id };
-    expect(err(s, 0, { type: 'playCard', card: 'swap', unit: g.id, with: r.id })).toBe('invalid_target');
+    const c = ok(s, 0, { type: 'playCard', card: 'swap', unit: r.id, with: g.id });
+    expect(c.units.find((u) => u.id === r.id)?.pos).toEqual(at(3, 5));
+    expect(c.cores[1]).toEqual({ at: 'unit', unit: r.id });
+    place(s, [[g, at(1, 5)], [r, at(4, 5)]]);
+    expect(err(s, 0, { type: 'playCard', card: 'swap', unit: r.id, with: g.id })).toBe('invalid_target');
   });
 });

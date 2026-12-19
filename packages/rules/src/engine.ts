@@ -598,7 +598,10 @@ function playCard(state: MatchState, side: Side, play: CardPlay): void {
       const b = ownUnit(state, side, play.with);
       const pa = onBoard(a);
       const pb = onBoard(b);
-      if (a === b || a.carrying || b.carrying || steps(pa, pb) > RULES.swapRange) fail('invalid_target');
+      if (a === b || steps(pa, pb) > RULES.swapRange) fail('invalid_target');
+      // The core travels with its carrier, but never straight onto a base tile.
+      const onBase = (p: Pos): boolean => state.board.bases.some((x) => x.some((q) => same(q, p)));
+      if ((a.carrying && onBase(pb)) || (b.carrying && onBase(pa))) fail('invalid_target');
       a.pos = pb;
       b.pos = pa;
       emit(state, side, { type: 'swapped', unit: a.id, with: b.id });

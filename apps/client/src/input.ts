@@ -154,9 +154,15 @@ export function cardTargets(v: MatchView, card: CardId, selected?: string | null
     }
     case 'swap': {
       const a = v.units.find((u) => u.id === selected);
-      if (!a?.pos || a.carrying) return [];
+      if (!a?.pos) return [];
       const from = a.pos;
-      return v.units.flatMap((b) => (b.pos && b.id !== a.id && !b.carrying && steps(b.pos, from) <= RULES.swapRange ? [b.pos] : []));
+      const onBase = (p: Pos): boolean => v.board.bases.some((x) => x.some((q) => same(q, p)));
+      return v.units.flatMap((b) => {
+        if (!b.pos || b.id === a.id || steps(b.pos, from) > RULES.swapRange) return [];
+        // The core travels with its carrier, but never straight onto a base tile.
+        if ((a.carrying && onBase(b.pos)) || (b.carrying && onBase(from))) return [];
+        return [b.pos];
+      });
     }
   }
 }
@@ -294,7 +300,6 @@ export function clickCard(v: MatchView, s: InputState, card: CardId): Outcome {
   }
   if (card === 'throw' && !v.units.some((u) => u.carrying)) return { state: s, hint: 'Nobody carries the core.' };
   if ((card === 'hook' || card === 'swap') && !sel) return { state: s, hint: `Select the unit that ${card === 'hook' ? 'throws the hook' : 'swaps'} first, then play ${card === 'hook' ? 'Hook' : 'Swap'}.` };
-  if (card === 'swap' && sel?.carrying) return { state: s, hint: 'A carrier cannot swap.' };
   if (!cardTargets(v, card, s.selected).length && (card === 'hook' || card === 'swap')) return { state: s, hint: card === 'hook' ? 'No enemy in a straight line 2 or 3 tiles away, with nothing in between.' : 'No other unit of yours within 5 tiles.' };
   return { state: { ...s, card, passing: false } };
 }

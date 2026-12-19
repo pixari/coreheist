@@ -22,7 +22,7 @@ export const CARD_TEXT: Readonly<Record<CardId, string>> = {
   medkit: 'One unit regains 2 health.',
   mine: 'A hidden mine within 2 of a unit. The first enemy to step on it stops there and takes 1 damage. Lasts 3 turns.',
   hook: 'The selected unit pulls an enemy it sees, 2 or 3 tiles away in a straight line, next to itself. A carrier drops the core.',
-  swap: 'The selected unit and another of yours, within 5 tiles, trade places. Not a carrier.',
+  swap: 'The selected unit and another of yours, within 5 tiles, trade places. A carrier takes the core along, but not onto a base tile.',
 };
 
 /** Remembers names of entities from the views it is shown, so the log can say "enemy Scout". */

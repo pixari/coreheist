@@ -496,6 +496,15 @@ class RoleBot implements Bot {
         }
       }
     }
+    // Swap: the carrier trades places with an ally well ahead on the way home.
+    if (u.carrying && has('swap')) {
+      const toHome = (this.distances as Distances).to(this.home(v, at));
+      const here = toHome.get(key(at)) ?? FAR;
+      const ally = v.units
+        .filter((a) => a.id !== u.id && a.pos && steps(a.pos, at) <= RULES.swapRange && !this.isBase(v, a.pos))
+        .sort((a, b) => (toHome.get(key(a.pos as Pos)) ?? FAR) - (toHome.get(key(b.pos as Pos)) ?? FAR))[0];
+      if (ally?.pos && (toHome.get(key(ally.pos)) ?? FAR) <= here - 3) return { type: 'playCard', card: 'swap', unit: u.id, with: ally.id };
+    }
     if (u.carrying && near.length && has('shield')) return { type: 'playCard', card: 'shield', unit: u.id };
     if (u.carrying && has('silence')) return { type: 'playCard', card: 'silence', unit: u.id };
     if (u.carrying && near.length && has('barricade')) {

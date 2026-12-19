@@ -11,10 +11,11 @@ Pillars: tactical depth, simple rules, fog is fair. Phase: 3 (depth).
 - **Mine** (area denial): a hidden mine stops the first enemy that steps on it, for 1 damage.
 - **Hook** (positioning): pull a seen enemy 2–3 tiles in a straight line next to your unit; a carrier
   drops the core. Answers the lone runner sprinting home.
-- **Swap** (positioning): two of your units within 5 trade places; never the carrier, so it cannot
-  teleport the core.
+- **Swap** (positioning and attack): two of your units within 5 trade places; a carrier takes the
+  core along, but never straight onto a base tile. This keeps captures up (the owner: captures must
+  not drop); a first draft without it cut captures by 4 points.
 - The catalog grows from 12 to 15 cards; deck size (8) and copies (2) stay.
-- **Strong bot** plays the three cards (hook a carrier in line, swap a unit about to fall, defender
+- **Strong bot** plays the three cards (hook a carrier in line, swap the carrier forward or a unit about to fall, defender
   mines the approach to its pedestal) and no longer tries to mark an enemy its Scout cannot see.
 - **Simulation** before and after, with each card's win rate when it is in the deck:
   docs/simulation/2026-12-19-more-cards.md.

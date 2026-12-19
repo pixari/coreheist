@@ -15,8 +15,12 @@ The catalog SHALL hold Hook: an own unit pulls an enemy it sees, 2 or 3 tiles aw
 - **THEN** the carrier stands next to the Guardian and the core lies on the tile it left
 
 ### Requirement: Swap
-The catalog SHALL hold Swap: two own units within 5 tiles of each other trade places. Neither SHALL carry the core.
+The catalog SHALL hold Swap: two own units within 5 tiles of each other trade places. A carrier SHALL take the core along, but SHALL NOT land on a base tile through a Swap.
 
-#### Scenario: Swap with a carrier
-- **WHEN** a player plays Swap on its carrier
+#### Scenario: Carrier swaps forward
+- **WHEN** a carrier swaps with an ally 4 tiles closer to home, not on a base
+- **THEN** the carrier stands where the ally stood, still carrying the core
+
+#### Scenario: Swap onto the base
+- **WHEN** a carrier would swap with an ally standing on its base
 - **THEN** the card is refused
