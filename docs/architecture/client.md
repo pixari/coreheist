@@ -109,8 +109,11 @@ desktop sizes.
 - A new component gets a `.module.css`, stories for each of its states, and a behaviour test in
   `test/ui/` when it has behaviour.
 - Its stories must pass the accessibility checks (`a11y: { test: 'error' }`).
-- When a component's look changes on purpose, refresh its snapshot with
-  `pnpm --filter @coreheist/client test:visual --update`, look at the new image, and commit it.
+- When a component's look changes on purpose, its snapshot must be regenerated **in CI**: images
+  made on another machine differ by a few percent in text rendering. Add the label
+  `update-snapshots` to the pull request; the `visual-snapshots` workflow regenerates the images on
+  the branch and commits them. Look at them before merging. (`test:visual --update` locally is only
+  for trying things out; don't commit those images.)
 - Screens import the design system from `ui/index.ts` only.
 
 ## Migration, one PR at a time
