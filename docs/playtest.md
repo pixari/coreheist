@@ -14,7 +14,8 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 
 1. New resource → Public or Private Repository (GitHub App) → `pixari/coreheist`, branch `main`.
 2. Build pack: **Dockerfile** (the one at the repository root). Port: **3000**.
-3. Storage: a persistent volume mounted at **/data** (the notes live in `/data/notes.jsonl`).
+3. Storage: a persistent volume mounted at **/data** (notes in `/data/notes.jsonl`, match recordings
+   in `/data/matches/`). Without it, a redeploy loses both.
 4. Environment: `NOTES_TOKEN` = a long random string (needed to read notes). Optionally tick
    "Build variable" for `SOURCE_COMMIT` so the build stamp shows the commit.
 5. Domain: the one chosen for the prototype, with HTTPS.
@@ -41,6 +42,23 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
   artifact database tools (`db_list` on the page, collection `playtest`).
 - Locally: in the browser's local storage, key `coreheist.notes`. Copy it from the browser's
   developer tools if it is needed.
+
+## Match recordings
+
+Every match is recorded, without the player seeing anything (owner's decision, 2026-12-19): the
+setup (seed, map, modifier, squads, decks) and every accepted intent of both sides, in order. The
+rules are deterministic, so that is enough to rebuild the whole match (`replayRecording` in
+`@coreheist/rules`) for a future replay viewer and for statistics. About 1 KB per match, gzipped.
+
+- Online matches: the match server records them when they end, or when the room closes unfinished.
+- Matches against the bot: the browser sends them (`POST /api/matches`) at the end, or when the person
+  leaves the match. The server replays each one and marks it `verified`.
+- Stored in `/data/matches/<day>.ndjson.gz`: one JSON line per match (`id`, `mode`, `build`,
+  `startedAt`, `endedAt`, `recording`, and `verified` for bot matches).
+- Read them with the notes token: `https://<domain>/api/matches?key=<token>` lists the days,
+  `...&day=2026-12-19` downloads one day (read with `zcat`).
+- A recording replays with the rules of its `build` (the commit): check that commit out to replay an
+  old one.
 
 ## Counting towards the gate
 

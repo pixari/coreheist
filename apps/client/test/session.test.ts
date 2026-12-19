@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { replayRecording } from '@coreheist/rules';
+import { strongBot } from '@coreheist/sim';
 import { Session } from '../src/session.ts';
 import type { SessionConfig } from '../src/session.ts';
 
@@ -17,7 +19,7 @@ describe('session', () => {
   it('exposes the person view and nothing else', () => {
     const s = new Session(CONFIG);
     const keys = Object.keys(s).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(s)));
-    expect(keys.sort()).toEqual(['botStep', 'config', 'constructor', 'human', 'intents', 'isHumanTurn', 'result', 'submit', 'turns', 'view'].sort());
+    expect(keys.sort()).toEqual(['botStep', 'config', 'constructor', 'human', 'intents', 'isHumanTurn', 'moves', 'recording', 'result', 'startedAt', 'submit', 'turns', 'view'].sort());
     expect(s.view().side).toBe(0);
     expect(JSON.stringify(s)).not.toContain('rng');
   });
@@ -71,5 +73,31 @@ describe('session', () => {
     const r = s.submit({ type: 'move', unit: u.id, to: { x: 16, y: 10 } });
     expect(r.ok).toBe(false);
     expect(s.view()).toEqual(before);
+  });
+
+  it('records both sides: the recording replays to the same result, in a few kilobytes', () => {
+    const s = new Session(CONFIG);
+    const person = strongBot(7);
+    let refused = 0;
+    for (let i = 0; i < 20_000 && !s.result; i++) {
+      if (!s.isHumanTurn()) {
+        s.botStep();
+        continue;
+      }
+      const v = s.view();
+      const own = v.turn.own;
+      const intent = refused >= 20 ? (own && own.mustDiscard > 0 ? { type: 'discard' as const, card: v.hand[0]! } : { type: 'endTurn' as const }) : person.next(v);
+      const r = s.submit(intent);
+      if (r.ok) refused = intent.type === 'endTurn' ? 0 : refused;
+      else {
+        refused++;
+        person.rejected(r.error, intent);
+      }
+    }
+    expect(s.result).not.toBeNull();
+    const rec = s.recording();
+    expect(rec.moves.length).toBe(s.moves);
+    expect(replayRecording(rec).result).toEqual(s.result);
+    expect(JSON.stringify(rec).length).toBeLessThan(40_000);
   });
 });

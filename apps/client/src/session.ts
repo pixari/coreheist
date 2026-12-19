@@ -1,5 +1,5 @@
-import { apply, createMatch, view } from '@coreheist/rules';
-import type { CardId, ClassId, Intent, Modifier, MatchState, MatchView, Result, Side } from '@coreheist/rules';
+import { apply, createMatch, Recorder, view } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchConfig, Modifier, MatchState, MatchView, Recording, Result, Side } from '@coreheist/rules';
 import { strongBot } from '@coreheist/sim';
 import type { Bot } from '@coreheist/sim';
 
@@ -28,16 +28,22 @@ export class Session {
   readonly #bot: Bot;
   #botRejections = 0;
   readonly #intents: Intent[] = [];
+  /** Both sides' accepted intents: the recording replays without the bot. */
+  readonly #recorder: Recorder;
+  /** When the match began, for the recording. */
+  readonly startedAt = new Date().toISOString();
 
   constructor(config: SessionConfig) {
     this.config = config;
-    this.#state = createMatch({
+    const match: MatchConfig = {
       seed: config.seed,
       map: config.map,
       modifier: config.modifier ?? 'none',
       squads: [config.human.squad, config.bot.squad],
       decks: [config.human.deck, config.bot.deck],
-    });
+    };
+    this.#state = createMatch(match);
+    this.#recorder = new Recorder(match);
     this.#bot = strongBot(config.seed ^ 0x5bd1e995);
   }
 
@@ -60,7 +66,18 @@ export class Session {
     if (!r.ok) return { ok: false, error: r.error };
     this.#state = r.state;
     this.#intents.push(intent);
+    this.#recorder.push(this.human, intent);
     return { ok: true };
+  }
+
+  /** The match so far, both sides, enough to replay it. */
+  recording(): Recording {
+    return this.#recorder.recording(this.#state.result);
+  }
+
+  /** Accepted intents so far, both sides. */
+  get moves(): number {
+    return this.#recorder.length;
   }
 
   /** The person's accepted intents so far, in order: with the config, they replay the match. */
@@ -106,6 +123,7 @@ export class Session {
       return true;
     }
     this.#state = r.state;
+    this.#recorder.push(side, intent);
     if (intent.type === 'endTurn') this.#botRejections = 0;
     return true;
   }

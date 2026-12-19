@@ -5,6 +5,10 @@ import { isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
 import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
+import type { RecordingSink } from './recordings.ts';
+
+/** The commit this server runs, for recordings (Coolify passes SOURCE_COMMIT). */
+const BUILD = process.env['SOURCE_COMMIT'] || process.env['BUILD'] || 'unknown';
 
 /** Seconds a dropped player has to come back before the seat is given up. */
 export const RECONNECT_SECONDS = 120;
@@ -25,6 +29,10 @@ export class MatchRoom extends Room {
   override maxClients = 2;
   /** Seconds per turn; a subclass may change it (tests use a short one). */
   turnSeconds = TURN_SECONDS;
+  /** Where finished (and abandoned) matches are recorded; none by default. */
+  record: RecordingSink | null = null;
+  #startedAt: string | null = null;
+  #recorded = false;
   #host!: MatchHost;
   #turnKey: string | null = null;
   #turnTimer: { clear(): void } | null = null;
@@ -89,6 +97,15 @@ export class MatchRoom extends Room {
 
   override onDispose(): void {
     this.#turnTimer?.clear();
+    this.#saveRecording();
+  }
+
+  /** Records the match once: when it ends, or when the room closes on an unfinished one. */
+  #saveRecording(): void {
+    const recording = this.#host.recording();
+    if (this.#recorded || !this.record || !recording || !this.#startedAt) return;
+    this.#recorded = true;
+    this.record({ id: this.roomId, mode: 'online', build: BUILD, startedAt: this.#startedAt, endedAt: new Date().toISOString(), recording });
   }
 
   override onLeave(client: Client): void {
@@ -100,6 +117,8 @@ export class MatchRoom extends Room {
 
   /** Each seat gets its own view; before the start, the lobby state. A new turn starts the clock. */
   #publish(): void {
+    if (this.#host.started && !this.#startedAt) this.#startedAt = new Date().toISOString();
+    if (this.#host.result) this.#saveRecording();
     for (const client of this.clients) {
       const side = this.#seats.get(client.sessionId);
       if (side !== undefined) this.#sendTo(client, side);

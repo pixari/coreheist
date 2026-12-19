@@ -7,6 +7,8 @@
 export const RULESET_VERSION = '0.1';
 
 export { apply, canLeap, createMatch, moveBudget, moveLeft, RulesError, validateDeck, validateSquad } from './engine.ts';
+export { Recorder, replayRecording } from './recording.ts';
+export type { Recording } from './recording.ts';
 export { pathTo, searchPaths, stepCost } from './movement.ts';
 export type { PathNode } from './movement.ts';
 export { leapOptions, moveOptions } from './plan.ts';

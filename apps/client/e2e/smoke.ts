@@ -81,7 +81,9 @@ try {
   await phone.goto('http://localhost:4174/');
   await phone.tap('#start', { timeout: 20_000 });
   const pview = (): Promise<MatchView> => phone.evaluate(() => window.coreheist?.view() as MatchView);
-  for (let i = 0; i < 200 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
+  // The bot's turn is animated; on a slow CI machine it can take a while.
+  for (let i = 0; i < 600 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
+  if (!(await pview()).turn.own) fail('the phone never got its turn');
   // A person closes the turn summary before playing; it covers part of the board.
   // It also goes away by itself, so it may be gone before the tap lands.
   if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
@@ -99,6 +101,8 @@ try {
   const at = unit.pos ?? fail('unit has no position');
   let tapped = false;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+    // The turn summary can appear a moment after the turn starts and cover the board: close it.
+    if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
     await tapTile(at.x, at.y);
     await tapTile(at.x + dx, at.y + dy);
     const now = (await pview()).units.find((x) => x.id === unit.id)?.pos;

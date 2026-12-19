@@ -7,11 +7,21 @@
  * Notes: `POST /api/notes` appends one. With the token: `GET /api/notes` reads the new ones,
  * `POST /api/notes/archive` moves them to `archive/` (nothing is ever deleted), and
  * `GET /api/notes?archived=1` reads the archived ones.
+ *
+ * Match recordings (`<NOTES_DIR>/matches/<day>.ndjson.gz`): online matches are recorded by the match
+ * server; `POST /api/matches` takes a match against the bot from the browser, replays it to check it.
+ * With the token: `GET /api/matches` lists the days, `GET /api/matches?day=YYYY-MM-DD` downloads one
+ * (gzipped NDJSON, one match per line).
  */
+import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
+import { replayRecording } from '@coreheist/rules';
+import type { Recording } from '@coreheist/rules';
+import { attachMatches, fileSink, recordingDays, recordingsOf } from '@coreheist/server';
+import type { RecordingSink } from '@coreheist/server';
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -29,6 +39,8 @@ export interface ServeOptions {
   readonly notesDir: string;
   /** Bearer token to read notes; reading is disabled without one. */
   readonly token: string | undefined;
+  /** Where match recordings go; by default `<notesDir>/matches`. */
+  readonly record?: RecordingSink;
 }
 
 function send(res: ServerResponse, status: number, body: string, type = 'text/plain; charset=utf-8'): void {
@@ -69,8 +81,23 @@ async function serveFile(res: ServerResponse, root: string, urlPath: string): Pr
   createReadStream(file).pipe(res);
 }
 
+/** The commit this server runs (Coolify passes SOURCE_COMMIT). */
+const SERVER_BUILD = process.env['SOURCE_COMMIT'] || process.env['BUILD'] || 'unknown';
+
+/** Checks a recording from a browser by replaying it; the match is kept either way, marked. */
+function verify(recording: Recording): boolean {
+  try {
+    replayRecording(recording);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function serve(opts: ServeOptions): Server {
   const notesFile = join(opts.notesDir, 'notes.jsonl');
+  const matchesDir = join(opts.notesDir, 'matches');
+  const record = opts.record ?? fileSink(matchesDir);
   const archiveDir = join(opts.notesDir, 'archive');
   return createServer((req, res) => {
     void (async () => {
@@ -92,6 +119,29 @@ export function serve(opts: ServeOptions): Server {
         const given = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key');
         return !!opts.token && given === opts.token;
       };
+      if (url.pathname === '/api/matches' && req.method === 'POST') {
+        let posted: { build?: unknown; startedAt?: unknown; recording?: unknown };
+        try {
+          posted = JSON.parse(await body(req)) as typeof posted;
+        } catch {
+          return send(res, 400, 'bad match');
+        }
+        const rec = posted.recording as Recording | undefined;
+        if (!rec || typeof rec !== 'object' || rec.v !== 1 || !Array.isArray(rec.moves) || typeof rec.config !== 'object') return send(res, 400, 'bad match');
+        const startedAt = typeof posted.startedAt === 'string' ? posted.startedAt.slice(0, 40) : '';
+        const build = typeof posted.build === 'string' ? posted.build.slice(0, 64) : 'unknown';
+        record({ id: randomUUID(), mode: 'bot', build, startedAt, endedAt: new Date().toISOString(), recording: rec, verified: verify(rec) });
+        return send(res, 201, 'saved');
+      }
+      if (url.pathname === '/api/matches' && req.method === 'GET') {
+        if (!authorized()) return send(res, 401, 'unauthorized');
+        const day = url.searchParams.get('day');
+        if (!day) return send(res, 200, JSON.stringify({ build: SERVER_BUILD, days: await recordingDays(matchesDir) }), 'application/json');
+        const file = await recordingsOf(matchesDir, day);
+        if (!file) return send(res, 404, 'no recordings that day');
+        res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="matches-${day}.ndjson.gz"`, 'cache-control': 'no-store' });
+        return res.end(file);
+      }
       if (url.pathname === '/api/notes' && req.method === 'GET') {
         if (!authorized()) return send(res, 401, 'unauthorized');
         if (url.searchParams.get('archived') === '1') {
@@ -120,13 +170,11 @@ export function serve(opts: ServeOptions): Server {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const here = new URL('.', import.meta.url).pathname;
   const port = Number(process.env['PORT'] ?? 3000);
-  const http = serve({
-    staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'),
-    notesDir: process.env['NOTES_DIR'] ?? join(here, '..', 'data'),
-    token: process.env['NOTES_TOKEN'] || undefined,
-  });
-  const { attachMatches } = await import('@coreheist/server');
-  await attachMatches(http);
+  const notesDir = process.env['NOTES_DIR'] ?? join(here, '..', 'data');
+  // One sink for both kinds of match, so that writes to a day's file never interleave.
+  const record = fileSink(join(notesDir, 'matches'));
+  const http = serve({ staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'), notesDir, token: process.env['NOTES_TOKEN'] || undefined, record });
+  await attachMatches(http, { record });
   http.listen(port);
   console.log(`CoreHeist on :${port} (client, notes, matches)`);
 }

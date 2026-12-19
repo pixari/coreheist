@@ -3,17 +3,25 @@ import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node
 import type { Duplex } from 'node:stream';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { MatchRoom } from './room.ts';
+import { MatchRoom, TURN_SECONDS } from './room.ts';
+import type { RecordingSink } from './recordings.ts';
+
+export interface MatchServerOptions {
+  /** Seconds per turn (tests use a short one). */
+  readonly turnSeconds?: number;
+  /** Where matches are recorded. */
+  readonly record?: RecordingSink;
+}
 
 /** A match server on its own, or attached to an existing HTTP server. */
-export function matchServer(http: HttpServer = createServer(), opts: { turnSeconds?: number } = {}): Server {
+export function matchServer(http: HttpServer = createServer(), opts: MatchServerOptions = {}): Server {
   const server = new Server({ transport: new WebSocketTransport({ server: http }), logger: quiet });
-  const seconds = opts.turnSeconds;
-  if (seconds === undefined) server.define('match', MatchRoom);
-  else {
-    const fixed: number = seconds;
-    server.define('match', class extends MatchRoom { override turnSeconds = fixed; });
-  }
+  const seconds: number = opts.turnSeconds ?? TURN_SECONDS;
+  const sink: RecordingSink | null = opts.record ?? null;
+  server.define('match', class extends MatchRoom {
+    override turnSeconds = seconds;
+    override record = sink;
+  });
   return server;
 }
 
@@ -25,7 +33,7 @@ const quiet = { debug: noop, info: noop, warn: console.warn, error: console.erro
  * runs on an internal, unexposed server, and this one hands it the WebSocket upgrades and the
  * `/matchmake/` requests.
  */
-export async function attachMatches(http: HttpServer, opts: { turnSeconds?: number } = {}): Promise<Server> {
+export async function attachMatches(http: HttpServer, opts: MatchServerOptions = {}): Promise<Server> {
   const inner = createServer();
   const server = matchServer(inner, opts);
   await server.listen(0, '127.0.0.1');
