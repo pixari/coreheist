@@ -10,6 +10,7 @@ import { el, mapName, randomChoices, showSetup, toConfig } from './setup.ts';
 import type { Choices } from './setup.ts';
 import { CARD_NAMES, CARD_TEXT, describe, Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from './text.ts';
 import { BUILD } from './build.ts';
+import { sendRecording } from './recordings.ts';
 import { localStore, pageStore, serverStore, TAGS } from './notes.ts';
 import type { MatchRecord, Note, NoteStore, Tag } from './notes.ts';
 
@@ -336,9 +337,16 @@ function runBot(): void {
   botTimer = window.setTimeout(step, BOT_STEP_MS);
 }
 
+/** Archives the current match against the bot (once): at its end, or when it is left unfinished. */
+function archive(): void {
+  if (session instanceof Session) sendRecording(window.fetch.bind(window), session);
+}
+window.addEventListener('pagehide', archive);
+
 function showResult(v: MatchView): void {
   const r = v.result;
   if (!r) return;
+  archive();
   const root = $('result');
   if (!root.hidden) return;
   let again: boolean | undefined;
@@ -354,7 +362,7 @@ function showResult(v: MatchView): void {
     next();
   };
   const online = session instanceof OnlineSession;
-  const toSetup = (): void => { hud.hidden = true; void leaveOnline(); showSetup($('setup'), last, rng, start, startOnline); };
+  const toSetup = (): void => { archive(); hud.hidden = true; void leaveOnline(); showSetup($('setup'), last, rng, start, startOnline); };
   root.replaceChildren(
     el('h1', {}, resultText(v, r)),
     el('p', {}, `Ended on turn ${r.turn}. A quick note helps decide what to fix (saved ${store.where}).`),
@@ -372,6 +380,7 @@ function showResult(v: MatchView): void {
 }
 
 function start(c: Choices): void {
+  archive();
   void leaveOnline();
   setOpponent(false);
   summarySeen = -1;
@@ -410,6 +419,7 @@ async function leaveOnline(): Promise<void> {
 
 /** Creates a match against a person (no id) or joins one by its link (id). */
 async function startOnline(c: Choices, roomId?: string): Promise<void> {
+  archive();
   await leaveOnline();
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;

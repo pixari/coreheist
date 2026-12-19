@@ -2,13 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from '@colyseus/core';
 import { matchServer } from '../src/server.ts';
 import { emulateMatch } from '../src/emulated.ts';
+import type { StoredMatch } from '../src/recordings.ts';
+import { replayRecording } from '@coreheist/rules';
+
+const recorded: StoredMatch[] = [];
 
 const PORT = 20000 + Math.floor(Math.random() * 20000);
 const ENDPOINT = `ws://127.0.0.1:${PORT}`;
 let server: Server;
 
 beforeAll(async () => {
-  server = matchServer();
+  server = matchServer(undefined, { record: (m) => recorded.push(m) });
   await server.listen(PORT);
 });
 afterAll(async () => {
@@ -23,6 +27,10 @@ describe('emulated players through the real server', () => {
     expect(a.result).not.toBeNull();
     expect(b.result).toEqual(a.result);
     expect([...a.problems, ...b.problems]).toEqual([]);
+    // The server recorded the match, and the recording replays to the same result.
+    const rec = recorded.find((m) => m.recording.result && JSON.stringify(m.recording.result) === JSON.stringify(a.result));
+    expect(rec?.mode).toBe('online');
+    if (rec) expect(replayRecording(rec.recording).result).toEqual(a.result);
   }, 60_000);
 
   it('survive a dropped connection', async () => {

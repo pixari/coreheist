@@ -1,4 +1,6 @@
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+import { createMatch, Recorder } from '@coreheist/rules';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -55,5 +57,30 @@ describe('server', () => {
     expect(old).toContain('"old"');
     expect(old).not.toContain('"new"');
     expect((await fetch(`${base}/api/notes?archived=1`)).status).toBe(401);
+  });
+
+  it('keeps match recordings, checks them by replay, and lets only the token read them', async () => {
+    const config = { seed: 3, map: 'alpha', squads: [['runner', 'scout', 'guard'], ['runner', 'scout', 'guard']] as const, decks: [['sprint', 'sprint', 'aim', 'aim', 'shield', 'shield', 'medkit', 'medkit'], ['sprint', 'sprint', 'aim', 'aim', 'shield', 'shield', 'medkit', 'medkit']] as const };
+    const rec = new Recorder(config);
+    const first = createMatch(config).turn.side;
+    rec.push(first, { type: 'endTurn' });
+    const post = (b: string): Promise<Response> => fetch(`${base}/api/matches`, { method: 'POST', body: b });
+    expect((await post(JSON.stringify({ build: 'abc', startedAt: 'x', recording: rec.recording(null) }))).status).toBe(201);
+    expect((await post('nope')).status).toBe(400);
+    expect((await post('{"recording":{"v":2}}')).status).toBe(400);
+    expect((await fetch(`${base}/api/matches`)).status).toBe(401);
+    const auth = { authorization: 'Bearer secret' };
+    // Writes are queued: give the file a moment.
+    await new Promise((r) => setTimeout(r, 100));
+    const { days } = (await (await fetch(`${base}/api/matches`, { headers: auth })).json()) as { days: string[] };
+    expect(days).toHaveLength(1);
+    const file = await fetch(`${base}/api/matches?day=${days[0]}`, { headers: auth });
+    const lines = gunzipSync(Buffer.from(await file.arrayBuffer())).toString('utf8').trim().split('\n');
+    const match = JSON.parse(lines[0]!) as { mode: string; build: string; verified: boolean; recording: { moves: unknown[] } };
+    expect(match.mode).toBe('bot');
+    expect(match.build).toBe('abc');
+    expect(match.verified).toBe(true);
+    expect(match.recording.moves).toHaveLength(1);
+    expect((await fetch(`${base}/api/matches?day=../../etc`, { headers: auth })).status).toBe(404);
   });
 });

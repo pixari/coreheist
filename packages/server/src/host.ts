@@ -1,5 +1,5 @@
-import { apply, createMatch, isGenerated, MAPS, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
-import type { CardId, ClassId, Intent, MatchState, Modifier, MatchView, Result, Side } from '@coreheist/rules';
+import { apply, createMatch, isGenerated, MAPS, Recorder, RulesError, validateDeck, validateSquad, view } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchState, Modifier, MatchView, Recording, Result, Side } from '@coreheist/rules';
 
 export interface Loadout {
   readonly squad: readonly ClassId[];
@@ -12,12 +12,16 @@ export type HostResult = { readonly ok: true } | { readonly ok: false; readonly 
  * One match between two seats, with no transport: the server room wraps it. The match state never
  * leaves this class; a seat only ever gets `view(state, side)`.
  */
+/** No real intent comes close to this many characters of JSON. */
+const MAX_INTENT_CHARS = 400;
+
 export class MatchHost {
   readonly map: string;
   readonly modifier: Modifier;
   readonly #seed: number;
   readonly #loadouts: [Loadout | null, Loadout | null] = [null, null];
   #state: MatchState | null = null;
+  #recorder: Recorder | null = null;
 
   constructor(map: string, seed: number, modifier: Modifier = 'none') {
     if (!(map in MAPS) && !isGenerated(map)) throw new Error(`unknown map ${map}`);
@@ -74,7 +78,11 @@ export class MatchHost {
     }
     this.#loadouts[side] = { squad: [...loadout.squad], deck: [...loadout.deck] };
     const [a, b] = this.#loadouts;
-    if (a && b) this.#state = createMatch({ seed: this.#seed, map: this.map, modifier: this.modifier, squads: [a.squad, b.squad], decks: [a.deck, b.deck] });
+    if (a && b) {
+      const config = { seed: this.#seed, map: this.map, modifier: this.modifier, squads: [a.squad, b.squad] as const, decks: [a.deck, b.deck] as const };
+      this.#state = createMatch(config);
+      this.#recorder = new Recorder(config);
+    }
     return { ok: true };
   }
 
@@ -82,6 +90,8 @@ export class MatchHost {
     if (!this.#state) return { ok: false, error: 'not_started' };
     if (this.#state.result) return { ok: false, error: 'match_over' };
     if (this.#state.turn.side !== side) return { ok: false, error: 'not_your_turn' };
+    // Every accepted intent is recorded: refuse oversized ones rather than store junk.
+    if (JSON.stringify(intent ?? null).length > MAX_INTENT_CHARS) return { ok: false, error: 'bad_intent' };
     let r: ReturnType<typeof apply>;
     try {
       // Intents come from the network: a malformed one must not take the room down.
@@ -91,7 +101,13 @@ export class MatchHost {
     }
     if (!r.ok) return { ok: false, error: r.error };
     this.#state = r.state;
+    this.#recorder?.push(side, intent);
     return { ok: true };
+  }
+
+  /** The match so far, enough to replay it; null before the start. */
+  recording(): Recording | null {
+    return this.#recorder ? this.#recorder.recording(this.result) : null;
   }
 
   /** What a seat may know, and nothing more. */
