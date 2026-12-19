@@ -16,3 +16,4 @@
 | 2026-12-18 | Art direction open (the three.js toon chess was liked, but not necessarily cartoonish) | Decided in an art phase with visual tests |
 | 2026-12-18 | Two maps in play (`alpha`, `bravo` = Phase 0 maps m3, m4) | With the pedestal 6 tiles in, Phase 0 map m2 has only two disjoint routes; m0 starts at 44% for the first side; m1 has 31% draws |
 | 2026-12-18 | Decoys take a class chosen by their owner; a card on a tile with a hidden enemy is spent with no effect; Throw ignores enemies the thrower cannot see | No rule may reveal hidden information by being rejected |
+| 2026-12-19 | Phase 1 gate passed; Phase 2 (minimal multiplayer) starts | Owner played the prototype: "I like the game… a good first version" |

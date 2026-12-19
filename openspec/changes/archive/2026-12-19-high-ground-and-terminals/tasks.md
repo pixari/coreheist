@@ -23,4 +23,4 @@
 
 ## 4. Try
 
-- [ ] 4.1 Owner plays the new layouts and leaves notes
+- [x] 4.1 Owner plays the new layouts and leaves notes (owner played and passed the Phase 1 gate on 2026-12-19)

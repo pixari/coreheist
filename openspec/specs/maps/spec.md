@@ -19,11 +19,15 @@ Between each base and the enemy pedestal there SHALL be at least three paths tha
 - **THEN** it is rejected
 
 ### Requirement: Simulation before play
-A map SHALL enter play only after at least 400 simulated bot matches on it show fewer than 20% draws and the starting side winning 45–55%.
+A map SHALL enter play only after at least 400 simulated bot matches on it, played by the strongest bot on both sides, show fewer than 20% draws and the starting side winning 45–55%. When a stronger bot arrives, every map in play SHALL be simulated again, and a map that fails SHALL be changed or taken out of play.
 
 #### Scenario: Too many draws
 - **WHEN** a map's simulation shows 31% draws
 - **THEN** the map stays out of play
+
+#### Scenario: A stronger bot finds a bias
+- **WHEN** a map that passed with the earlier bot shows the starting side winning 42% with the stronger bot
+- **THEN** the map is changed and simulated again before the next release
 
 ### Requirement: Modifiers
 A match SHALL use at most one modifier: Thick fog (every unit's sight −1, at least 1) or Lane (a row through the middle costs 0.5 per tile).
@@ -31,3 +35,10 @@ A match SHALL use at most one modifier: Thick fog (every unit's sight −1, at l
 #### Scenario: Thick fog
 - **WHEN** a match uses Thick fog
 - **THEN** a Scout sees 4 tiles
+
+### Requirement: High ground and terminals on maps
+A map MAY mark tiles as high ground (`^`) or terminals (`T`). Both SHALL respect the mirror rule, and neither SHALL be a base tile or a pedestal.
+
+#### Scenario: Unmirrored terminal
+- **WHEN** a map has a terminal whose 180-degree counterpart is open ground
+- **THEN** the map is rejected
