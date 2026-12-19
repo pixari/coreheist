@@ -15,5 +15,5 @@
 - [x] 2.2 Primitives: Panel, Button, IconButton, Chip, Segmented, Sheet, TabBar, Meter, Toast, each with stories and tests
 - [x] 2.3 Catalogs (cards, kinds, classes) and the icon registry, with a completeness test over all `CardId` and `ClassId`
 - [x] 2.4 Game components: CardFace, UnitBadge, UnitCard, TurnTrack, CoreStatus, EndTurnButton, Coach, IntelStrip, ActionBar, HandRow
-- [x] 2.5 Stories run as tests in `pnpm check`; Playwright visual snapshots at phone size in CI
+- [x] 2.5 Stories run as tests in `pnpm check`; visual snapshots at phone size, generated and checked in CI (`visual-snapshots` workflow, label `update-snapshots`)
 - [ ] 2.6 The owner looks at the Storybook build and says if the pieces look right
