@@ -81,7 +81,9 @@ try {
   await phone.goto('http://localhost:4174/');
   await phone.tap('#start', { timeout: 20_000 });
   const pview = (): Promise<MatchView> => phone.evaluate(() => window.coreheist?.view() as MatchView);
-  for (let i = 0; i < 200 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
+  // The bot's turn is animated; on a slow CI machine it can take a while.
+  for (let i = 0; i < 600 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
+  if (!(await pview()).turn.own) fail('the phone never got its turn');
   // A person closes the turn summary before playing; it covers part of the board.
   // It also goes away by itself, so it may be gone before the tap lands.
   if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
