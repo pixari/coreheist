@@ -26,6 +26,7 @@ export const COLORS = {
   background: 0x14171d,
   night: 0x07090f,
   flash: 0xfff1a8,
+  mine: 0xe23b3b,
 } as const;
 
 const TWEEN_MS = 220;
@@ -353,6 +354,12 @@ export class BoardScene {
       ring.position.copy(this.#at(p, 0.08));
       this.#overlay.add(ring);
       this.#pulse.push(ring.material);
+    }
+    // Own mines: a small red disc, hidden from the enemy.
+    for (const p of v.mines) {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.06, 16), new THREE.MeshStandardMaterial({ color: COLORS.mine, emissive: COLORS.mine, emissiveIntensity: 0.4 }));
+      disc.position.copy(this.#at(p, 0.05));
+      this.#overlay.add(disc);
     }
     for (const p of Object.values(v.lastKnown)) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 24), new THREE.MeshBasicMaterial({ color: COLORS.enemy, transparent: true, opacity: 0.7 }));

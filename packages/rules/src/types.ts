@@ -21,7 +21,10 @@ export type CardId =
   | 'aim'
   | 'assault'
   | 'shield'
-  | 'medkit';
+  | 'medkit'
+  | 'mine'
+  | 'hook'
+  | 'swap';
 
 export type Variant = 'A' | 'B';
 export type Modifier = 'none' | 'thickFog' | 'lane' | 'night';
@@ -74,6 +77,15 @@ export interface Decoy {
   readonly id: string;
   readonly side: Side;
   readonly cls: ClassId;
+  readonly pos: Pos;
+  /** Expires at the start of the owner's turn with this number. */
+  readonly until: number;
+}
+
+/** A hidden mine: the first enemy that steps on it stops there and takes damage. */
+export interface Mine {
+  readonly id: string;
+  readonly side: Side;
   readonly pos: Pos;
   /** Expires at the start of the owner's turn with this number. */
   readonly until: number;
@@ -143,6 +155,10 @@ export type GameEvent =
   | { type: 'cardPlayed'; side: Side; card: CardId; target?: Pos; unit?: string }
   | { type: 'cardFizzled'; side: Side; card: CardId; at: Pos }
   | { type: 'decoyVanished'; id: string; at: Pos }
+  | { type: 'mineTriggered'; unit: string; at: Pos; damage: number }
+  | { type: 'mineExpired'; at: Pos }
+  | { type: 'hooked'; unit: string; target: string; to: Pos }
+  | { type: 'swapped'; unit: string; with: string }
   | { type: 'turnEnded'; side: Side }
   | { type: 'matchEnded'; result: Result };
 
@@ -166,6 +182,7 @@ export interface MatchState {
   turnNumber: [number, number];
   turn: TurnState;
   decoys: Decoy[];
+  mines: Mine[];
   smoke: AreaEffect[];
   barricades: AreaEffect[];
   /** Per side: enemy id -> last position seen. */
@@ -190,7 +207,10 @@ export type CardPlay =
   | { card: 'quickReturn'; unit: string }
   | { card: 'throw'; unit: string; to: string }
   | { card: 'scan' | 'smoke' | 'barricade'; at: Pos }
-  | { card: 'decoy'; at: Pos; looksLike: ClassId };
+  | { card: 'decoy'; at: Pos; looksLike: ClassId }
+  | { card: 'mine'; at: Pos }
+  | { card: 'hook'; unit: string; target: string }
+  | { card: 'swap'; unit: string; with: string };
 
 export type ApplyResult =
   | { readonly ok: true; readonly state: MatchState; readonly events: readonly AddressedEvent[] }

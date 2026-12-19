@@ -70,6 +70,8 @@ export interface MatchView {
   readonly smoke: readonly Pos[];
   readonly barricades: readonly Pos[];
   readonly decoys: readonly { readonly id: string; readonly cls: ClassId; readonly pos: Pos }[];
+  /** The side's own mines; the enemy's are never shown. */
+  readonly mines: readonly Pos[];
   readonly events: readonly GameEvent[];
   readonly result: Result | null;
 }
@@ -125,6 +127,7 @@ export function view(state: MatchState, side: Side): MatchView {
     smoke: state.smoke.flatMap((e) => e.tiles),
     barricades: state.barricades.flatMap((e) => (e.side === side ? e.tiles : e.tiles.filter((p) => seen.has(key(p))))),
     decoys: state.decoys.filter((d) => d.side === side).map((d) => ({ id: d.id, cls: d.cls, pos: d.pos })),
+    mines: state.mines.filter((m) => m.side === side).map((m) => m.pos),
     events: state.events.filter((e) => e.to === 'both' || e.to === side).map((e) => e.event),
     result: state.result,
   };

@@ -1,4 +1,4 @@
-import { CLASSES, key, leapOptions, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
+import { CLASSES, crosses, key, leapOptions, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
 import type { CardId, EnemyView, Intent, MatchView, OwnUnitView, Pos, Side } from '@coreheist/rules';
 import { Distances, distanceTo, FAR } from './distance.ts';
 import { Random } from './random.ts';
@@ -383,11 +383,27 @@ class RoleBot implements Bot {
   /** The enemy a Scout should mark: one it sees that someone can reach, carriers first. */
   private markTarget(v: MatchView, u: OwnUnitView): EnemyView | undefined {
     const pos = u.pos as Pos;
-    const sight = CLASSES.scout.sight + (tileAt(v.board, pos) === 'high' ? 2 : 0);
+    const base = CLASSES.scout.sight + (tileAt(v.board, pos) === 'high' ? RULES.highSightBonus : 0);
+    const sight = Math.max(1, v.modifier === 'thickFog' || v.modifier === 'night' ? base - 1 : base);
     const reach = (e: EnemyView): number => this.alliesInReach(v, u, e) + (steps(e.pos, pos) <= Math.floor(u.moveLeft / 2) + 1 ? 1 : 0);
     return v.enemies
-      .filter((e) => steps(e.pos, pos) <= sight && reach(e) >= 1)
+      .filter((e) => steps(e.pos, pos) <= sight && this.sees(v, pos, e.pos) && reach(e) >= 1)
       .sort((a, b) => Number(b.carrying) - Number(a.carrying) || a.hp - b.hp)[0];
+  }
+
+  /** Line of sight as far as the view tells: walls (unless high ground is involved), smoke, barricades. */
+  private sees(v: MatchView, from: Pos, to: Pos): boolean {
+    const overWalls = tileAt(v.board, from) === 'high' || tileAt(v.board, to) === 'high';
+    const blocks = (c: Pos): boolean =>
+      (!overWalls && tileAt(v.board, c) === 'wall') || v.smoke.some((p) => same(p, c)) || v.barricades.some((p) => same(p, c));
+    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) {
+      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
+        const c = { x, y };
+        if (same(c, from) || same(c, to)) continue;
+        if (blocks(c) && crosses(from, to, c)) return false;
+      }
+    }
+    return true;
   }
 
   private alliesInReach(v: MatchView, u: OwnUnitView, e: EnemyView): number {
@@ -424,6 +440,39 @@ class RoleBot implements Bot {
     if (v.hand.includes('quickReturn') && downed) return { type: 'playCard', card: 'quickReturn', unit: downed.id };
     const hurt = v.units.find((u) => u.pos && u.hp <= CLASSES[u.cls].hp - 2);
     if (v.hand.includes('medkit') && hurt) return { type: 'playCard', card: 'medkit', unit: hurt.id };
+    // Hook: pull an enemy carrier back from 2 or 3 tiles away; it drops the core.
+    if (v.hand.includes('hook')) {
+      for (const e of v.enemies.filter((x) => x.carrying)) {
+        for (const a of v.units) {
+          if (!a.pos) continue;
+          const d = steps(a.pos, e.pos);
+          if ((a.pos.x === e.pos.x || a.pos.y === e.pos.y) && d >= 2 && d <= RULES.hookRange && this.clearLine(v, a.pos, e.pos)) {
+            return { type: 'playCard', card: 'hook', unit: a.id, target: e.id };
+          }
+        }
+      }
+    }
+    // Swap: a unit about to fall trades places with a healthy one nearby.
+    if (v.hand.includes('swap')) {
+      for (const a of v.units) {
+        if (!a.pos || a.carrying || a.hp > 1 || !v.enemies.some((e) => steps(e.pos, a.pos as Pos) === 1)) continue;
+        const b = v.units.find((x) => x.pos && x.id !== a.id && !x.carrying && x.hp >= 3 && steps(x.pos, a.pos as Pos) <= RULES.swapRange);
+        if (b) return { type: 'playCard', card: 'swap', unit: a.id, with: b.id };
+      }
+    }
+    // Mine: the defender lays one on the way to its own pedestal.
+    if (v.hand.includes('mine') && !v.mines.length && v.turn.number[v.side] >= 2) {
+      const ped = v.board.pedestals[v.side];
+      const guard = v.units.find((a) => a.pos && this.role(a) === 'defend' && steps(a.pos, ped) <= 3);
+      if (guard?.pos) {
+        const spots = DIRS.map((d) => add(ped, d)).filter((p) => this.free(v, p) && !this.isBase(v, p) && steps(p, guard.pos as Pos) <= RULES.mineRange);
+        // Prefer the tile facing the enemy's side of the board.
+        const towardEnemy = (p: Pos): number => (v.side === 0 ? p.x : -p.x);
+        spots.sort((a, b) => towardEnemy(b) - towardEnemy(a));
+        const p = spots[0];
+        if (p) return { type: 'playCard', card: 'mine', at: p };
+      }
+    }
     const mine = v.cores[v.side];
     if (v.hand.includes('scan') && (mine.at === 'unit' || mine.at === 'carried') && !v.enemies.some((e) => e.carrying)) {
       const at = (this.coreThief && v.lastKnown[this.coreThief]) || middle(v.board.bases[enemy]);
@@ -446,6 +495,15 @@ class RoleBot implements Bot {
           return { type: 'playCard', card: 'throw', unit: u.id, to: a.id };
         }
       }
+    }
+    // Swap: the carrier trades places with an ally well ahead on the way home.
+    if (u.carrying && has('swap')) {
+      const toHome = (this.distances as Distances).to(this.home(v, at));
+      const here = toHome.get(key(at)) ?? FAR;
+      const ally = v.units
+        .filter((a) => a.id !== u.id && a.pos && steps(a.pos, at) <= RULES.swapRange && !this.isBase(v, a.pos))
+        .sort((a, b) => (toHome.get(key(a.pos as Pos)) ?? FAR) - (toHome.get(key(b.pos as Pos)) ?? FAR))[0];
+      if (ally?.pos && (toHome.get(key(ally.pos)) ?? FAR) <= here - 3) return { type: 'playCard', card: 'swap', unit: u.id, with: ally.id };
     }
     if (u.carrying && near.length && has('shield')) return { type: 'playCard', card: 'shield', unit: u.id };
     if (u.carrying && has('silence')) return { type: 'playCard', card: 'silence', unit: u.id };
