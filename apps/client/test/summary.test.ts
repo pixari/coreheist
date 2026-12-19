@@ -10,7 +10,7 @@ const CONFIG = {
 };
 
 describe('turn summary', () => {
-  it('is empty until the bot has played, then names its turn', () => {
+  it('is null until the bot has played, then names its turn or stays null if nothing was seen', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const s = new Session(CONFIG as any);
     const names = new Names();
@@ -23,8 +23,10 @@ describe('turn summary', () => {
     const v = s.view();
     names.learn(v);
     const sum = summarizeOpponentTurn(v, names);
-    expect(sum?.title).toMatch(/^Bot's turn \d+$/);
-    expect(sum?.lines.length).toBeGreaterThan(0);
+    if (sum) {
+      expect(sum.title).toMatch(/^Bot's turn \d+$/);
+      expect(sum.lines.length).toBeGreaterThan(0);
+    }
   });
 
   it('reports what the person saw over a whole match', () => {
@@ -39,6 +41,8 @@ describe('turn summary', () => {
       names.learn(v);
       const sum = summarizeOpponentTurn(v, names);
       if (sum) {
+        expect(sum.lines.length).toBeGreaterThan(0);
+        expect(sum.lines.join(' ')).not.toMatch(/Nothing happened|saw no enemy/);
         for (const l of sum.lines) expect(l).not.toMatch(/undefined|NaN/);
         notable += sum.lines.filter((l) => /core was taken|played|hit /.test(l)).length;
       }
