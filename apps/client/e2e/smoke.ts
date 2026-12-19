@@ -67,6 +67,7 @@ try {
   await page.evaluate(() => window.coreheist?.endTurn());
   v = await waitOwnTurn();
   if (!v.result && v.turn.number[v.side] !== start + 1) fail(`expected own turn ${start + 1}, got ${v.turn.number[v.side]}`);
+  await page.click('#menu-btn');
   await page.click('#note-btn');
   await page.fill('#note-text', 'smoke test remark');
   await page.click('#remark .primary');
@@ -88,7 +89,7 @@ try {
   // It also goes away by itself, so it may be gone before the tap lands.
   if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
   const size = phone.viewportSize() ?? fail('no viewport');
-  for (const sel of ['#end-turn', '#note-btn', '#rules-btn', '#hand .card', '#squad .unit']) {
+  for (const sel of ['#end-turn', '#menu-btn', '#hand .card', '#squad .unit']) {
     const box = (await phone.locator(sel).first().boundingBox()) ?? fail(`${sel} is not shown on a phone`);
     if (box.x < 0 || box.y < 0 || box.x + box.width > size.width + 1 || box.y + box.height > size.height + 1) fail(`${sel} is off screen on a phone`);
   }

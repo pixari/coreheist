@@ -4,7 +4,7 @@ import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE } fr
 import type { InputState, Outcome } from './input.ts';
 import { BoardScene } from './render.ts';
 import { $, forTouch } from './dom.ts';
-import { drawBanner, drawHand, drawLog, drawSquad, hint } from './hud.ts';
+import { drawBanner, drawHand, drawHint, drawLog, drawSquad, drawTop, drawUnitActions } from './hud.ts';
 import { noteFields, rulesPanel } from './panels.ts';
 import { Session } from './session.ts';
 import { OnlineSession } from './online.ts';
@@ -86,9 +86,16 @@ function resize(): void {
   placePanels();
 }
 
-/** Panels below the top bar start where it ends: on a narrow screen the bar wraps to more lines. */
+/**
+ * Panels below the top bar start where it ends, and the board is framed between the top bar and the
+ * dock (plus room for the hint line), so the bars never hide it.
+ */
 function placePanels(): void {
-  document.documentElement.style.setProperty('--top', `${$('top').offsetHeight}px`);
+  const top = $('top').getBoundingClientRect().bottom;
+  document.documentElement.style.setProperty('--top', `${top}px`);
+  if (hud.hidden) return;
+  const dock = $('dock').getBoundingClientRect().top;
+  scene.setInsets(top, window.innerHeight - dock + 44);
 }
 
 function toast(text: string): void {
@@ -145,32 +152,22 @@ function refresh(): void {
   const v = session.view();
   names.learn(v);
   const own = v.turn.own;
-  $('turn').replaceChildren(
-    own ? el('span', { className: 'own' }, `Your turn ${v.turn.number[v.side]}`) : el('span', { className: 'enemy' }, `${opponent.name} is playing`),
-    el('span', { id: 'clock' }, clockText()),
-    ` · turn limit 16 · ${v.variant === 'B' ? 'alarm from turn 9' : 'no alarm'}${v.modifier === 'night' ? ' · night' : ''}`,
-  );
-  const coreText = (i: 0 | 1): string => {
-    const c = v.cores[i];
-    const whose = i === v.side ? 'Your core' : 'Enemy core';
-    if (c.at === 'pedestal') return `${whose}: safe`;
-    if (c.at === 'ground') return `${whose}: on the ground`;
-    return `${whose}: carried`;
-  };
-  $('cores').textContent = `${coreText(v.side)} · ${coreText(v.side === 0 ? 1 : 0)} · cards in deck ${v.deckSize} · ${opponent.name.toLowerCase()}'s hand ${v.opponent.handSize}`;
+  drawTop(v);
   const allDone = !!own && own.mustDiscard === 0 && !v.units.some((u) => canAct(v, u));
   const endTurn = $('end-turn') as HTMLButtonElement;
   endTurn.disabled = !own || own.mustDiscard > 0;
   endTurn.classList.toggle('ready', allDone && !v.result);
-  $('hint').textContent = forTouch(hint(v, input));
-  placePanels();
+  drawHint(v, input);
   if (drawSummary(v)) $('banner').hidden = true;
   else drawBanner(v, input, allDone);
   document.body.classList.toggle('card-mode', input.card !== null);
   const set = (next: InputState): void => { input = next; refresh(); };
-  drawSquad(v, input, { pick: (id) => handle(clickSquad(v, input, id)), set, footer: `Renderer: ${scene.backend} · build ${BUILD}` });
+  drawSquad(v, input, (id) => handle(clickSquad(v, input, id)));
+  drawUnitActions(v, input, set);
   drawHand(v, input, (card) => handle(clickCard(v, input, card)), set);
   drawLog(v, names);
+  $('menu-info').textContent = `Renderer: ${scene.backend} · build ${BUILD}`;
+  placePanels();
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
   if (v.result) showResult(v);
@@ -343,17 +340,18 @@ function clockText(): string {
   if (!(session instanceof OnlineSession) || !session.clock || session.result) return '';
   if (session.opponentAwayUntil !== null) {
     const s = Math.max(0, Math.ceil((session.opponentAwayUntil - Date.now()) / 1000));
-    return ` · ${opponent.name.toLowerCase()} is disconnected: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`;
+    return `${opponent.name} away: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`;
   }
-  if (session.clock.paused) return ` · ${Math.ceil(session.clock.paused.ms / 1000)}s, paused`;
+  if (session.clock.paused) return `${Math.ceil(session.clock.paused.ms / 1000)}s · paused`;
   const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
-  return ` · ${left}s`;
+  return `${left}s`;
 }
 
 window.setInterval(() => {
   const c = document.getElementById('clock');
   if (!c || !(session instanceof OnlineSession)) return;
   c.textContent = clockText();
+  c.hidden = c.textContent === '';
   const left = session.clock ? session.clock.endsAt - Date.now() : Infinity;
   c.classList.toggle('low', left < 10_000 && session.isHumanTurn());
 }, 250);
@@ -391,9 +389,15 @@ $('end-turn').addEventListener('click', () => send({ type: 'endTurn' }));
 $('banner').addEventListener('click', () => {
   if (session?.isHumanTurn() && $('banner').classList.contains('done')) send({ type: 'endTurn' });
 });
-$('rules-btn').addEventListener('click', rulesPanel);
-document.querySelector('#log h3')?.addEventListener('click', () => $('log').classList.toggle('open'));
-$('note-btn').addEventListener('click', remarkPanel);
+const menu = (open: boolean): void => {
+  $('menu').hidden = !open;
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+};
+$('menu-btn').addEventListener('click', () => menu($('menu').hidden !== false));
+$('rules-btn').addEventListener('click', () => { menu(false); rulesPanel(); });
+$('note-btn').addEventListener('click', () => { menu(false); remarkPanel(); });
+$('log-btn').addEventListener('click', () => { menu(false); $('log').classList.toggle('open'); });
+$('log').addEventListener('click', () => $('log').classList.remove('open'));
 window.addEventListener('resize', resize);
 
 function clickAt(p: Pos): void {
