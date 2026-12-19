@@ -99,6 +99,8 @@ try {
   const at = unit.pos ?? fail('unit has no position');
   let tapped = false;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+    // The turn summary can appear a moment after the turn starts and cover the board: close it.
+    if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
     await tapTile(at.x, at.y);
     await tapTile(at.x + dx, at.y + dy);
     const now = (await pview()).units.find((x) => x.id === unit.id)?.pos;
