@@ -5,9 +5,10 @@ import { canAct, CLASS_NAMES, clickCard, clickSquad, clickTile, ERRORS, highligh
 import type { InputState, Outcome } from './input.ts';
 import { BoardScene } from './render.ts';
 import { Session } from './session.ts';
+import { OnlineSession } from './online.ts';
 import { el, randomChoices, showSetup, toConfig } from './setup.ts';
 import type { Choices } from './setup.ts';
-import { CARD_NAMES, CARD_TEXT, describe, Names, resultText, summarizeOpponentTurn } from './text.ts';
+import { CARD_NAMES, CARD_TEXT, describe, Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from './text.ts';
 import { BUILD } from './build.ts';
 import { localStore, pageStore, serverStore, TAGS } from './notes.ts';
 import type { MatchRecord, Note, NoteStore, Tag } from './notes.ts';
@@ -20,7 +21,9 @@ const hud = $('hud');
 const rng = new Random((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
 
 const scene = new BoardScene(canvas);
-let session: Session | null = null;
+let session: Session | OnlineSession | null = null;
+/** Whether the board was built for the current online match. */
+let boardReady = false;
 let input: InputState = IDLE;
 let names = new Names();
 let last: Choices = randomChoices(rng);
@@ -41,6 +44,9 @@ void pageStore(runtime).then((s) => { if (s) store = s; }).catch(() => undefined
 
 function record(): MatchRecord | null {
   if (!session) return null;
+  if (session instanceof OnlineSession) {
+    return { build: BUILD, config: null, online: { roomId: session.roomId, side: session.side ?? -1 }, result: session.result, turns: session.turns(), intents: [] };
+  }
   return { build: BUILD, config: session.config, result: session.result, turns: session.turns(), intents: session.intents() };
 }
 
@@ -128,7 +134,7 @@ function toast(text: string): void {
 function hint(v: MatchView): string {
   if (v.result) return resultText(v, v.result);
   const own = v.turn.own;
-  if (!own) return 'The bot is playing…';
+  if (!own) return `${opponent.name} is playing…`;
   if (own.mustDiscard > 0) return `Too many cards: click ${own.mustDiscard} to discard.`;
   if (input.card) return `${CARD_NAMES[input.card]}: click a highlighted target, or the card again to cancel.`;
   if (input.passing) return 'Click an adjacent ally to hand over the core.';
@@ -243,11 +249,19 @@ function drawLog(v: MatchView): void {
 
 function refresh(): void {
   if (!session) return;
+  if (session instanceof OnlineSession && !session.started) return drawLobby(session);
+  if (session instanceof OnlineSession && !boardReady) {
+    boardReady = true;
+    $('lobby').hidden = true;
+    scene.setBoard(session.view());
+    hud.hidden = false;
+  }
   const v = session.view();
   names.learn(v);
   const own = v.turn.own;
   $('turn').replaceChildren(
-    own ? el('span', { className: 'own' }, `Your turn ${v.turn.number[v.side]}`) : el('span', { className: 'enemy' }, 'Bot is playing'),
+    own ? el('span', { className: 'own' }, `Your turn ${v.turn.number[v.side]}`) : el('span', { className: 'enemy' }, `${opponent.name} is playing`),
+    el('span', { id: 'clock' }, clockText()),
     ` · turn limit 16 · ${v.variant === 'B' ? 'alarm from turn 9' : 'no alarm'}`,
   );
   const coreText = (i: 0 | 1): string => {
@@ -257,7 +271,7 @@ function refresh(): void {
     if (c.at === 'ground') return `${whose}: on the ground`;
     return `${whose}: carried`;
   };
-  $('cores').textContent = `${coreText(v.side)} · ${coreText(v.side === 0 ? 1 : 0)} · cards in deck ${v.deckSize} · bot hand ${v.opponent.handSize}`;
+  $('cores').textContent = `${coreText(v.side)} · ${coreText(v.side === 0 ? 1 : 0)} · cards in deck ${v.deckSize} · ${opponent.name.toLowerCase()}'s hand ${v.opponent.handSize}`;
   const allDone = !!own && own.mustDiscard === 0 && !v.units.some((u) => canAct(v, u));
   const endTurn = $('end-turn') as HTMLButtonElement;
   endTurn.disabled = !own || own.mustDiscard > 0;
@@ -278,7 +292,7 @@ function refresh(): void {
 function send(intent: Intent, then?: Intent): void {
   if (session?.isHumanTurn()) summarySeen = session.view().turn.number[session.view().side];
   if (!session) return;
-  let r = session.submit(intent);
+  let r: { ok: true } | { ok: false; error: string } = session.submit(intent);
   if (r.ok && then && !session.result) r = session.submit(then);
   if (!r.ok) toast(ERRORS[r.error] ?? r.error);
   if (intent.type === 'endTurn' && r.ok) input = { ...IDLE, decoyLook: input.decoyLook };
@@ -287,7 +301,7 @@ function send(intent: Intent, then?: Intent): void {
   const sel = v.units.find((u) => u.id === input.selected);
   if (sel && !canAct(v, sel)) input = { ...input, selected: null, passing: false };
   refresh();
-  if (r.ok && !session.isHumanTurn()) runBot();
+  if (r.ok && session instanceof Session && !session.isHumanTurn()) runBot();
 }
 
 function handle(o: Outcome): void {
@@ -298,10 +312,10 @@ function handle(o: Outcome): void {
 }
 
 function runBot(): void {
-  if (botTimer !== null || !session) return;
+  if (botTimer !== null || !(session instanceof Session)) return;
   const step = (): void => {
     botTimer = null;
-    if (!session || session.result || session.isHumanTurn()) {
+    if (!(session instanceof Session) || session.result || session.isHumanTurn()) {
       refresh();
       return;
     }
@@ -329,7 +343,8 @@ function showResult(v: MatchView): void {
     root.hidden = true;
     next();
   };
-  const toSetup = (): void => { hud.hidden = true; showSetup($('setup'), last, rng, start); };
+  const online = session instanceof OnlineSession;
+  const toSetup = (): void => { hud.hidden = true; void leaveOnline(); showSetup($('setup'), last, rng, start, startOnline); };
   root.replaceChildren(
     el('h1', {}, resultText(v, r)),
     el('p', {}, `Ended on turn ${r.turn}. A quick note helps decide what to fix (saved ${store.where}).`),
@@ -339,7 +354,7 @@ function showResult(v: MatchView): void {
       el('button', { onclick: () => void finish(toSetup, false) }, 'Skip note'),
       el('span', { className: 'row' },
         el('button', { onclick: () => void finish(toSetup, true) }, 'Save, change setup'),
-        el('button', { className: 'primary', onclick: () => void finish(() => start(last), true) }, 'Save, play again'),
+        el('button', { className: 'primary', onclick: () => void finish(online ? toSetup : () => start(last), true) }, online ? 'Save, new match' : 'Save, play again'),
       ),
     ),
   );
@@ -347,6 +362,8 @@ function showResult(v: MatchView): void {
 }
 
 function start(c: Choices): void {
+  void leaveOnline();
+  setOpponent(false);
   summarySeen = -1;
   last = c;
   if (botTimer !== null) clearTimeout(botTimer);
@@ -360,6 +377,83 @@ function start(c: Choices): void {
   refresh();
   if (!session.isHumanTurn()) runBot();
 }
+
+// ---------------------------------------------------------------- online
+
+const onlineEvents = {
+  change: () => refresh(),
+  refused: (error: string) => { toast(ERRORS[error] ?? error); refresh(); },
+  closed: () => {
+    if (session instanceof OnlineSession && !session.result) toast('The connection to the match was lost.');
+  },
+};
+
+async function leaveOnline(): Promise<void> {
+  if (!(session instanceof OnlineSession)) return;
+  const s = session;
+  session = null;
+  boardReady = false;
+  history.replaceState(null, '', location.pathname);
+  await s.leave().catch(() => undefined);
+}
+
+/** Creates a match against a person (no id) or joins one by its link (id). */
+async function startOnline(c: Choices, roomId?: string): Promise<void> {
+  await leaveOnline();
+  if (botTimer !== null) clearTimeout(botTimer);
+  botTimer = null;
+  setOpponent(true);
+  summarySeen = -1;
+  last = c;
+  input = IDLE;
+  names = new Names();
+  boardReady = false;
+  $('lobby').hidden = false;
+  $('lobby').replaceChildren(el('p', {}, 'Connecting…'));
+  try {
+    const loadout = { squad: c.squad, deck: c.deck };
+    session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, loadout, onlineEvents);
+    history.replaceState(null, '', `?match=${session.roomId}`);
+    refresh();
+  } catch {
+    $('lobby').replaceChildren(
+      el('h1', {}, 'Could not reach the match'),
+      el('p', {}, roomId ? 'The link may be old, or the match is full.' : 'The match server did not answer.'),
+      el('div', { className: 'actions' }, el('span'), el('button', { className: 'primary', onclick: () => { $('lobby').hidden = true; history.replaceState(null, '', location.pathname); showSetup($('setup'), last, rng, start, startOnline); } }, 'Back')),
+    );
+  }
+}
+
+function drawLobby(s: OnlineSession): void {
+  const root = $('lobby');
+  root.hidden = false;
+  const link = `${location.origin}${location.pathname}?match=${s.roomId}`;
+  const copy = el('button', { className: 'primary', onclick: () => { void navigator.clipboard?.writeText(link).then(() => toast('Link copied.')); } }, 'Copy link');
+  const share = typeof navigator.share === 'function'
+    ? [el('button', { onclick: () => { void navigator.share({ title: 'CoreHeist', text: 'Play a match of CoreHeist with me', url: link }).catch(() => undefined); } }, 'Share')]
+    : [];
+  root.replaceChildren(
+    el('h1', {}, s.lobby.seats < 2 ? 'Waiting for your opponent' : 'Waiting for the setups'),
+    el('p', {}, s.lobby.seats < 2 ? 'Send this link to the person you want to play against. The match starts when they open it and pick their squad.' : 'Both players are here. The match starts when both squads are ready.'),
+    el('input', { className: 'link', readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
+    el('p', {}, `Map: ${s.map ?? '…'} · each turn lasts 30 seconds.`),
+    el('div', { className: 'actions' }, el('button', { onclick: () => { void leaveOnline(); root.hidden = true; showSetup($('setup'), last, rng, start, startOnline); } }, 'Cancel'), el('span', { className: 'row' }, ...share, copy)),
+  );
+}
+
+function clockText(): string {
+  if (!(session instanceof OnlineSession) || !session.clock || session.result) return '';
+  const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
+  return ` · ${left}s`;
+}
+
+window.setInterval(() => {
+  const c = document.getElementById('clock');
+  if (!c || !(session instanceof OnlineSession)) return;
+  c.textContent = clockText();
+  const left = session.clock ? session.clock.endsAt - Date.now() : Infinity;
+  c.classList.toggle('low', left < 10_000 && session.isHumanTurn());
+}, 250);
 
 function rulesPanel(): void {
   const root = $('rules');
@@ -446,7 +540,7 @@ declare global {
   }
 }
 window.coreheist = {
-  view: () => session?.view() ?? null,
+  view: () => (!session || (session instanceof OnlineSession && !session.started) ? null : session.view()),
   click: (x, y) => clickAt({ x, y }),
   endTurn: () => send({ type: 'endTurn' }),
   backend: () => scene.backend,
@@ -455,4 +549,12 @@ window.coreheist = {
 
 resize();
 await scene.init();
-showSetup($('setup'), last, rng, start);
+const joinId = new URLSearchParams(location.search).get('match');
+const resumed = await OnlineSession.resume(onlineEvents).catch(() => null);
+if (resumed) {
+  setOpponent(true);
+  session = resumed;
+  refresh();
+} else {
+  showSetup($('setup'), last, rng, start, startOnline, joinId ?? undefined);
+}

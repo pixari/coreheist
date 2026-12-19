@@ -37,6 +37,25 @@ export class MatchHost {
     return this.#state && !this.#state.result ? this.#state.turn.side : null;
   }
 
+  /** Changes whenever a new turn starts: `side:number`, or null when no turn is running. */
+  get turnKey(): string | null {
+    const st = this.#state;
+    return st && !st.result ? `${st.turn.side}:${st.turnNumber[st.turn.side]}` : null;
+  }
+
+  /**
+   * The turn timer ran out: the side's turn ends as it stands. Cards over the hand limit are
+   * discarded from the end of the hand first.
+   */
+  timeOut(side: Side): void {
+    for (let i = 0; i < 20 && this.turn === side; i++) {
+      const v = this.view(side);
+      const own = v?.turn.own;
+      const card = own && own.mustDiscard > 0 ? v.hand[v.hand.length - 1] : undefined;
+      this.submit(side, card ? { type: 'discard', card } : { type: 'endTurn' });
+    }
+  }
+
   ready(side: Side): boolean {
     return this.#loadouts[side] !== null;
   }

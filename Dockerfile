@@ -1,5 +1,6 @@
-# CoreHeist prototype: the client and a tiny server for playtest notes.
+# CoreHeist: the client, playtest notes and the match server, on one port.
 # Coolify: build pack "Dockerfile", port 3000, persistent volume on /data, env NOTES_TOKEN.
+# WebSockets go through the same port (Coolify's proxy passes them on by default).
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -8,15 +9,17 @@ ARG SOURCE_COMMIT
 ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm --filter @coreheist/client build
+# Keep only what the server needs at run time.
+RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
+  && CI=true pnpm install --prod --frozen-lockfile
 
 FROM node:22-alpine
 WORKDIR /app
-COPY --from=build /app/apps/client/dist ./dist
-COPY apps/client/server/serve.ts ./serve.ts
-ENV NODE_ENV=production PORT=3000 STATIC_DIR=/app/dist NOTES_DIR=/data
+COPY --from=build /app /app
+ENV NODE_ENV=production PORT=3000 STATIC_DIR=/app/apps/client/dist NOTES_DIR=/data
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
-CMD ["node", "serve.ts"]
+CMD ["node", "apps/client/server/serve.ts"]

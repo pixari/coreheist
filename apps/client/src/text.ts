@@ -36,13 +36,20 @@ export class Names {
   }
 }
 
-const sideName = (v: MatchView, s: number): string => (s === v.side ? 'You' : 'The bot');
+/** Who the other side is: the bot, or a person online. */
+export const opponent = { name: 'The bot', possessive: "Bot's" };
+export function setOpponent(online: boolean): void {
+  opponent.name = online ? 'Your opponent' : 'The bot';
+  opponent.possessive = online ? "Opponent's" : "Bot's";
+}
+
+const sideName = (v: MatchView, s: number): string => (s === v.side ? 'You' : opponent.name);
 
 /** One line of the log, or null for events not worth a line. */
 export function describe(v: MatchView, e: GameEvent, names: Names): string | null {
   switch (e.type) {
     case 'turnStarted':
-      return `— ${e.side === v.side ? 'Your' : "Bot's"} turn ${e.turn} —`;
+      return `— ${e.side === v.side ? 'Your' : opponent.possessive} turn ${e.turn} —`;
     case 'drew':
       return e.card ? `You drew ${CARD_NAMES[e.card]}.` : null;
     case 'discarded':
@@ -84,7 +91,7 @@ export function describe(v: MatchView, e: GameEvent, names: Names): string | nul
 
 export function resultText(v: MatchView, r: Result): string {
   if (r.winner === null) return 'Draw: the turns ran out.';
-  const who = r.winner === v.side ? 'You win' : 'The bot wins';
+  const who = r.winner === v.side ? 'You win' : `${opponent.name} wins`;
   const how = r.reason === 'capture' ? 'by capture' : r.reason === 'elimination' ? 'by elimination' : `(${r.reason})`;
   return `${who} ${how}.`;
 }
@@ -111,7 +118,7 @@ export function summarizeOpponentTurn(v: MatchView, names: Names): { title: stri
     start--;
   }
   const head = events[start - 1];
-  const title = head && head.type === 'turnStarted' ? `Bot's turn ${head.turn}` : "Bot's turn";
+  const title = head && head.type === 'turnStarted' ? `${opponent.possessive} turn ${head.turn}` : `${opponent.possessive} turn`;
   const lines: string[] = [];
   const movers = new Set<string>();
   for (const e of events.slice(start, end + 1)) {

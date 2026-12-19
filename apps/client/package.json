@@ -9,10 +9,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "e2e": "node e2e/smoke.ts"
+    "e2e": "node e2e/smoke.ts && node e2e/online.ts"
   },
   "dependencies": {
+    "@colyseus/sdk": "~0.18.10",
     "@coreheist/rules": "workspace:*",
+    "@coreheist/server": "workspace:*",
     "@coreheist/sim": "workspace:*",
     "three": "~0.187.0"
   },

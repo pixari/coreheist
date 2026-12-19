@@ -1,6 +1,6 @@
 /**
- * The prototype's production server: serves the built client and keeps playtest notes.
- * No dependencies, so the container needs only Node. Run with `node server/serve.ts`.
+ * The prototype's production server: serves the built client, keeps playtest notes and hosts the
+ * match server (`@coreheist/server`, WebSocket on the same port). Run with `node server/serve.ts`.
  *
  * Environment: PORT (3000), STATIC_DIR (../dist), NOTES_DIR (./data), NOTES_TOKEN (required to read notes).
  *
@@ -120,9 +120,13 @@ export function serve(opts: ServeOptions): Server {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const here = new URL('.', import.meta.url).pathname;
   const port = Number(process.env['PORT'] ?? 3000);
-  serve({
+  const http = serve({
     staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'),
     notesDir: process.env['NOTES_DIR'] ?? join(here, '..', 'data'),
     token: process.env['NOTES_TOKEN'] || undefined,
-  }).listen(port, () => console.log(`CoreHeist on :${port}`));
+  });
+  const { attachMatches } = await import('@coreheist/server');
+  await attachMatches(http);
+  http.listen(port);
+  console.log(`CoreHeist on :${port} (client, notes, matches)`);
 }

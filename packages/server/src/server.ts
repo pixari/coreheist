@@ -1,15 +1,40 @@
 import { createServer } from 'node:http';
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { MatchRoom } from './room.ts';
 
 /** A match server on its own, or attached to an existing HTTP server. */
-export function matchServer(http: HttpServer = createServer()): Server {
+export function matchServer(http: HttpServer = createServer(), opts: { turnSeconds?: number } = {}): Server {
   const server = new Server({ transport: new WebSocketTransport({ server: http }), logger: quiet });
-  server.define('match', MatchRoom);
+  const seconds = opts.turnSeconds;
+  if (seconds === undefined) server.define('match', MatchRoom);
+  else {
+    const fixed: number = seconds;
+    server.define('match', class extends MatchRoom { override turnSeconds = fixed; });
+  }
   return server;
 }
 
 const noop = (): void => {};
 const quiet = { debug: noop, info: noop, warn: console.warn, error: console.error, log: noop, trace: noop };
+
+/**
+ * Adds matches to an existing HTTP server without touching its other routes: the match server
+ * runs on an internal, unexposed server, and this one hands it the WebSocket upgrades and the
+ * `/matchmake/` requests.
+ */
+export async function attachMatches(http: HttpServer, opts: { turnSeconds?: number } = {}): Promise<Server> {
+  const inner = createServer();
+  const server = matchServer(inner, opts);
+  await server.listen(0, '127.0.0.1');
+  const app = http.listeners('request') as ((req: IncomingMessage, res: ServerResponse) => void)[];
+  http.removeAllListeners('request');
+  http.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    if ((req.url ?? '').startsWith('/matchmake/')) inner.emit('request', req, res);
+    else for (const l of app) l.call(http, req, res);
+  });
+  http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => inner.emit('upgrade', req, socket, head));
+  return server;
+}

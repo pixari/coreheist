@@ -124,6 +124,9 @@ body.card-mode #board { cursor: crosshair; }
 #summary li { margin: 3px 0; }
 #summary button { width: 100%; }
 
+#lobby .link { width: 100%; font: inherit; font-size: 14px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; margin: 10px 0; }
+#clock.low { color: #ff8080; font-weight: 700; }
+
 /* ---------------------------------------------------------------- phones
    Playable on a phone, not a phone design: the same panels, smaller, never on top of each other.
    The real UI will be designed for phones from the start. */
