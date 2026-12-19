@@ -683,6 +683,12 @@ function updateLastKnown(state: MatchState): void {
 
 export function apply(state: MatchState, side: Side, intent: Intent): ApplyResult {
   if (state.result) return { ok: false, error: 'match_over' };
+  if (intent.type === 'concede') {
+    const s = clone(state);
+    const start = s.events.length;
+    finish(s, other(side), 'forfeit');
+    return { ok: true, state: s, events: s.events.slice(start) as AddressedEvent[] };
+  }
   if (side !== state.turn.side) return { ok: false, error: 'not_your_turn' };
   if (state.turn.mustDiscard > 0 && intent.type !== 'discard') return { ok: false, error: 'must_discard' };
   const s = clone(state);

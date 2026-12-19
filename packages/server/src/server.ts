@@ -3,7 +3,7 @@ import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node
 import type { Duplex } from 'node:stream';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { MatchRoom, TURN_SECONDS } from './room.ts';
+import { DISCONNECT_SECONDS, MatchRoom, TURN_SECONDS } from './room.ts';
 import type { RecordingSink } from './recordings.ts';
 
 export interface MatchServerOptions {
@@ -11,6 +11,8 @@ export interface MatchServerOptions {
   readonly turnSeconds?: number;
   /** Where matches are recorded. */
   readonly record?: RecordingSink;
+  /** Total seconds a player may be disconnected during a match (tests use a short one). */
+  readonly disconnectSeconds?: number;
 }
 
 /** A match server on its own, or attached to an existing HTTP server. */
@@ -18,9 +20,11 @@ export function matchServer(http: HttpServer = createServer(), opts: MatchServer
   const server = new Server({ transport: new WebSocketTransport({ server: http }), logger: quiet });
   const seconds: number = opts.turnSeconds ?? TURN_SECONDS;
   const sink: RecordingSink | null = opts.record ?? null;
+  const away: number = opts.disconnectSeconds ?? DISCONNECT_SECONDS;
   server.define('match', class extends MatchRoom {
     override turnSeconds = seconds;
     override record = sink;
+    override disconnectSeconds = away;
   });
   return server;
 }

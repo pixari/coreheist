@@ -14,6 +14,8 @@ export interface EmulatedOptions {
   readonly map?: string;
   /** Drop the connection once, at this own turn, then reconnect. */
   readonly dropAtTurn?: number;
+  /** With `dropAtTurn`: never come back. */
+  readonly stayAway?: boolean;
 }
 
 export interface EmulatedReport {
@@ -130,6 +132,11 @@ export class EmulatedPlayer {
     const token = room.reconnectionToken;
     room.reconnection.enabled = false;
     await room.leave(false);
+    if (this.#opts.stayAway) {
+      this.#room = null;
+      this.#done(this.report);
+      return;
+    }
     await new Promise((r) => setTimeout(r, 200));
     const back = await this.#client.reconnect(token);
     this.report.reconnected = true;
@@ -138,10 +145,11 @@ export class EmulatedPlayer {
 }
 
 /** Plays one match between two emulated players; resolves with both reports. */
-export async function emulateMatch(endpoint: string, seed: number, opts: { map?: string; dropAtTurn?: number } = {}): Promise<[EmulatedReport, EmulatedReport]> {
+export async function emulateMatch(endpoint: string, seed: number, opts: { map?: string; dropAtTurn?: number; stayAway?: boolean } = {}): Promise<[EmulatedReport, EmulatedReport]> {
   const a = await new EmulatedPlayer({ endpoint, seed, ...(opts.map ? { map: opts.map } : {}) }).connect();
   const roomId = a.roomId ?? '';
-  const b = await new EmulatedPlayer({ endpoint, seed: seed + 1, roomId, ...(opts.dropAtTurn ? { dropAtTurn: opts.dropAtTurn } : {}) }).connect();
+  const drop = opts.dropAtTurn ? { dropAtTurn: opts.dropAtTurn, stayAway: opts.stayAway === true } : {};
+  const b = await new EmulatedPlayer({ endpoint, seed: seed + 1, roomId, ...drop }).connect();
   const reports = await Promise.all([a.finished, b.finished]);
   await Promise.all([a.leave(), b.leave()]);
   return reports;

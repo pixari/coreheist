@@ -89,7 +89,8 @@ export class MatchHost {
   submit(side: Side, intent: Intent): HostResult {
     if (!this.#state) return { ok: false, error: 'not_started' };
     if (this.#state.result) return { ok: false, error: 'match_over' };
-    if (this.#state.turn.side !== side) return { ok: false, error: 'not_your_turn' };
+    // Conceding is allowed at any moment; everything else only in the side's own turn.
+    if (intent?.type !== 'concede' && this.#state.turn.side !== side) return { ok: false, error: 'not_your_turn' };
     // Every accepted intent is recorded: refuse oversized ones rather than store junk.
     if (JSON.stringify(intent ?? null).length > MAX_INTENT_CHARS) return { ok: false, error: 'bad_intent' };
     let r: ReturnType<typeof apply>;
