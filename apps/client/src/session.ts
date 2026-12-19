@@ -1,11 +1,13 @@
 import { apply, createMatch, view } from '@coreheist/rules';
-import type { CardId, ClassId, Intent, MatchState, MatchView, Result, Side } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, Modifier, MatchState, MatchView, Result, Side } from '@coreheist/rules';
 import { strongBot } from '@coreheist/sim';
 import type { Bot } from '@coreheist/sim';
 
 export interface SessionConfig {
   readonly seed: number;
   readonly map: string;
+  /** Absent in records saved before modifiers. */
+  readonly modifier?: Modifier;
   readonly human: { readonly squad: readonly ClassId[]; readonly deck: readonly CardId[] };
   readonly bot: { readonly squad: readonly ClassId[]; readonly deck: readonly CardId[] };
 }
@@ -32,6 +34,7 @@ export class Session {
     this.#state = createMatch({
       seed: config.seed,
       map: config.map,
+      modifier: config.modifier ?? 'none',
       squads: [config.human.squad, config.bot.squad],
       decks: [config.human.deck, config.bot.deck],
     });

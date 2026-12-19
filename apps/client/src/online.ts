@@ -1,6 +1,6 @@
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import type { CardId, ClassId, Intent, MatchView, Result, Side } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side } from '@coreheist/rules';
 
 export interface Loadout {
   readonly squad: readonly ClassId[];
@@ -31,6 +31,7 @@ export class OnlineSession {
   readonly online = true;
   side: Side | null = null;
   map: string | null = null;
+  modifier: Modifier = 'none';
   #view: MatchView | null = null;
   #room: Room;
   #events: OnlineEvents;
@@ -45,8 +46,8 @@ export class OnlineSession {
     this.#listen(room);
   }
 
-  static async create(map: string, loadout: Loadout, events: OnlineEvents, endpoint = matchEndpoint()): Promise<OnlineSession> {
-    const room = await new Client(endpoint).create('match', { map });
+  static async create(map: string, modifier: Modifier, loadout: Loadout, events: OnlineEvents, endpoint = matchEndpoint()): Promise<OnlineSession> {
+    const room = await new Client(endpoint).create('match', { map, modifier });
     const s = new OnlineSession(room, events);
     room.send('setup', loadout);
     s.#remember();
@@ -117,7 +118,7 @@ export class OnlineSession {
   }
 
   #listen(room: Room): void {
-    room.onMessage('seat', (m: { side: Side; map: string }) => { this.side = m.side; this.map = m.map; this.#events.change(); });
+    room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier }) => { this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
     room.onMessage('lobby', (m: { seats: number; ready: [boolean, boolean] }) => { this.lobby = m; this.#events.change(); });
     room.onMessage('view', (v: MatchView) => {
       this.#view = v;

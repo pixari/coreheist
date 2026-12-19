@@ -21,7 +21,7 @@ export function onHigh(state: MatchState, unit: Unit): boolean {
 
 export function sightRange(state: MatchState, unit: Unit): number {
   const base = CLASSES[unit.cls].sight + (onHigh(state, unit) ? RULES.highSightBonus : 0);
-  return Math.max(1, state.modifier === 'thickFog' ? base - 1 : base);
+  return Math.max(1, state.modifier === 'thickFog' || state.modifier === 'night' ? base - 1 : base);
 }
 
 /** Whether sight runs from `from` to `to`; with `overWalls`, only smoke and barricades block it. */
@@ -76,6 +76,7 @@ function adjacentToSide(state: MatchState, side: Side, p: Pos): boolean {
 export function seesUnit(state: MatchState, side: Side, u: Unit, seen: Set<number>): boolean {
   if (!u.pos || u.side === side) return false;
   if (u.carrying && state.variant === 'B' && state.turnNumber[side] >= RULES.alarmRevealTurn) return true;
+  if (u.exposedUntil !== null) return true;
   if (u.silentUntil !== null && !adjacentToSide(state, side, u.pos)) return false;
   return seen.has(key(u.pos));
 }

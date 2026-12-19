@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
-import type { Intent, Side } from '@coreheist/rules';
+import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
 
@@ -14,7 +14,7 @@ export const TURN_SECONDS = 30;
 
 /**
  * Messages the server sends:
- * - `seat`     `{ side, map }` once, on joining
+ * - `seat`     `{ side, map, modifier }` once, on joining
  * - `lobby`    `{ seats, ready }` while the match has not started
  * - `view`     the seat's `MatchView`, after every change
  * - `refused`  `{ error }` when a setup or an intent is rejected
@@ -32,12 +32,13 @@ export class MatchRoom extends Room {
   readonly #seats = new Map<string, Side>();
   readonly #present: [boolean, boolean] = [false, false];
 
-  override onCreate(options: { map?: string } = {}): void {
+  override onCreate(options: { map?: string; modifier?: string } = {}): void {
     const maps = [...Object.keys(MAPS), ...MAP_POOL];
     const asked = options.map;
     const map = asked && (asked in MAPS || isGenerated(asked)) ? asked : (maps[randomInt(maps.length)] ?? 'alpha');
-    this.#host = new MatchHost(map, randomInt(2 ** 31));
-    this.setMetadata({ map });
+    const modifier: Modifier = options.modifier === 'night' ? 'night' : 'none';
+    this.#host = new MatchHost(map, randomInt(2 ** 31), modifier);
+    this.setMetadata({ map, modifier });
 
     this.onMessage('setup', (client: Client, loadout: Loadout) => {
       const side = this.#seats.get(client.sessionId);
@@ -63,7 +64,7 @@ export class MatchRoom extends Room {
     const side: Side = this.#present[0] || [...this.#seats.values()].includes(0) ? 1 : 0;
     this.#seats.set(client.sessionId, side);
     this.#present[side] = true;
-    client.send('seat', { side, map: this.#host.map });
+    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
     this.#publish();
   }
 
@@ -80,7 +81,7 @@ export class MatchRoom extends Room {
     if (side === undefined) return;
     this.#present[side] = true;
     this.#tellOther(side, true);
-    client.send('seat', { side, map: this.#host.map });
+    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
     this.#sendTo(client, side);
     const turn = this.#host.turn;
     if (turn !== null) client.send('clock', { side: turn, ms: Math.max(0, this.#turnEndsAt - Date.now()) });

@@ -14,6 +14,8 @@ export interface OwnUnitView {
   readonly carrying: boolean;
   readonly shielded: boolean;
   readonly silent: boolean;
+  /** Night: the enemy sees this unit until its next turn, because it attacked. */
+  readonly exposed: boolean;
   /** Half-steps this unit may still move now: 0 outside the side's own turn. */
   readonly moveLeft: number;
   /** It stands on high ground and may leap now instead of moving. */
@@ -27,6 +29,8 @@ export interface EnemyView {
   readonly hp: number;
   readonly pos: Pos;
   readonly carrying: boolean;
+  /** Night: seen because it attacked, wherever it is. */
+  readonly exposed: boolean;
 }
 
 export type CoreView =
@@ -76,8 +80,8 @@ export function view(state: MatchState, side: Side): MatchView {
   const enemyUnits = visibleEnemies(state, side, seen);
   const enemyDecoys = visibleDecoys(state, side, seen);
   const enemies: EnemyView[] = [
-    ...enemyUnits.map((u) => ({ id: u.id, cls: u.cls, hp: u.hp, pos: u.pos as Pos, carrying: u.carrying })),
-    ...enemyDecoys.map((d) => ({ id: d.id, cls: d.cls, hp: CLASSES[d.cls].hp, pos: d.pos, carrying: false })),
+    ...enemyUnits.map((u) => ({ id: u.id, cls: u.cls, hp: u.hp, pos: u.pos as Pos, carrying: u.carrying, exposed: u.exposedUntil !== null })),
+    ...enemyDecoys.map((d) => ({ id: d.id, cls: d.cls, hp: CLASSES[d.cls].hp, pos: d.pos, carrying: false, exposed: false })),
   ].sort((a, b) => (a.id < b.id ? -1 : 1));
   const shownIds = new Set(enemies.map((e) => e.id));
   const lastKnown: Record<string, Pos> = {};
@@ -107,6 +111,7 @@ export function view(state: MatchState, side: Side): MatchView {
       .map((u) => ({
         id: u.id, cls: u.cls, hp: u.hp, pos: u.pos, returnsAt: u.returnsAt, carrying: u.carrying,
         shielded: u.shieldUntil !== null, silent: u.silentUntil !== null,
+        exposed: u.exposedUntil !== null,
         moveLeft: isOwnTurn ? moveLeft(state, u) : 0,
         canLeap: isOwnTurn && canLeap(state, u),
       })),

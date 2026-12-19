@@ -192,7 +192,7 @@ function drawSquad(v: MatchView): void {
     const k = CLASSES[u.cls];
     const status = !u.pos
       ? u.returnsAt === -1 ? 'out for good' : `down, back on turn ${u.returnsAt}`
-      : [u.carrying && 'carries the core', u.shielded && 'shield', u.silent && 'silent'].filter(Boolean).join(', ');
+      : [u.carrying && 'carries the core', u.shielded && 'shield', u.silent && 'silent', u.exposed && 'seen by the enemy'].filter(Boolean).join(', ');
     const done = v.turn.own ? !canAct(v, u) : false;
     // On the starting side's first turn a unit that has not moved is not "done": it waits for turn 2.
     const waits = done && !!v.turn.own && !v.turn.own.activated.includes(u.id) && v.turn.own.active !== u.id;
@@ -272,7 +272,7 @@ function refresh(): void {
   $('turn').replaceChildren(
     own ? el('span', { className: 'own' }, `Your turn ${v.turn.number[v.side]}`) : el('span', { className: 'enemy' }, `${opponent.name} is playing`),
     el('span', { id: 'clock' }, clockText()),
-    ` · turn limit 16 · ${v.variant === 'B' ? 'alarm from turn 9' : 'no alarm'}`,
+    ` · turn limit 16 · ${v.variant === 'B' ? 'alarm from turn 9' : 'no alarm'}${v.modifier === 'night' ? ' · night' : ''}`,
   );
   const coreText = (i: 0 | 1): string => {
     const c = v.cores[i];
@@ -424,7 +424,7 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   $('lobby').replaceChildren(el('p', {}, 'Connecting…'));
   try {
     const loadout = { squad: c.squad, deck: c.deck };
-    session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, loadout, onlineEvents);
+    session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
     history.replaceState(null, '', `?match=${session.roomId}`);
     refresh();
   } catch {
@@ -448,7 +448,7 @@ function drawLobby(s: OnlineSession): void {
     el('h1', {}, s.lobby.seats < 2 ? 'Waiting for your opponent' : 'Waiting for the setups'),
     el('p', {}, s.lobby.seats < 2 ? 'Send this link to the person you want to play against. The match starts when they open it and pick their squad.' : 'Both players are here. The match starts when both squads are ready.'),
     el('input', { className: 'link', readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
-    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'} · each turn lasts 30 seconds.`),
+    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'}${s.modifier === 'night' ? ', at night' : ''} · each turn lasts 30 seconds.`),
     el('div', { className: 'actions' }, el('button', { onclick: () => { void leaveOnline(); root.hidden = true; showSetup($('setup'), last, rng, start, startOnline); } }, 'Cancel'), el('span', { className: 'row' }, ...share, copy)),
   );
 }

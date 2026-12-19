@@ -24,6 +24,8 @@ export const COLORS = {
   smoke: 0x9aa0a6,
   barricade: 0x7a5230,
   background: 0x14171d,
+  night: 0x07090f,
+  flash: 0xfff1a8,
 } as const;
 
 const TWEEN_MS = 220;
@@ -62,6 +64,9 @@ export class BoardScene {
   #width = 0;
   #height = 0;
   #data: Board | null = null;
+  readonly #sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  readonly #sky = new THREE.HemisphereLight(0xdfe8ff, 0x302820, 1.1);
+  #night = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
@@ -78,13 +83,13 @@ export class BoardScene {
     // Touch: one finger rotates, two fingers pinch to zoom and drag to pan. A tap is handled by the client.
     this.#controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    const sun = this.#sun;
     sun.position.set(-6, 14, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const s = sun.shadow.camera as THREE.OrthographicCamera;
     s.left = -14; s.right = 14; s.top = 14; s.bottom = -14;
-    this.#scene.add(sun, new THREE.HemisphereLight(0xdfe8ff, 0x302820, 1.1));
+    this.#scene.add(sun, this.#sky);
     this.#scene.add(this.#board, this.#overlay);
 
     this.#hover = new THREE.Mesh(
@@ -266,8 +271,19 @@ export class BoardScene {
     return g;
   }
 
+  /** Night dims the light and turns it blue; day restores it. */
+  #setNight(on: boolean): void {
+    if (on === this.#night) return;
+    this.#night = on;
+    this.#sun.intensity = on ? 0.7 : 2.2;
+    this.#sun.color.set(on ? 0x9fb4ff : 0xffffff);
+    this.#sky.intensity = on ? 0.45 : 1.1;
+    this.#scene.background = new THREE.Color(on ? COLORS.night : COLORS.background);
+  }
+
   /** Redraws everything that changes during a match. */
   update(v: MatchView, h: Highlights, selected: string | null, goal: readonly Pos[] = []): void {
+    this.#setNight(v.modifier === 'night');
     const alive = new Set<string>();
     const paths = new Map<string, readonly Pos[]>();
     for (const e of v.events) if (e.type === 'moved') paths.set(e.unit, e.path);
@@ -330,6 +346,14 @@ export class BoardScene {
     for (const p of h.passes) flat(p, COLORS.pass, 0.6);
     for (const p of h.targets) flat(p, COLORS.target, 0.35);
 
+    // Night: a unit that attacked is seen by the enemy until its next turn; mark it with a bright ring.
+    for (const p of [...v.units.filter((u) => u.exposed && u.pos).map((u) => u.pos as Pos), ...v.enemies.filter((e) => e.exposed).map((e) => e.pos)]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 28), new THREE.MeshBasicMaterial({ color: COLORS.flash, transparent: true, opacity: 0.9 }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(this.#at(p, 0.08));
+      this.#overlay.add(ring);
+      this.#pulse.push(ring.material);
+    }
     for (const p of Object.values(v.lastKnown)) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 24), new THREE.MeshBasicMaterial({ color: COLORS.enemy, transparent: true, opacity: 0.7 }));
       ring.rotation.x = -Math.PI / 2;
