@@ -12,7 +12,7 @@ const ENDPOINT = `ws://127.0.0.1:${PORT}`;
 let server: Server;
 
 beforeAll(async () => {
-  server = matchServer(undefined, { record: (m) => recorded.push(m) });
+  server = matchServer(undefined, { record: (m) => recorded.push(m), disconnectSeconds: 2 });
   await server.listen(PORT);
 });
 afterAll(async () => {
@@ -40,6 +40,15 @@ describe('emulated players through the real server', () => {
     expect(a.result).not.toBeNull();
     expect(b.result).toEqual(a.result);
     expect([...a.problems, ...b.problems]).toEqual([]);
+  }, 60_000);
+
+  it('a player who stays away longer than its disconnect time loses by forfeit', async () => {
+    const [a, b] = await emulateMatch(ENDPOINT, 31, { map: 'alpha', dropAtTurn: 2, stayAway: true });
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(b.reconnected).toBe(false);
+    const rec = recorded.find((m) => m.recording.result?.reason === 'forfeit');
+    expect(rec?.recording.result?.winner).toBe(a.side);
+    if (rec) expect(replayRecording(rec.recording).result?.reason).toBe('forfeit');
   }, 60_000);
 
   it('run many matches at once', async () => {

@@ -37,8 +37,10 @@ export class OnlineSession {
   #events: OnlineEvents;
   lobby: { seats: number; ready: [boolean, boolean] } = { seats: 1, ready: [false, false] };
   opponentConnected = true;
-  /** Whose turn the clock counts, and when (local time) it runs out. */
-  clock: { side: Side; endsAt: number } | null = null;
+  /** While the opponent is disconnected: when (local time) it loses if it has not come back. */
+  opponentAwayUntil: number | null = null;
+  /** Whose turn the clock counts, and when (local time) it runs out; `paused` while its player is away. */
+  clock: { side: Side; endsAt: number; paused?: { ms: number } } | null = null;
 
   private constructor(room: Room, events: OnlineEvents) {
     this.#room = room;
@@ -126,8 +128,15 @@ export class OnlineSession {
       this.#events.change();
     });
     room.onMessage('refused', (m: { error: string }) => this.#events.refused(m.error));
-    room.onMessage('opponent', (m: { connected: boolean }) => { this.opponentConnected = m.connected; this.#events.change(); });
-    room.onMessage('clock', (m: { side: Side; ms: number }) => { this.clock = { side: m.side, endsAt: Date.now() + m.ms }; this.#events.change(); });
+    room.onMessage('opponent', (m: { connected: boolean; awayMs?: number }) => {
+      this.opponentConnected = m.connected;
+      this.opponentAwayUntil = !m.connected && m.awayMs !== undefined ? Date.now() + m.awayMs : null;
+      this.#events.change();
+    });
+    room.onMessage('clock', (m: { side: Side; ms: number; paused?: boolean }) => {
+      this.clock = m.paused ? { side: m.side, endsAt: Infinity, paused: { ms: m.ms } } : { side: m.side, endsAt: Date.now() + m.ms };
+      this.#events.change();
+    });
     room.onReconnect(() => this.#remember());
     room.onLeave(() => this.#events.closed());
   }

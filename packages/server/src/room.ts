@@ -10,8 +10,14 @@ import type { RecordingSink } from './recordings.ts';
 /** The commit this server runs, for recordings (Coolify passes SOURCE_COMMIT). */
 const BUILD = process.env['SOURCE_COMMIT'] || process.env['BUILD'] || 'unknown';
 
-/** Seconds a dropped player has to come back before the seat is given up. */
+/** Seconds a dropped player has to come back before the seat is given up, in the lobby. */
 export const RECONNECT_SECONDS = 120;
+
+/**
+ * Seconds a player may be disconnected during a match, in total (owner's decision, 2026-12-19):
+ * while away their turn clock stops, so no turn is lost; when the budget runs out they lose by forfeit.
+ */
+export const DISCONNECT_SECONDS = 120;
 
 /** Seconds per turn; when they run out the turn ends as it stands (owner's decision, 2026-12-19). */
 export const TURN_SECONDS = 30;
@@ -22,13 +28,22 @@ export const TURN_SECONDS = 30;
  * - `lobby`    `{ seats, ready }` while the match has not started
  * - `view`     the seat's `MatchView`, after every change
  * - `refused`  `{ error }` when a setup or an intent is rejected
- * - `opponent` `{ connected }` when the other seat drops, comes back or leaves
- * - `clock`    `{ side, ms }` when a turn starts: the time that turn has left
+ * - `opponent` `{ connected, awayMs? }` when the other seat drops, comes back or leaves; `awayMs` is
+ *              how long it has left to come back before it loses
+ * - `clock`    `{ side, ms, paused? }` when a turn starts, stops or resumes: the time that turn has left
  */
 export class MatchRoom extends Room {
   override maxClients = 2;
   /** Seconds per turn; a subclass may change it (tests use a short one). */
   turnSeconds = TURN_SECONDS;
+  /** Total seconds a player may be away during a match; a subclass may change it. */
+  disconnectSeconds = DISCONNECT_SECONDS;
+  /** Per side: disconnect time left (ms), when it went away, and the timer that ends its match. */
+  #awayLeft: [number, number] = [0, 0];
+  readonly #awaySince: [number | null, number | null] = [null, null];
+  readonly #awayTimer: [{ clear(): void } | null, { clear(): void } | null] = [null, null];
+  /** The turn clock stopped because its player is away: the time it had left. */
+  #pausedMs: number | null = null;
   /** Where finished (and abandoned) matches are recorded; none by default. */
   record: RecordingSink | null = null;
   #startedAt: string | null = null;
@@ -46,6 +61,7 @@ export class MatchRoom extends Room {
     const map = asked && (asked in MAPS || isGenerated(asked)) ? asked : (maps[randomInt(maps.length)] ?? 'alpha');
     const modifier: Modifier = options.modifier === 'night' ? 'night' : 'none';
     this.#host = new MatchHost(map, randomInt(2 ** 31), modifier);
+    this.#awayLeft = [this.disconnectSeconds * 1000, this.disconnectSeconds * 1000];
     this.setMetadata({ map, modifier });
 
     this.onMessage('setup', (client: Client, loadout: Loadout) => {
@@ -80,24 +96,86 @@ export class MatchRoom extends Room {
     const side = this.#seats.get(client.sessionId);
     if (side === undefined) return;
     this.#present[side] = false;
+    if (this.#running()) {
+      this.#goAway(side);
+      // Colyseus keeps the seat a little longer than the budget; the budget decides.
+      this.allowReconnection(client, Math.ceil(this.#awayLeft[side] / 1000) + 5).catch(() => undefined);
+    } else if (!this.#host.result) this.allowReconnection(client, RECONNECT_SECONDS).catch(() => undefined);
     this.#tellOther(side, false);
-    if (!this.#host.result) this.allowReconnection(client, RECONNECT_SECONDS);
   }
 
   override onReconnect(client: Client): void {
     const side = this.#seats.get(client.sessionId);
     if (side === undefined) return;
     this.#present[side] = true;
+    this.#comeBack(side);
     this.#tellOther(side, true);
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
     this.#sendTo(client, side);
     const turn = this.#host.turn;
-    if (turn !== null) client.send('clock', { side: turn, ms: Math.max(0, this.#turnEndsAt - Date.now()) });
+    if (turn !== null) client.send('clock', this.#clockMessage(turn));
   }
 
   override onDispose(): void {
     this.#turnTimer?.clear();
+    for (const t of this.#awayTimer) t?.clear();
     this.#saveRecording();
+  }
+
+  /** The match has started and not ended. */
+  #running(): boolean {
+    return this.#host.started && !this.#host.result;
+  }
+
+  /** A player dropped mid-match: its turn clock stops and its disconnect budget starts to run. */
+  #goAway(side: Side): void {
+    if (this.#awaySince[side] !== null) return;
+    this.#awaySince[side] = Date.now();
+    if (this.#host.turn === side && this.#turnTimer) {
+      this.#pausedMs = Math.max(0, this.#turnEndsAt - Date.now());
+      this.#turnTimer.clear();
+      this.#turnTimer = null;
+      this.broadcast('clock', this.#clockMessage(side));
+    }
+    this.#awayTimer[side] = this.clock.setTimeout(() => {
+      this.#awayTimer[side] = null;
+      this.#awayLeft[side] = 0;
+      if (!this.#running()) return;
+      this.#host.submit(side, { type: 'concede' });
+      this.#publish();
+    }, this.#awayLeft[side]);
+  }
+
+  /** A player came back: what it used comes off its budget, and its paused turn clock resumes. */
+  #comeBack(side: Side): void {
+    const since = this.#awaySince[side];
+    if (since === null) return;
+    this.#awaySince[side] = null;
+    this.#awayLeft[side] = Math.max(0, this.#awayLeft[side] - (Date.now() - since));
+    this.#awayTimer[side]?.clear();
+    this.#awayTimer[side] = null;
+    if (this.#host.turn === side && this.#pausedMs !== null && this.#host.turnKey !== null) {
+      const ms = this.#pausedMs;
+      this.#pausedMs = null;
+      this.#startTurnClock(side, this.#host.turnKey, ms);
+    }
+  }
+
+  #clockMessage(side: Side): { side: Side; ms: number; paused?: boolean } {
+    if (this.#pausedMs !== null && this.#host.turn === side) return { side, ms: this.#pausedMs, paused: true };
+    return { side, ms: Math.max(0, this.#turnEndsAt - Date.now()) };
+  }
+
+  #startTurnClock(side: Side, key: string, ms: number): void {
+    this.#turnTimer?.clear();
+    this.#turnEndsAt = Date.now() + ms;
+    this.#turnTimer = this.clock.setTimeout(() => {
+      this.#turnTimer = null;
+      if (this.#host.turnKey !== key) return;
+      this.#host.timeOut(side);
+      this.#publish();
+    }, ms);
+    this.broadcast('clock', { side, ms });
   }
 
   /** Records the match once: when it ends, or when the room closes on an unfinished one. */
@@ -112,6 +190,11 @@ export class MatchRoom extends Room {
     const side = this.#seats.get(client.sessionId);
     if (side === undefined) return;
     this.#present[side] = false;
+    // Leaving a running match on purpose, or not coming back in time, gives it up.
+    if (this.#running()) {
+      this.#host.submit(side, { type: 'concede' });
+      this.#publish();
+    }
     this.#tellOther(side, false);
   }
 
@@ -128,17 +211,20 @@ export class MatchRoom extends Room {
     this.#turnKey = key;
     this.#turnTimer?.clear();
     this.#turnTimer = null;
+    this.#pausedMs = null;
     const side = this.#host.turn;
-    if (side === null) return;
+    if (side === null || key === null) {
+      for (const [i, t] of this.#awayTimer.entries()) { t?.clear(); this.#awayTimer[i] = null; }
+      return;
+    }
     const ms = this.turnSeconds * 1000;
-    this.#turnEndsAt = Date.now() + ms;
-    this.#turnTimer = this.clock.setTimeout(() => {
-      this.#turnTimer = null;
-      if (this.#host.turnKey !== key) return;
-      this.#host.timeOut(side);
-      this.#publish();
-    }, ms);
-    this.broadcast('clock', { side, ms });
+    // The turn of a player who is away waits, its clock full, until it comes back.
+    if (this.#awaySince[side] !== null) {
+      this.#pausedMs = ms;
+      this.broadcast('clock', this.#clockMessage(side));
+      return;
+    }
+    this.#startTurnClock(side, key, ms);
   }
 
   #sendTo(client: Client, side: Side): void {
@@ -148,6 +234,7 @@ export class MatchRoom extends Room {
   }
 
   #tellOther(side: Side, connected: boolean): void {
-    for (const c of this.clients) if (this.#seats.get(c.sessionId) === 1 - side) c.send('opponent', { connected });
+    const awayMs = !connected && this.#awaySince[side] !== null ? this.#awayLeft[side] : undefined;
+    for (const c of this.clients) if (this.#seats.get(c.sessionId) === 1 - side) c.send('opponent', awayMs === undefined ? { connected } : { connected, awayMs });
   }
 }

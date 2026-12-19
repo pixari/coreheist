@@ -161,7 +161,18 @@ function drawSummary(v: MatchView): boolean {
   if (summaryShown !== key) {
     summaryShown = key;
     if (summaryTimer !== null) clearTimeout(summaryTimer);
-    summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) close(); }, Math.min(6000, 2500 + 900 * s.lines.length));
+    summaryTimer = null;
+    const ms = Math.min(6000, 2500 + 900 * s.lines.length);
+    // The countdown starts only while the page is in front of the person: in a background tab the
+    // summary waits for them.
+    const arm = (): void => {
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', arm, { once: true });
+        return;
+      }
+      if (summaryShown === key) summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) close(); }, ms);
+    };
+    arm();
   }
   box.onclick = close;
   box.replaceChildren(el('h3', {}, s.title), el('ul', {}, ...s.lines.map((t) => el('li', {}, t))));
@@ -458,13 +469,18 @@ function drawLobby(s: OnlineSession): void {
     el('h1', {}, s.lobby.seats < 2 ? 'Waiting for your opponent' : 'Waiting for the setups'),
     el('p', {}, s.lobby.seats < 2 ? 'Send this link to the person you want to play against. The match starts when they open it and pick their squad.' : 'Both players are here. The match starts when both squads are ready.'),
     el('input', { className: 'link', readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
-    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'}${s.modifier === 'night' ? ', at night' : ''} · each turn lasts 30 seconds.`),
+    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'}${s.modifier === 'night' ? ', at night' : ''} · each turn lasts 30 seconds. If you lose the connection, you have 2 minutes in all to come back.`),
     el('div', { className: 'actions' }, el('button', { onclick: () => { void leaveOnline(); root.hidden = true; showSetup($('setup'), last, rng, start, startOnline); } }, 'Cancel'), el('span', { className: 'row' }, ...share, copy)),
   );
 }
 
 function clockText(): string {
   if (!(session instanceof OnlineSession) || !session.clock || session.result) return '';
+  if (session.opponentAwayUntil !== null) {
+    const s = Math.max(0, Math.ceil((session.opponentAwayUntil - Date.now()) / 1000));
+    return ` · ${opponent.name.toLowerCase()} is disconnected: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`;
+  }
+  if (session.clock.paused) return ` · ${Math.ceil(session.clock.paused.ms / 1000)}s, paused`;
   const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
   return ` · ${left}s`;
 }

@@ -200,6 +200,8 @@ export type Intent =
   | { type: 'mark'; unit: string; target: string }
   | { type: 'discard'; card: CardId }
   | { type: 'endTurn' }
+  /** Gives the match up, at any moment, also in the opponent's turn: the opponent wins by forfeit. */
+  | { type: 'concede' }
   | ({ type: 'playCard' } & CardPlay);
 
 export type CardPlay =
