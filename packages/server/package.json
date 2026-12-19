@@ -1,0 +1,25 @@
+{
+  "name": "@coreheist/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "emulate": "node src/emulate.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@colyseus/core": "~0.18.30",
+    "@colyseus/ws-transport": "~0.18.5",
+    "@coreheist/rules": "workspace:*"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "~0.18.10",
+    "@coreheist/sim": "workspace:*",
+    "@types/node": "^22.20.8"
+  }
+}
