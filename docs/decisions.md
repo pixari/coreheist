@@ -21,3 +21,4 @@
 | 2026-12-19 | Phase 2 gate taken as passed without outside players; `invite-kit` is postponed until players are invited | Owner: "players will come; let's continue as if it had worked" |
 | 2026-12-19 | Phase 3 starts with generated maps and modifiers | Owner's pick; it was in the keep list from the start |
 | 2026-12-19 | The client gets a layered architecture, a design system (tokens, Preact components, Storybook) and a dedicated phone interface before new screens | Owner: the game needs solid frameworks, a design system, Storybook, modern code organization, testability and maintainability; the prototype client was hand-built DOM |
+| 2026-12-19 | Page analytics with the owner's self-hosted Umami (analytics.pixari.dev), production builds only, counted only on coreheist.com | Owner's request; Umami sets no cookies; the CSP allows only that origin |

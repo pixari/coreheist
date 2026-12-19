@@ -61,7 +61,11 @@ export class BoardScene {
     this.#controls.maxPolarAngle = Math.PI * 0.42;
     this.#controls.minDistance = 8;
     this.#controls.maxDistance = 60;
-    this.#controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    // Mouse and trackpad: dragging rotates (a click without a drag picks a tile, in the client),
+    // the right button pans, the wheel or a pinch zooms. Two-finger sideways swipes rotate (wheel()).
+    this.#controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.#controls.enableZoom = false;
+    canvas.addEventListener('wheel', (e) => this.#wheel(e), { passive: false });
     // Touch: one finger rotates, two fingers pinch to zoom and drag to pan. A tap is handled by the client.
     this.#controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
@@ -114,6 +118,47 @@ export class BoardScene {
    * Frames the whole board for the screen's shape. On a tall screen (a phone held upright) the camera
    * looks from the own base so the board's long side runs up the screen.
    */
+  /** Turns the camera around the board by `angle` radians (positive: to the left). */
+  rotateBy(angle: number): void {
+    this.#orbit((sp) => { sp.theta += angle; });
+  }
+
+  /** Tilts the camera up or down by `angle` radians, within the allowed range. */
+  tiltBy(angle: number): void {
+    this.#orbit((sp) => { sp.phi = THREE.MathUtils.clamp(sp.phi + angle, 0.15, this.#controls.maxPolarAngle); });
+  }
+
+  /** Moves the camera closer (factor < 1) or farther (factor > 1), within the allowed range. */
+  zoomBy(factor: number): void {
+    this.#orbit((sp) => { sp.radius = THREE.MathUtils.clamp(sp.radius * factor, this.#controls.minDistance, this.#controls.maxDistance); });
+  }
+
+  /** Back to the starting view of the board. */
+  resetView(): void {
+    this.#fit();
+  }
+
+  #orbit(change: (sp: THREE.Spherical) => void): void {
+    const target = this.#controls.target;
+    const offset = this.#camera.position.clone().sub(target);
+    const sp = new THREE.Spherical().setFromVector3(offset);
+    change(sp);
+    sp.makeSafe();
+    this.#camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(sp));
+    this.#camera.lookAt(target);
+    this.#controls.update();
+  }
+
+  /** A trackpad pinch (ctrlKey) or a wheel zooms; a two-finger sideways swipe rotates. */
+  #wheel(e: WheelEvent): void {
+    e.preventDefault();
+    const scale = e.deltaMode === 1 ? 16 : 1;
+    const dx = e.deltaX * scale;
+    const dy = e.deltaY * scale;
+    if (e.ctrlKey || Math.abs(dy) >= Math.abs(dx)) this.zoomBy(Math.exp(dy * (e.ctrlKey ? 0.01 : 0.002)));
+    else this.rotateBy(dx * 0.005);
+  }
+
   #fit(): void {
     if (!this.#data) return;
     // Frame the board in the free band between the HUD's bars, and centre the picture on that band.

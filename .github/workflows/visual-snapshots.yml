@@ -33,6 +33,8 @@ jobs:
         run: |
           rm -rf apps/client/test/visual/__screenshots__
           pnpm --filter @coreheist/client exec vitest run --project visual --update
+        env:
+          VISUAL: "1"
       - name: Commit them to the branch
         run: |
           git config user.name "github-actions[bot]"

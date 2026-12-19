@@ -47,6 +47,14 @@ export function rulesPanel(): void {
         'Scout: once per turn, for free, marks an enemy it sees. Your attacks on that enemy this turn are surprise attacks (+1).',
       ].map((t) => el('li', {}, t)),
     ),
+    el('h2', {}, 'Camera and keys'),
+    el('ul', { className: 'rules-text' },
+      ...[
+        'Drag the board to turn it (one finger on a phone or a trackpad). Pinch or scroll to zoom. A two-finger sideways swipe on a trackpad also turns it.',
+        '← → or Q W turn the board, ↑ ↓ tilt it, + − zoom, R goes back to the starting view.',
+        '1 2 3 select a unit, E ends the turn, Esc cancels a choice.',
+      ].map((t) => el('li', {}, t)),
+    ),
     el('div', { className: 'actions' }, el('span'), el('button', { className: 'primary', onclick: () => { root.hidden = true; } }, 'Close')),
   );
   root.hidden = false;

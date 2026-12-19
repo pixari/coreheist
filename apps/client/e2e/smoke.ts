@@ -72,6 +72,24 @@ try {
   await page.fill('#note-text', 'smoke test remark');
   await page.click('#remark .primary');
   await page.waitForFunction(() => (localStorage.getItem('coreheist.notes') ?? '').includes('smoke test remark'), undefined, { timeout: 5000 });
+  // The camera turns with the keyboard and with a mouse or trackpad drag.
+  const board = page.locator('#board');
+  const shot = async (): Promise<string> => (await board.screenshot()).toString('base64');
+  const still = await shot();
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(400);
+  if ((await shot()) === still) fail('the left arrow did not turn the board');
+  await page.keyboard.press('r');
+  await page.waitForTimeout(400);
+  const reset = await shot();
+  const box = await board.boundingBox();
+  if (!box) throw new Error('no board');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 3, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  if ((await shot()) === reset) fail('dragging did not turn the board');
   const backend = await page.evaluate(() => window.coreheist?.backend());
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log(`smoke ok: renderer ${backend}, own turn ${v.turn.number[v.side]}, ${v.events.length} events seen`);

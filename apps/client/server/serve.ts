@@ -43,10 +43,13 @@ export const MAX_BODY_BYTES = 128 * 1024;
 export const MAX_RECORDED_MOVES = 3000;
 const DEFAULT_MAX_DATA_BYTES = 1024 * 1024 * 1024;
 
-/** Sent with every response. The client loads nothing from elsewhere and talks only to this server. */
+/** The owner's self-hosted Umami (cookieless page analytics), the only other origin the page uses. */
+const ANALYTICS = 'https://analytics.pixari.dev';
+
+/** Sent with every response. The client loads nothing from elsewhere except the analytics script. */
 const SECURITY_HEADERS: OutgoingHttpHeaders = {
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; " +
+    `default-src 'self'; script-src 'self' ${ANALYTICS}; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss: ${ANALYTICS}; ` +
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',

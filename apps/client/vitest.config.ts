@@ -19,15 +19,17 @@ export default mergeConfig(
     test: {
       projects: [
         { extends: true, test: { name: 'unit', include: ['test/**/*.test.{ts,tsx}'], exclude: ['test/visual/**'] } },
-        {
-          extends: true,
+        // Snapshots are made by CI's browser; text renders a few percent differently elsewhere, so
+        // this project runs only in CI (or with VISUAL=1).
+        ...(process.env['CI'] || process.env['VISUAL'] ? [{
+          extends: true as const,
           test: {
             name: 'visual',
             include: ['test/visual/**/*.test.tsx'],
             setupFiles: ['test/visual/setup.ts'],
-            browser: { enabled: true, headless: true, provider: playwright({}), instances: [{ browser: 'chromium' }] },
+            browser: { enabled: true, headless: true, provider: playwright({}), instances: [{ browser: 'chromium' as const }] },
           },
-        },
+        }] : []),
         {
           extends: true,
           plugins: [storybookTest({ configDir: path.join(dir, '.storybook') })],
