@@ -1,7 +1,7 @@
 import type * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { vaultTheme } from '../src/themes/vault.ts';
-import type { Theme } from '../src/theme.ts';
+import { vaultTheme } from '../src/board/themes/vault.ts';
+import type { Theme } from '../src/board/theme.ts';
 
 /** Every material and geometry under an object. */
 function gpuObjects(objs: readonly THREE.Object3D[]): Set<unknown> {

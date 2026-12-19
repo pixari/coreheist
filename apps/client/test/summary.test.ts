@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Session } from '../src/session.ts';
-import { Names, summarizeOpponentTurn } from '../src/text.ts';
+import { Session } from '../src/match/session.ts';
+import { Names, summarizeOpponentTurn } from '../src/match/text.ts';
 
 const CONFIG = {
   seed: 7,

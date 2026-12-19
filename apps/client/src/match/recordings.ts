@@ -1,4 +1,4 @@
-import { BUILD } from './build.ts';
+import { BUILD } from '../platform/build.ts';
 import type { Session } from './session.ts';
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; keepalive: boolean }) => Promise<{ ok: boolean }>;

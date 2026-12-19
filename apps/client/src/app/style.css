@@ -1,16 +1,17 @@
 :root {
-  --own: #4aa3ff;
-  --enemy: #ff7a45;
-  --bg: #07080b;
+  /* Prototype names for the design tokens (virtual:tokens.css); they go away with the old HUD. */
+  --own: var(--colour-own);
+  --enemy: var(--colour-enemy);
+  --bg: var(--colour-background);
   --panel: rgba(22, 26, 34, 0.92);
-  --text: #e8e6e1;
-  --muted: #9aa0aa;
-  --accent: #b48cff;
-  --ok: #3dffa0;
-  --warn: #ffe066;
+  --text: var(--colour-text);
+  --muted: var(--colour-text-dim);
+  --accent: var(--colour-target);
+  --ok: var(--colour-ok);
+  --warn: var(--colour-pass);
   --glass: rgba(9, 11, 15, 0.8);
-  --line: rgba(140, 165, 200, 0.22);
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --line: var(--colour-edge);
+  font-family: var(--font-text);
   color: var(--text);
   background: var(--bg);
 }
@@ -212,3 +213,10 @@ body.card-mode #board { box-shadow: inset 0 0 0 3px var(--accent); cursor: cross
 .note-text { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; resize: vertical; }
 #result .row { margin-top: 10px; }
 #lobby .link { width: 100%; font: inherit; font-size: 14px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; margin: 10px 0; }
+
+.app-error {
+  position: fixed; inset: auto var(--space-4) var(--space-4); z-index: var(--layer-modal);
+  padding: var(--space-3) var(--space-4); background: var(--colour-surface-raised);
+  border: 1px solid var(--colour-danger); display: flex; gap: var(--space-3); align-items: center;
+}
+.app-error p { margin: 0; flex: 1; }

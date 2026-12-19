@@ -1,8 +1,7 @@
 /** Panels over the board that hold no match state: the rules, and the fields of a note. */
-import { $ } from './dom.ts';
-import { TAGS } from './notes.ts';
-import type { Tag } from './notes.ts';
-import { el } from './setup.ts';
+import { $, el } from '../ui/dom.ts';
+import { TAGS } from '../match/notes.ts';
+import type { Tag } from '../match/notes.ts';
 
 /** Fun 1–5, tags and a sentence: the parts shared by the end-of-match note and a remark. */
 export function noteFields(): { node: HTMLElement; read: () => { fun?: number; tags: Tag[]; text?: string } } {

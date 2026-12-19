@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { replayRecording } from '@coreheist/rules';
 import { strongBot } from '@coreheist/sim';
-import { Session } from '../src/session.ts';
-import type { SessionConfig } from '../src/session.ts';
+import { Session } from '../src/match/session.ts';
+import type { SessionConfig } from '../src/match/session.ts';
 
 const CONFIG: SessionConfig = {
   seed: 42,

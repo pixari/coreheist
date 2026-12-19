@@ -1,7 +1,7 @@
 import { createMatch, moveOptions, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { describe, expect, it } from 'vitest';
-import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule, specialTargets } from '../src/input.ts';
+import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule, specialTargets } from '../src/match/input.ts';
 
 const OPEN = [
   '.................', '.................', '.................', '.................',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { localStore, pageStore, serverStore } from '../src/notes.ts';
-import type { Note } from '../src/notes.ts';
+import { localStore, pageStore, serverStore } from '../src/match/notes.ts';
+import type { Note } from '../src/match/notes.ts';
 
 const NOTE: Note = {
   kind: 'match', at: '2026-12-18T14:00:00.000Z', again: true, fun: 4, tags: ['great moment'],
