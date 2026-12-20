@@ -81,6 +81,7 @@ effect(() => {
   const name = router.route.value.name;
   // The HUD shows under the screens that sit on a running match (the rules, the result).
   hud.hidden = !model.inMatch.value || (name !== 'match' && name !== 'rules' && name !== 'result');
+  scene.backdrop = name !== 'match';
   if (!hud.hidden) placePanels();
 });
 

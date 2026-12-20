@@ -6,6 +6,9 @@ import type { Stage, Team, Theme } from './theme.ts';
 import { vaultTheme } from './themes/vault.ts';
 
 /** What the board lights up. The match layer computes it; the board only draws it. */
+/** How often the board is drawn while it is only a backdrop behind a screen. */
+const BACKDROP_MS = 250;
+
 export interface Highlights {
   readonly moves: readonly MoveOption[];
   readonly attacks: readonly Pos[];
@@ -383,7 +386,20 @@ export class BoardScene {
     return this.#tweens.length > 0;
   }
 
+  /**
+   * While a screen covers the board (the menu), it is drawn a few times a second instead of every
+   * frame: it is only a backdrop, and a phone's battery and a slow machine's main thread are spared.
+   */
+  set backdrop(on: boolean) {
+    this.#behindScreen = on;
+  }
+
+  #behindScreen = false;
+  #lastFrame = -Infinity;
+
   #frame(t: number): void {
+    if (this.#behindScreen && t - this.#lastFrame < BACKDROP_MS) return;
+    this.#lastFrame = t;
     this.#tweens = this.#tweens.filter((tw) => {
       const k = Math.max(0, Math.min(1, (t - tw.start) / tw.ms));
       const segs = tw.points.length - 1;
