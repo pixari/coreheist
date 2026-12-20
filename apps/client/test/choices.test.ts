@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_POOL, RULES } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
-import { addCard, canAdd, canPlace, mapName, newMap, parseChoices, placeClass, problem, randomChoices, removeAt } from '../src/match/choices.ts';
+import { addCard, canAdd, canPlace, mapName, newMap, parseChoices, placeClass, problem, randomChoices, removeAt, sortDeck } from '../src/match/choices.ts';
 
 const choices = { map: 'alpha', night: false, squad: ['runner', 'scout', 'guard'], deck: ['sprint', 'sprint', 'scan', 'smoke', 'aim', 'shield', 'hook', 'mine'] } as const;
 
@@ -9,6 +9,12 @@ describe('choices', () => {
   it('random choices can always start a match', () => {
     const rng = new Random(7);
     for (let i = 0; i < 50; i++) expect(problem(randomChoices(rng))).toBeNull();
+  });
+
+  it('random choices are saved as they are read back (deck in catalog order)', () => {
+    const c = randomChoices(new Random(11));
+    expect(c.deck).toEqual(sortDeck(c.deck));
+    expect(parseChoices(JSON.parse(JSON.stringify(c)))).toEqual(c);
   });
 
   it('a deck takes at most two copies and at most eight cards, kept in catalog order', () => {
