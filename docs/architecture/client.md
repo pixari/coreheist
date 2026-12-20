@@ -109,6 +109,8 @@ desktop sizes.
   HUD, and writes signals in a `ShellModel` (the route, the choices, the lobby, the ending, a toast).
 - `app/Shell.tsx` reads those signals and draws the screen of the route. Screens get plain props and
   callbacks; they never reach the session or the board. `ShellActions` is what they can ask for.
+- Behind a screen the board shows the chosen map and is drawn only every 250 ms (`scene.backdrop`):
+  it is a backdrop, and a phone's battery and a slow machine's main thread are spared.
 - A new screen is a folder in `screens/` with its component, its `.module.css`, stories in
   `screens/Screens.stories.tsx` and a route in `app/router.ts`.
 
