@@ -18,13 +18,15 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 #board { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-button {
+/* The prototype's buttons: only in the match HUD and its panels (the screens style their own). */
+:is(#hud, .panel, .app-error) button {
   font: inherit; color: var(--text); background: #2a303b; border: 1px solid #3c4452;
   border-radius: 6px; padding: 6px 12px; cursor: pointer;
 }
-button:hover:not(:disabled) { background: #343c4a; }
-button:disabled { opacity: 0.45; cursor: default; }
-button.primary { background: #2f6fb3; border-color: #4aa3ff; }
+
+:is(#hud, .panel, .app-error) button:hover:not(:disabled) { background: #343c4a; }
+:is(#hud, .panel, .app-error) button:disabled { opacity: 0.45; cursor: default; }
+:is(#hud, .panel, .app-error) button.primary { background: #2f6fb3; border-color: #4aa3ff; }
 
 /* ---------------------------------------------------------------- the game screen (phone first)
    Top bar: turn, clock, cores, menu. Bottom (under the thumb): hint, unit moves, then the dock:
@@ -202,17 +204,9 @@ body.card-mode #board { box-shadow: inset 0 0 0 3px var(--accent); cursor: cross
 .panel p { color: var(--muted); margin: 4px 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .choice.on { background: #2f6fb3; border-color: #4aa3ff; }
-.deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
-.deck-card { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #232a35; border-radius: 6px; font-size: 13px; }
-.deck-card .count { display: flex; gap: 4px; align-items: center; }
-.deck-card button { padding: 2px 8px; }
-.error { color: #ff8080; min-height: 20px; }
 .actions { display: flex; justify-content: space-between; margin-top: 18px; gap: 8px; }
-.rules-text li { margin: 4px 0; color: var(--text); }
 .note { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .note-text { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; resize: vertical; }
-#result .row { margin-top: 10px; }
-#lobby .link { width: 100%; font: inherit; font-size: 14px; color: var(--text); background: #232a35; border: 1px solid #3c4452; border-radius: 6px; padding: 8px; margin: 10px 0; }
 
 .app-error {
   position: fixed; inset: auto var(--space-4) var(--space-4); z-index: var(--layer-modal);

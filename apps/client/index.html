@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>CoreHeist · prototype</title>
+    <title>CoreHeist</title>
     <meta name="claude:search" content="A turn-based tactical capture the flag game prototype played in the browser against a bot. The player leads a squad of three on a 3D board under fog of war, plays cards, and tries to steal the enemy core and bring it home. Simple geometric shapes on a dark background." />
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
@@ -20,6 +20,7 @@
         <button id="rules-btn">Rules</button>
         <button id="note-btn" title="Leave a note about this moment">Leave a note</button>
         <button id="log-btn">Log</button>
+        <button id="leave-btn">Leave match</button>
         <p id="menu-info"></p>
       </nav>
       <div id="banner" hidden></div>
@@ -37,10 +38,6 @@
       </footer>
       <div id="toast" hidden></div>
     </div>
-    <section id="setup" class="panel"></section>
-    <section id="lobby" class="panel" hidden></section>
-    <section id="result" class="panel" hidden></section>
-    <section id="rules" class="panel" hidden></section>
     <section id="remark" class="panel" hidden></section>
     <div id="app"></div>
     <script type="module" src="/src/app/main.ts"></script>

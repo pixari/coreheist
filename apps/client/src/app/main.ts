@@ -8,21 +8,30 @@ import type { InputState, Outcome } from '../match/input.ts';
 import { BoardScene } from '../board/scene.ts';
 import { $, el, forTouch } from '../ui/dom.ts';
 import { drawBanner, drawHand, drawHint, drawLog, drawSquad, drawTop, drawUnitActions } from '../screens/match/hud.ts';
-import { noteFields, rulesPanel } from '../screens/panels.ts';
+import { noteFields } from '../screens/panels.ts';
 import { Session } from '../match/session.ts';
 import { OnlineSession } from '../match/online.ts';
-import { mapName, randomChoices, showSetup, toConfig } from '../screens/setup.ts';
-import type { Choices } from '../screens/setup.ts';
-import { Names, opponent, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
+import { effect, signal } from '@preact/signals';
+import { randomDeck, randomSquad } from '@coreheist/sim';
+import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
+import type { Choices } from '../match/choices.ts';
+import { Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { localStore, pageStore, serverStore } from '../match/notes.ts';
 import type { MatchRecord, Note, NoteStore } from '../match/notes.ts';
+import { readJson, writeJson } from '../platform/storage.ts';
+import type { Mode } from '../screens/home/Home.tsx';
+import type { LobbyState } from '../screens/lobby/Lobby.tsx';
+import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import { App } from './App.tsx';
+import { createRouter } from './router.ts';
+import type { Route } from './router.ts';
+import { Shell } from './Shell.tsx';
+import type { Ending, ShellActions, ShellModel } from './Shell.tsx';
 
 const BOT_STEP_MS = 380;
-
-render(h(App, null), $('app'));
+const CHOICES_KEY = 'coreheist.choices';
 
 const canvas = $<HTMLCanvasElement>('board');
 const hud = $('hud');
@@ -34,7 +43,6 @@ let session: Session | OnlineSession | null = null;
 let boardReady = false;
 let input: InputState = IDLE;
 let names = new Names();
-let last: Choices = randomChoices(rng);
 let botTimer: number | null = null;
 let toastTimer: number | null = null;
 
@@ -46,9 +54,98 @@ function browserStorage(): Storage | null {
   }
 }
 let store: NoteStore = localStore(browserStorage());
+
+// ---------------------------------------------------------------- screens
+
+const joinParam = new URLSearchParams(location.search).get('match');
+const model: ShellModel = {
+  router: createRouter(window.history, window),
+  choices: signal<Choices>(parseChoices(readJson(CHOICES_KEY)) ?? randomChoices(rng)),
+  mode: signal<Mode>('bot'),
+  invite: signal<string | null>(joinParam),
+  lobby: signal<LobbyState>({ phase: 'connecting', joining: false }),
+  ending: signal<Ending | null>(null),
+  toast: signal<string | null>(null),
+  where: signal(store.where),
+  inMatch: signal(false),
+};
+const { router } = model;
+effect(() => writeJson(CHOICES_KEY, model.choices.value));
+/** A running match is not left by a swipe back: only by its menu, or when it has ended. */
+router.guard = (from) => {
+  if (from.name !== 'match' || !session || session.result) return true;
+  toast('To leave the match, use the menu.');
+  return false;
+};
+effect(() => {
+  const name = router.route.value.name;
+  // The HUD shows under the screens that sit on a running match (the rules, the result).
+  hud.hidden = !model.inMatch.value || (name !== 'match' && name !== 'rules' && name !== 'result');
+  scene.backdrop = name !== 'match';
+  if (!hud.hidden) placePanels();
+});
+
+/** Opens the match screen: on top of the menu, or in place of a lobby, result or another match. */
+function toMatch(): void {
+  const to: Route = { name: 'match' };
+  if (router.route.value.name === 'home') router.go(to);
+  else router.replace(to);
+}
+
+/** Back to the menu after a match or a lobby: the match is left and the board cleared of it. */
+function toHome(): void {
+  archive();
+  void leaveOnline();
+  session = null;
+  model.inMatch.value = false;
+  model.ending.value = null;
+  if (botTimer !== null) clearTimeout(botTimer);
+  botTimer = null;
+  if (router.route.value.name === 'home') return;
+  router.back();
+}
+
+const actions: ShellActions = {
+  play: () => {
+    const c = model.choices.value;
+    const invite = model.invite.value;
+    if (invite) void startOnline(c, invite);
+    else if (model.mode.value === 'friend') void startOnline(c);
+    else start(c);
+  },
+  randomize: (tab) => {
+    const c = model.choices.value;
+    model.choices.value = tab === 'squad' ? { ...c, squad: randomSquad(rng) } : { ...c, deck: sortDeck(randomDeck(rng)) };
+  },
+  newMap: () => { model.choices.value = { ...model.choices.value, map: newMap(rng, model.choices.value.map) }; },
+  cancelLobby: () => {
+    model.invite.value = null;
+    toHome();
+  },
+  copyLink: () => {
+    const l = model.lobby.value;
+    if (l.phase !== 'waiting') return;
+    void navigator.clipboard?.writeText(l.link).then(() => toast('Link copied.'), () => toast('Copy did not work: select the link and copy it.'));
+  },
+  share: typeof navigator.share === 'function'
+    ? () => {
+      const l = model.lobby.value;
+      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: 'Play a match of CoreHeist with me', url: l.link }).catch(() => undefined);
+    }
+    : undefined,
+  finish: (again, note) => void finish(again, note),
+};
+
+render(h(App, null, h(Shell, { model, actions })), $('app'));
+
 const runtime = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude;
-void serverStore(window.fetch.bind(window)).then((s) => { if (s) store = s; }).catch(() => undefined);
-void pageStore(runtime).then((s) => { if (s) store = s; }).catch(() => undefined);
+const useStore = (s: NoteStore | null): void => {
+  if (!s) return;
+  store = s;
+  model.where.value = s.where;
+};
+void serverStore(window.fetch.bind(window)).then(useStore).catch(() => undefined);
+void pageStore(runtime).then(useStore).catch(() => undefined);
 
 function record(): MatchRecord | null {
   if (!session) return null;
@@ -105,10 +202,15 @@ function placePanels(): void {
 }
 
 function toast(text: string): void {
+  if (toastTimer !== null) clearTimeout(toastTimer);
+  if (router.route.value.name !== 'match') {
+    model.toast.value = text;
+    toastTimer = window.setTimeout(() => { model.toast.value = null; }, 2600);
+    return;
+  }
   const t = $('toast');
   t.textContent = forTouch(text);
   t.hidden = false;
-  if (toastTimer !== null) clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => { t.hidden = true; }, 2600);
 }
 
@@ -151,9 +253,10 @@ function refresh(): void {
   if (session instanceof OnlineSession && !session.started) return drawLobby(session);
   if (session instanceof OnlineSession && !boardReady) {
     boardReady = true;
-    $('lobby').hidden = true;
+    model.invite.value = null;
     scene.setBoard(session.view());
-    hud.hidden = false;
+    model.inMatch.value = true;
+    toMatch();
   }
   const v = session.view();
   names.learn(v);
@@ -222,40 +325,24 @@ function archive(): void {
 }
 window.addEventListener('pagehide', archive);
 
+/** The match is over: the result screen comes up after a moment, so the last move can be seen. */
 function showResult(v: MatchView): void {
   const r = v.result;
-  if (!r) return;
+  if (!r || model.ending.value) return;
   archive();
-  const root = $('result');
-  if (!root.hidden) return;
-  let again: boolean | undefined;
-  const againRow = el('div', { className: 'row' }, 'Play again?');
-  const againButtons = [true, false].map((yes) =>
-    el('button', { className: 'choice', onclick: () => { again = yes; againButtons.forEach((b, i) => b.classList.toggle('on', i === (yes ? 0 : 1))); } }, yes ? 'Yes, another one' : 'Not now'),
-  );
-  againRow.append(...againButtons);
-  const fields = noteFields();
-  const finish = async (next: () => void, save: boolean): Promise<void> => {
-    if (save) await saveNote({ kind: 'match', ...(again === undefined ? {} : { again }), ...fields.read() });
-    root.hidden = true;
-    next();
-  };
+  model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession };
+  window.setTimeout(() => { if (model.ending.value && router.route.value.name === 'match') router.replace({ name: 'result' }); }, 900);
+}
+
+/** Leaves the result screen: saves the note if there is one, then a new match or the menu. */
+async function finish(again: boolean, note: NoteDraft): Promise<void> {
+  // Always saved: even an empty note records the match and whether the person played again.
+  const text = note.text?.trim();
+  await saveNote({ kind: 'match', again, ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
   const online = session instanceof OnlineSession;
-  const toSetup = (): void => { archive(); hud.hidden = true; void leaveOnline(); showSetup($('setup'), last, rng, start, startOnline); };
-  root.replaceChildren(
-    el('h1', {}, resultText(v, r)),
-    el('p', {}, `Ended on turn ${r.turn}. A quick note helps decide what to fix (saved ${store.where}).`),
-    againRow,
-    fields.node,
-    el('div', { className: 'actions' },
-      el('button', { onclick: () => void finish(toSetup, false) }, 'Skip note'),
-      el('span', { className: 'row' },
-        el('button', { onclick: () => void finish(toSetup, true) }, 'Save, change setup'),
-        el('button', { className: 'primary', onclick: () => void finish(online ? toSetup : () => start(last), true) }, online ? 'Save, new match' : 'Save, play again'),
-      ),
-    ),
-  );
-  window.setTimeout(() => { root.hidden = false; }, 900);
+  if (!again) return toHome();
+  if (online) void startOnline(model.choices.value);
+  else start(model.choices.value);
 }
 
 function start(c: Choices): void {
@@ -264,15 +351,15 @@ function start(c: Choices): void {
   setOpponent(false);
   summarySeen = -1;
   summaryShown = -1;
-  last = c;
+  model.ending.value = null;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   session = new Session(toConfig(c, rng));
   input = IDLE;
   names = new Names();
   scene.setBoard(session.view());
-  hud.hidden = false;
-  $('result').hidden = true;
+  model.inMatch.value = true;
+  toMatch();
   refresh();
   if (!session.isHumanTurn()) runBot();
 }
@@ -305,41 +392,29 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   setOpponent(true);
   summarySeen = -1;
   summaryShown = -1;
-  last = c;
+  model.ending.value = null;
+  model.inMatch.value = false;
   input = IDLE;
   names = new Names();
   boardReady = false;
-  $('lobby').hidden = false;
-  $('lobby').replaceChildren(el('p', {}, 'Connecting…'));
+  model.lobby.value = { phase: 'connecting', joining: !!roomId };
+  const to: Route = { name: 'lobby' };
+  if (router.route.value.name === 'home') router.go(to);
+  else router.replace(to);
   try {
     const loadout = { squad: c.squad, deck: c.deck };
     session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
     history.replaceState(null, '', `?match=${session.roomId}`);
     refresh();
   } catch {
-    $('lobby').replaceChildren(
-      el('h1', {}, 'Could not reach the match'),
-      el('p', {}, roomId ? 'The link may be old, or the match is full.' : 'The match server did not answer.'),
-      el('div', { className: 'actions' }, el('span'), el('button', { className: 'primary', onclick: () => { $('lobby').hidden = true; history.replaceState(null, '', location.pathname); showSetup($('setup'), last, rng, start, startOnline); } }, 'Back')),
-    );
+    model.lobby.value = { phase: 'failed', joining: !!roomId };
   }
 }
 
 function drawLobby(s: OnlineSession): void {
-  const root = $('lobby');
-  root.hidden = false;
   const link = `${location.origin}${location.pathname}?match=${s.roomId}`;
-  const copy = el('button', { className: 'primary', onclick: () => { void navigator.clipboard?.writeText(link).then(() => toast('Link copied.')); } }, 'Copy link');
-  const share = typeof navigator.share === 'function'
-    ? [el('button', { onclick: () => { void navigator.share({ title: 'CoreHeist', text: 'Play a match of CoreHeist with me', url: link }).catch(() => undefined); } }, 'Share')]
-    : [];
-  root.replaceChildren(
-    el('h1', {}, s.lobby.seats < 2 ? 'Waiting for your opponent' : 'Waiting for the setups'),
-    el('p', {}, s.lobby.seats < 2 ? 'Send this link to the person you want to play against. The match starts when they open it and pick their squad.' : 'Both players are here. The match starts when both squads are ready.'),
-    el('input', { className: 'link', readOnly: true, value: link, onclick: (e: Event) => (e.target as HTMLInputElement).select() }),
-    el('p', {}, `Map: ${s.map ? mapName(s.map) : '…'}${s.modifier === 'night' ? ', at night' : ''} · each turn lasts 30 seconds. If you lose the connection, you have 2 minutes in all to come back.`),
-    el('div', { className: 'actions' }, el('button', { onclick: () => { void leaveOnline(); root.hidden = true; showSetup($('setup'), last, rng, start, startOnline); } }, 'Cancel'), el('span', { className: 'row' }, ...share, copy)),
-  );
+  model.lobby.value = { phase: 'waiting', link, seats: s.lobby.seats, map: s.map ? mapName(s.map) : null, night: s.modifier === 'night' };
+  if (router.route.value.name !== 'lobby') router.go({ name: 'lobby' });
 }
 
 function clockText(): string {
@@ -415,7 +490,8 @@ const menu = (open: boolean): void => {
   $('menu-btn').setAttribute('aria-expanded', String(open));
 };
 $('menu-btn').addEventListener('click', () => menu($('menu').hidden !== false));
-$('rules-btn').addEventListener('click', () => { menu(false); rulesPanel(); });
+$('rules-btn').addEventListener('click', () => { menu(false); router.go({ name: 'rules' }); });
+$('leave-btn').addEventListener('click', () => { menu(false); toHome(); });
 $('note-btn').addEventListener('click', () => { menu(false); remarkPanel(); });
 $('log-btn').addEventListener('click', () => { menu(false); $('log').classList.toggle('open'); });
 $('log').addEventListener('click', () => $('log').classList.remove('open'));
@@ -451,12 +527,25 @@ window.coreheist = {
 
 resize();
 await scene.init();
-const joinId = new URLSearchParams(location.search).get('match');
+/**
+ * Outside a match the board shows the chosen map with your squad at its base, behind the screens,
+ * so the menu is a look at the match to come.
+ */
+let previewKey = '';
+effect(() => {
+  if (model.inMatch.value) { previewKey = ''; return; }
+  const c = model.choices.value;
+  const key = `${c.map}|${c.night}|${c.squad.join()}`;
+  if (key === previewKey) return;
+  previewKey = key;
+  const v = new Session(toConfig(c, new Random(1))).view();
+  scene.setBoard(v);
+  scene.update(v, highlights(v, IDLE), null, []);
+});
+
 const resumed = await OnlineSession.resume(onlineEvents).catch(() => null);
 if (resumed) {
   setOpponent(true);
   session = resumed;
   refresh();
-} else {
-  showSetup($('setup'), last, rng, start, startOnline, joinId ?? undefined);
 }

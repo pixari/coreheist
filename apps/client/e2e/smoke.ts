@@ -90,6 +90,24 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(400);
   if ((await shot()) === reset) fail('dragging did not turn the board');
+  // A swipe back does not leave a running match; the menu does, and the menu remembers the squad.
+  const squad = await page.locator('#home').count();
+  if (squad !== 0) fail('the menu is still shown during the match');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  if (!(await page.evaluate(() => !!window.coreheist?.view()))) fail('going back left the match');
+  await page.click('#menu-btn');
+  await page.click('#leave-btn');
+  await page.waitForSelector('#home', { timeout: 5000 });
+  if (await page.evaluate(() => window.coreheist?.view() !== null)) fail('the match is still running after leaving it');
+  const saved = await page.evaluate(() => localStorage.getItem('coreheist.choices'));
+  await page.reload();
+  await page.waitForSelector('#home');
+  if ((await page.evaluate(() => localStorage.getItem('coreheist.choices'))) !== saved) fail('the squad and deck were not remembered');
+  await page.click('#home [aria-label="Edit deck"]');
+  await page.waitForSelector('#loadout');
+  await page.goBack();
+  await page.waitForSelector('#home');
   const backend = await page.evaluate(() => window.coreheist?.backend());
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log(`smoke ok: renderer ${backend}, own turn ${v.turn.number[v.side]}, ${v.events.length} events seen`);

@@ -29,9 +29,10 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 
 ## Notes
 
-- After each match the result screen asks: play again?, fun from 1 to 5, quick tags, one sentence.
-  "Skip note" is always there.
-- The **Note** button in the top bar saves a remark at any moment of a match.
+- After each match the result screen asks for fun from 1 to 5, quick tags and one sentence, all
+  optional. The note is saved when the person leaves the screen; **Rematch** (or **New match**)
+  records "play again: yes", **Menu** records "no".
+- **Menu > Leave a note** saves a remark at any moment of a match.
 - Every note carries the match record: build, map, both squads and decks, seed, result, turns, and
   the person's intents. `Session.replay(config, intents)` plays the same match again, bot included.
 
@@ -73,8 +74,8 @@ the sentences.
 
 ## Playing a person by link (Phase 2)
 
-On the setup screen, pick a squad and a deck and press **Play a friend (link)**. Copy or share the link; the
-other person opens it, picks their squad and deck and presses **Join the match**. Each turn lasts 30 seconds;
+On the home screen, pick **Vs friend** and press **Play**. Copy or share the link; the other person opens
+it, checks their squad and deck and presses **Join**. Each turn lasts 30 seconds;
 when time runs out the turn ends as it stands. Reloading the page during a match puts you back in it.
 
 The match server runs inside the same container and port as the site (WebSocket on the same host). To check

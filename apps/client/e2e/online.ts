@@ -37,13 +37,14 @@ try {
     p.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   }
   await host.goto(`http://localhost:${PORT}/`);
-  await host.click('#friend', { timeout: 20_000 });
+  await host.click('#mode-friend', { timeout: 20_000 });
+  await host.click('#start');
   await host.waitForSelector('#lobby .link');
   const link = await host.inputValue('#lobby .link');
   if (!link.includes('?match=')) fail(`bad link ${link}`);
 
   await guest.goto(link);
-  await guest.tap('#join', { timeout: 20_000 });
+  await guest.tap('#start', { timeout: 20_000 });
   await waitFor('both views', async () => !!(await view(host)) && !!(await view(guest)));
   const vh = (await view(host)) ?? fail('no host view');
   const vg = (await view(guest)) ?? fail('no guest view');

@@ -20,3 +20,13 @@
 - [x] 2.4 Game components: CardFace, UnitBadge, UnitCard, TurnTrack, CoreStatus, EndTurnButton, Coach, IntelStrip, ActionBar, HandRow
 - [x] 2.5 Stories run as tests in `pnpm check`; visual snapshots at phone size, generated and checked in CI (`visual-snapshots` workflow, label `update-snapshots`)
 - [ ] 2.6 The owner looks at the Storybook build and says if the pieces look right
+
+## 3. Screens outside the match (PR 3)
+
+- [x] 3.1 A typed router in `app/router.ts` over the History API: routes live in `history.state` (no server rewrites, invite links keep `?match=`), the phone's back button goes back one screen, and a guard keeps a running match from being left by a swipe back
+- [x] 3.2 The choices (map, day or night, squad, deck) as pure helpers in `match/choices.ts`, remembered on the device (`platform/storage.ts`) and read back only when still valid
+- [x] 3.3 Screens from design-system components: home (squad, deck, opponent, map, one Play button, invite variant), squad and deck editors, match settings (map and light), lobby (connecting, waiting with the link, failed), result (outcome and the playtest note), rules; a shared `Frame` with the tab bar on top-level screens
+- [x] 3.4 `app/Shell.tsx` draws the screen of the route from signals that the match controller (`app/main.ts`) writes; the old setup, lobby, result and rules panels are gone; the in-match menu gets "Leave match"
+- [x] 3.5 Outside a match the board shows the chosen map with the squad at its base, behind the screens
+- [x] 3.6 Every screen state has a story (accessibility checks) and a phone-size visual snapshot; behaviour tests for the screens, the choices and the router; the e2e leaves a match from the menu, checks a swipe back does not, and checks the squad is remembered
+- [ ] 3.7 The owner plays from the new menu on a phone and a computer and says if the screens are right

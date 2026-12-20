@@ -106,6 +106,7 @@ export class BoardScene {
   }
 
   resize(w: number, h: number): void {
+    this.#dirty = true;
     this.renderer.setSize(w, h, false);
     this.#size = { w, h };
     this.#camera.aspect = w / h;
@@ -209,6 +210,7 @@ export class BoardScene {
 
   /** Builds the static board for a new match. */
   setBoard(v: MatchView): void {
+    this.#dirty = true;
     this.#board.clear();
     this.#tiles.length = 0;
     for (const g of this.#pieces.values()) g.removeFromParent();
@@ -295,6 +297,7 @@ export class BoardScene {
 
   /** Redraws everything that changes during a match. */
   update(v: MatchView, h: Highlights, selected: string | null, goal: readonly Pos[] = []): void {
+    this.#dirty = true;
     this.#setNight(v.modifier === 'night');
     const alive = new Set<string>();
     const paths = new Map<string, readonly Pos[]>();
@@ -383,7 +386,22 @@ export class BoardScene {
     return this.#tweens.length > 0;
   }
 
+  /**
+   * While a screen covers the board (the menu), the board is a still backdrop: it is drawn only after
+   * it changes, not every frame, so a phone's battery and a slow machine's main thread are spared.
+   */
+  set backdrop(on: boolean) {
+    this.#behindScreen = on;
+    this.#dirty = true;
+  }
+
+  #behindScreen = false;
+  /** Something changed since the last drawing. */
+  #dirty = true;
+
   #frame(t: number): void {
+    if (this.#behindScreen && !this.#dirty && this.#tweens.length === 0) return;
+    this.#dirty = false;
     this.#tweens = this.#tweens.filter((tw) => {
       const k = Math.max(0, Math.min(1, (t - tw.start) / tw.ms));
       const segs = tw.points.length - 1;
