@@ -1,4 +1,4 @@
-import type { CardId, GameEvent, MatchView, Result } from '@coreheist/rules';
+import type { CardId, ClassId, GameEvent, MatchView, Result } from '@coreheist/rules';
 import { CLASS_NAMES } from './input.ts';
 
 export const CARD_NAMES: Readonly<Record<CardId, string>> = {
@@ -147,4 +147,74 @@ export function summarizeOpponentTurn(v: MatchView, names: Names): { title: stri
   const mine = v.cores[v.side];
   if (mine.at !== 'pedestal') lines.push(mine.at === 'ground' ? 'Your core is on the ground: step on it to bring it back.' : 'Your core is being carried: stop the carrier.');
   return { title, lines };
+}
+
+/** What each class does besides its numbers, in one line (squad screen). */
+export const CLASS_ABILITY: Readonly<Record<ClassId, string>> = {
+  runner: 'Slips past enemies it sees, for 1 extra step each, except while carrying. Moves at full speed with the core.',
+  scout: 'Once a turn, for free, marks an enemy it sees: your attacks on it are surprise attacks.',
+  guard: 'Can shove an adjacent enemy one tile back instead of attacking. A shoved carrier drops the core.',
+};
+
+/** The rules, one point per line (rules screen). */
+export const RULES_TEXT: readonly { readonly title: string; readonly lines: readonly string[] }[] = [
+  {
+    title: 'Goal',
+    lines: [
+      'Win by carrying the enemy core (the orange gem) onto one of your base tiles (blue, on your side).',
+      'After 16 turns each, the match is a draw.',
+    ],
+  },
+  {
+    title: 'Your turn',
+    lines: [
+      'Each unit may move and then attack or pass the core. Select another unit to finish the current one.',
+      'One card per turn. You draw one card each turn and may hold five.',
+      'Attacks hit an adjacent enemy for 1, +1 if the enemy did not see your unit at the start of your turn (surprise).',
+      'A downed unit skips one turn and comes back at base. From turn 10 on, downed units do not come back.',
+    ],
+  },
+  {
+    title: 'Sight',
+    lines: [
+      'You see only what your units see. Dark tiles are fog. Orange rings are where an enemy was last seen.',
+      'From turn 9, each side sees the enemy carrier wherever it is.',
+    ],
+  },
+  {
+    title: 'The ground',
+    lines: [
+      'Low crates (sand-coloured, bright rim) can be climbed for two steps; the tall dark blocks are walls. From up there a unit sees 2 tiles farther and over walls, and enemies see it over walls too.',
+      'Leap: a unit that starts on high ground can jump down up to 2 tiles instead of moving; its attack right after counts as a surprise.',
+      'Terminals (glowing cyan tiles): each of your units standing on one at the end of your turn draws you a card.',
+    ],
+  },
+  {
+    title: 'Classes',
+    lines: [
+      `Runner: ${CLASS_ABILITY.runner}`,
+      `Scout: ${CLASS_ABILITY.scout}`,
+      `Guardian: ${CLASS_ABILITY.guard}`,
+      'A carrier moves 1 less, except the Runner.',
+    ],
+  },
+  {
+    title: 'Night',
+    lines: ['Every unit sees 1 tile less. A unit that attacks gives itself away: the enemy sees it, wherever it goes, until its next turn.'],
+  },
+  {
+    title: 'Camera and keys',
+    lines: [
+      'Drag the board to turn it (one finger on a phone or a trackpad). Pinch or scroll to zoom. A two-finger sideways swipe on a trackpad also turns it.',
+      '← → or Q W turn the board, ↑ ↓ tilt it, + − zoom, R goes back to the starting view.',
+      '1 2 3 select a unit, E ends the turn, Esc cancels a choice.',
+    ],
+  },
+];
+
+export type Outcome = 'win' | 'loss' | 'draw';
+
+/** How the match ended for the person. */
+export function outcome(v: MatchView, r: Result): Outcome {
+  return r.winner === null ? 'draw' : r.winner === v.side ? 'win' : 'loss';
 }

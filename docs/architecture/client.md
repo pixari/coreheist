@@ -71,7 +71,7 @@ declares it and `app/` connects them; TypeScript checks that the shapes match wh
 | Tokens | `ui/tokens.ts`, turned into CSS custom properties at start-up | One typed source for CSS and three.js |
 | Icons | `lucide-preact`, one import per icon, through `ui/icons.ts` | Tree-shaken, consistent stroke style, one registry |
 | Fonts | Chakra Petch (display) and Inter (text), self-hosted with `@fontsource` | No third-party requests; the CSP stays `self` |
-| Routing | A small typed router in `app/` using the History API | Five screens don't need a library; the phone's back button works |
+| Routing | A small typed router in `app/router.ts` over the History API; routes live in `history.state`, not the path | Six screens don't need a library; the phone's back button works; the server needs no rewrites |
 | Gallery | Storybook (`@storybook/preact-vite`) with the a11y addon | Every component and screen state seen and reviewed alone |
 | Tests | Vitest (Node) for `match/` and catalogs; Vitest + Testing Library + happy-dom for components; Storybook stories run as tests; Playwright for visual snapshots and the full e2e | Each layer tested at the cheapest level that catches its bugs |
 
@@ -102,6 +102,15 @@ desktop sizes.
   a change to an image is reviewed in the PR.
 - Catalog completeness: every `CardId` and `ClassId` has an icon, a kind and a face.
 - Bundle budget: the main bundle may not grow by more than an agreed size without a note in the PR.
+
+## How the screens are wired
+
+- `app/main.ts` is the controller: it owns the session, the bot's timer, the board and the old match
+  HUD, and writes signals in a `ShellModel` (the route, the choices, the lobby, the ending, a toast).
+- `app/Shell.tsx` reads those signals and draws the screen of the route. Screens get plain props and
+  callbacks; they never reach the session or the board. `ShellActions` is what they can ask for.
+- A new screen is a folder in `screens/` with its component, its `.module.css`, stories in
+  `screens/Screens.stories.tsx` and a route in `app/router.ts`.
 
 ## Working on components
 

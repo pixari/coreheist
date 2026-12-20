@@ -27,3 +27,14 @@ Every design-system component SHALL have Storybook stories for its states at pho
 #### Scenario: A style change breaks a component
 - **WHEN** a change alters how a component looks
 - **THEN** the visual snapshot check fails until the new image is reviewed and committed
+
+### Requirement: Screens outside the match
+The client SHALL offer, outside a match, a home screen (squad, deck, opponent, map and light, and one button to play), squad and deck editors, match settings, a lobby for a match by link, a result screen with the playtest note, and the rules. They SHALL be built from design-system components, SHALL follow the phone's back button, and SHALL remember the squad and deck on the device. A swipe back SHALL NOT leave a running match; the match menu SHALL offer to leave it.
+
+#### Scenario: Back during a match
+- **WHEN** the person goes back with the browser or phone during a match that has not ended
+- **THEN** the match stays on screen and a message says to use the menu to leave it
+
+#### Scenario: Coming back the next day
+- **WHEN** the person reloads the page after editing their squad and deck
+- **THEN** the home screen shows the same squad and deck

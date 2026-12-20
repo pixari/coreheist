@@ -9,12 +9,13 @@ export interface ChipProps {
   readonly icon?: IconName;
   readonly on?: boolean;
   readonly tone?: Tone;
+  readonly disabled?: boolean;
   /** With a handler the chip is a button (a filter or a choice); without, a label. */
   readonly onClick?: () => void;
   readonly children: ComponentChildren;
 }
 
-export function Chip({ icon, on = false, tone = 'own', onClick, children }: ChipProps) {
+export function Chip({ icon, on = false, tone = 'own', disabled = false, onClick, children }: ChipProps) {
   const content = (
     <>
       {icon && <Icon name={icon} size={14} />}
@@ -24,7 +25,7 @@ export function Chip({ icon, on = false, tone = 'own', onClick, children }: Chip
   const cls = `${s.chip} ${on ? s.on : ''}`;
   const style = { '--tone': TONE_COLOUR[tone] };
   return onClick ? (
-    <button type="button" class={cls} style={style} aria-pressed={on} onClick={onClick}>{content}</button>
+    <button type="button" class={cls} style={style} aria-pressed={on} disabled={disabled} onClick={onClick}>{content}</button>
   ) : (
     <span class={cls} style={style}>{content}</span>
   );

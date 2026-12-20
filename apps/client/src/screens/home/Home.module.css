@@ -1,0 +1,40 @@
+.brand { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-4); }
+.logo {
+  width: 34px; height: 34px; display: grid; place-items: center; color: var(--colour-own-light);
+  background: color-mix(in srgb, var(--colour-own) 22%, transparent); transform: rotate(45deg);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--colour-own) 55%, transparent), inset 0 0 0 1px var(--colour-own);
+}
+.logo > * { transform: rotate(-45deg); }
+.word {
+  margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 28px; letter-spacing: 0.22em; text-transform: uppercase;
+}
+.word span { color: var(--colour-own); text-shadow: 0 0 18px color-mix(in srgb, var(--colour-own) 60%, transparent); }
+.tagline { margin: calc(-1 * var(--space-2)) 0 0; color: var(--colour-text-dim); font-size: var(--size-body); }
+.invite { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; padding: var(--space-3); font-size: 13.5px; line-height: 1.45; }
+.invite > :first-child { flex: none; color: var(--colour-target); margin-top: 1px; }
+.section { display: flex; flex-direction: column; gap: var(--space-2); }
+.squad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.strip {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 0; border: 0; background: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.strip:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 3px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.modeButton { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; -webkit-tap-highlight-color: transparent; }
+.modeButton:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 2px; }
+.mode { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); min-height: 64px; }
+.mode > :first-child { flex: none; color: var(--colour-own-light); }
+.modeText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.modeTitle { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.06em; }
+.modeSub { font-size: 12px; color: var(--colour-text-dim); }
+.radio { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--colour-text-faint); }
+.radioOn { box-shadow: inset 0 0 0 1.5px var(--colour-own), inset 0 0 0 4px var(--colour-background); background: var(--colour-own); }
+.settings {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-2);
+  border: 1px solid var(--colour-edge); background: var(--colour-surface); color: var(--colour-text); cursor: pointer;
+  font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em;
+  -webkit-tap-highlight-color: transparent;
+}
+.settings > :nth-child(2) { color: var(--colour-warn); }
+.settings > :last-child { color: var(--colour-text-faint); }
+.settings:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 2px; }

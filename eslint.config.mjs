@@ -49,7 +49,7 @@ export default tseslint.config(
   },
   {
     // Tests set up exact situations and may assert that a thing exists.
-    files: ['**/test/**/*.ts', '**/*.test.ts'],
+    files: ['**/test/**/*.{ts,tsx}', '**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {
