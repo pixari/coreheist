@@ -181,6 +181,9 @@ try {
   for (let i = 0; i < 200 && !(await pview()).turn.own && !(await pview()).result; i++) await phone.waitForTimeout(200);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log('smoke ok on a phone: previewed and confirmed a move by two taps, ended the turn');
+  // Pages left open keep rendering the board and playing music: on a slow CI machine that starves the next page.
+  await phone.close();
+  await page.close();
 
   // A small phone and a phone held sideways: every control of the match is on screen and big enough.
   for (const name of ['iPhone SE', 'iPhone 13 landscape'] as const) {
