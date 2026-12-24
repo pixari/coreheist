@@ -6,6 +6,10 @@ import { Random } from '@coreheist/sim';
 import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, previewAt } from '../match/input.ts';
 import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
+import { cuesFor, intensityOf } from '../match/sounds.ts';
+import { IMPACT_MS, STEP_MS } from '../board/moments.ts';
+import { Audio } from '../platform/audio.ts';
+import type { SoundSettings } from '../platform/audio.ts';
 import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
 import { Session } from '../match/session.ts';
@@ -32,6 +36,7 @@ import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchS
 
 const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
+const SOUND_KEY = 'coreheist.sound';
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const canvas = $('board') as HTMLCanvasElement;
@@ -75,9 +80,40 @@ const model: ShellModel = {
   inMatch: signal(false),
   hud: signal<HudState | null>(null),
   clock: signal<MatchClock>({ seconds: null, note: null }),
+  sound: signal<SoundSettings>(parseSound(readJson(SOUND_KEY))),
 };
 const { router } = model;
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
+
+// ---------------------------------------------------------------- sound
+
+/** Effects and soundtrack, on unless the person turned them off on this device. */
+function parseSound(raw: unknown): SoundSettings {
+  const o = (raw ?? {}) as Partial<Record<keyof SoundSettings, unknown>>;
+  return { effects: o.effects !== false, music: o.music !== false };
+}
+const audio = new Audio(model.sound.value);
+effect(() => {
+  const s = model.sound.value;
+  writeJson(SOUND_KEY, s);
+  audio.settings = s;
+});
+// A browser plays sound only after a gesture: the first tap or key unlocks it. Every button ticks.
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => audio.unlock(), { capture: true });
+document.addEventListener('click', (e) => {
+  if (e.target instanceof Element && e.target.closest('#app button')) audio.play('tap');
+}, { capture: true });
+document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+/** How many of the view's events have been heard. */
+let heard = 0;
+
+/** Plays what happened since the last look at the view, and sets the soundtrack's tension. */
+function listen(v: MatchView): void {
+  if (heard > v.events.length) heard = 0;
+  for (const c of cuesFor(v, v.events.slice(heard), { step: STEP_MS / 1000, impact: IMPACT_MS / 1000 })) audio.play(c.sound, c.delay);
+  heard = v.events.length;
+  audio.intensity = intensityOf(v);
+}
 /** A running match is not left by a swipe back: only by its menu, or when it has ended. */
 router.guard = (from) => {
   if (from.name !== 'match' || !session || session.result) return true;
@@ -278,6 +314,7 @@ function refresh(): void {
   };
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
+  listen(v);
   if (v.result) showResult(v);
 }
 
@@ -309,6 +346,7 @@ function matchActions(): MatchActions {
       return saveNote({ kind: 'remark', ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
     },
     layout,
+    sound: (next) => { model.sound.value = next; },
   };
 }
 
@@ -317,7 +355,10 @@ function send(intent: Intent, then?: Intent): void {
   if (!session) return;
   let r: { ok: true } | { ok: false; error: string } = session.submit(intent);
   if (r.ok && then && !session.result) r = session.submit(then);
-  if (!r.ok) toast(ERRORS[r.error] ?? r.error);
+  if (!r.ok) {
+    audio.play('error');
+    toast(ERRORS[r.error] ?? r.error);
+  }
   if (intent.type === 'endTurn' && r.ok) input = { ...IDLE, decoyLook: input.decoyLook };
   // A unit with nothing left to do is no longer selected.
   const v = session.view();
@@ -328,7 +369,10 @@ function send(intent: Intent, then?: Intent): void {
 }
 
 function handle(o: Outcome): void {
+  const was = input;
   input = o.state;
+  if (o.state.preview && o.state.preview !== was.preview) audio.play('preview');
+  else if (o.state.selected && o.state.selected !== was.selected) audio.play('select');
   if (o.hint) toast(o.hint);
   if (o.intent) send(o.intent, o.then);
   else refresh();
@@ -388,6 +432,7 @@ function start(c: Choices): void {
   session = new Session(toConfig(c, rng));
   input = IDLE;
   names = new Names();
+  heard = 0;
   scene.setBoard(session.view());
   model.inMatch.value = true;
   toMatch();
@@ -428,6 +473,7 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   model.hud.value = null;
   input = IDLE;
   names = new Names();
+  heard = 0;
   boardReady = false;
   model.lobby.value = { phase: 'connecting', joining: !!roomId };
   const to: Route = { name: 'lobby' };
@@ -465,6 +511,8 @@ window.setInterval(() => {
   const next = clock();
   const was = model.clock.value;
   if (next.seconds !== was.seconds || next.note !== was.note) model.clock.value = next;
+  // The last seconds of the person's own turn tick.
+  if (next.seconds !== null && next.seconds !== was.seconds && next.seconds <= 5 && next.seconds > 0) audio.play('tick');
 }, 250);
 
 // ---------------------------------------------------------------- wiring

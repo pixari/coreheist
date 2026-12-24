@@ -58,7 +58,7 @@ export const LoadoutDeckUnfinished: Story = { render: () => <LoadoutDemo tab="de
 
 function SettingsDemo({ initial }: { readonly initial: Choices }) {
   const [c, set] = useState(initial);
-  return <MatchSettings choices={c} canGenerate onMap={(map) => set({ ...c, map })} onNewMap={() => set({ ...c, map: 'gen-209' })} onNight={(night) => set({ ...c, night })} onDone={none} />;
+  return <MatchSettings choices={c} canGenerate onMap={(map) => set({ ...c, map })} onNewMap={() => set({ ...c, map: 'gen-209' })} onNight={(night) => set({ ...c, night })} sound={{ effects: true, music: false }} onSound={none} onDone={none} />;
 }
 
 export const MatchDay: Story = { render: () => <SettingsDemo initial={CHOICES} /> };
@@ -125,7 +125,7 @@ function matchView(edit: (s: MatchState) => void = () => undefined): MatchView {
 
 const ACTIONS: MatchActions = {
   unit: none, card: none, action: none, decoyLook: none, endTurn: none, closeSummary: none, rules: none, leave: none,
-  saveNote: () => Promise.resolve(true), layout: none,
+  saveNote: () => Promise.resolve(true), layout: none, sound: none,
 };
 const NO_CLOCK: MatchClock = { seconds: null, note: null };
 
@@ -138,7 +138,7 @@ function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, t
     log: ['Your Runner moved.', 'The bot\'s Guardian attacked your Scout: −1.', 'Your Scout marked the enemy Runner.'],
     info: 'Renderer: WebGPU · build story',
   };
-  return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" {...(sheet ? { sheet } : {})} />;
+  return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" sound={{ effects: true, music: true }} {...(sheet ? { sheet } : {})} />;
 }
 
 const selected = (v: MatchView): InputState => ({ ...IDLE, selected: v.units[0]?.id ?? null });

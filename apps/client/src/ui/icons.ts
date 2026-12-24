@@ -5,9 +5,9 @@
 import {
   Angry, Bug, CircleQuestionMark, FlaskConical, Frown, Heart, Laugh, Lightbulb, Meh, Send, Smile,
   ArrowLeftRight, BookOpen, Bomb, Bot, ChevronRight, LogOut, Map as MapIcon, RadioTower, EyeOff, BrickWall, Check, ChevronLeft, Copy, Crosshair, Eye, Footprints,
-  Gem, Ghost, Hand, Hourglass, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Play, Radar,
+  Gem, Ghost, Hand, Hourglass, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Music, Play, Radar,
   RotateCcw, Route, ScanEye, Settings, Share2, Shield, ShieldPlus, Shuffle, Sun, Swords, Trophy, User,
-  Users, X, Zap,
+  Users, Volume2, VolumeX, X, Zap,
 } from 'lucide-preact';
 import type { LucideIcon } from 'lucide-preact';
 
@@ -53,6 +53,9 @@ export const ICONS = {
   path: Route,
   day: Sun,
   night: Moon,
+  sound: Volume2,
+  soundOff: VolumeX,
+  music: Music,
   hidden: EyeOff,
   bot: Bot,
   next: ChevronRight,

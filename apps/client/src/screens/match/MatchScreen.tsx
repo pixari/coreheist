@@ -9,6 +9,8 @@ import type { CoachLine, CoachTone } from '../../match/coach.ts';
 import { CARD_NAMES } from '../../match/text.ts';
 import { EMPTY_NOTE, NoteForm } from '../note/NoteForm.tsx';
 import type { NoteDraft } from '../note/NoteForm.tsx';
+import type { SoundSettings } from '../../platform/audio.ts';
+import { SoundToggles } from '../sound/SoundToggles.tsx';
 import s from './MatchScreen.module.css';
 
 export type MatchSheet = 'none' | 'menu' | 'log' | 'note';
@@ -45,6 +47,7 @@ export interface MatchActions {
   leave(): void;
   /** Saves a note about this moment; resolves to whether it was saved. */
   saveNote(note: NoteDraft): Promise<boolean>;
+  sound(s: SoundSettings): void;
   /** Where the top bar ends and the dock starts, in pixels from the top: the board is framed between. */
   layout(top: number, dock: number): void;
 }
@@ -55,6 +58,7 @@ export interface MatchScreenProps {
   readonly actions: MatchActions;
   /** Where notes are kept, in words. */
   readonly where: string;
+  readonly sound: SoundSettings;
   /** For stories: a sheet already open. */
   readonly sheet?: MatchSheet;
 }
@@ -95,7 +99,7 @@ function useWide(): boolean {
 }
 
 /** The match on a phone: status on top, the board in the middle, everything you touch under the thumb. */
-export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none' }: MatchScreenProps) {
+export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial = 'none' }: MatchScreenProps) {
   const { view: v, input } = hud;
   const [sheet, setSheet] = useState<MatchSheet>(initial);
   const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE);
@@ -213,6 +217,7 @@ export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none
             <Button id="rules-btn" icon="rules" block onClick={() => { close(); actions.rules(); }}>Rules</Button>
             <Button id="note-btn" icon="note" block onClick={() => setSheet('note')}>Leave a note</Button>
             <Button id="log-btn" icon="scan" block onClick={() => setSheet('log')}>Log</Button>
+            <SoundToggles value={sound} onChange={actions.sound} />
             <Button id="leave-btn" icon="leave" variant="danger" block onClick={() => { close(); actions.leave(); }}>Leave match</Button>
             <p class={s.info} id="menu-info">{hud.info}</p>
           </nav>

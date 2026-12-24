@@ -21,6 +21,7 @@ import { About } from '../screens/about/About.tsx';
 import { FeedbackScreen } from '../screens/feedback/FeedbackScreen.tsx';
 import type { FeedbackDraft } from '../match/notes.ts';
 import type { Route, Router } from './router.ts';
+import type { SoundSettings } from '../platform/audio.ts';
 
 export interface Ending {
   readonly outcome: Outcome;
@@ -48,6 +49,8 @@ export interface ShellModel {
   /** What the match screen shows, while a match runs. */
   readonly hud: Signal<HudState | null>;
   readonly clock: Signal<MatchClock>;
+  /** Sound effects and soundtrack on or off, remembered on the device. */
+  readonly sound: Signal<SoundSettings>;
 }
 
 /** What the screens ask the controller to do. */
@@ -103,7 +106,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onFeedback={() => router.go({ name: 'feedback' })}
         />
       )}
-      {route.name === 'match' && hud && <MatchScreen hud={hud} clock={model.clock.value} actions={actions.match} where={model.where.value} />}
+      {route.name === 'match' && hud && <MatchScreen hud={hud} clock={model.clock.value} actions={actions.match} where={model.where.value} sound={model.sound.value} />}
       {route.name === 'loadout' && (
         <Loadout
           tab={route.tab}
@@ -122,6 +125,8 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onMap={(map) => set({ ...c, map })}
           onNewMap={actions.newMap}
           onNight={(night) => set({ ...c, night })}
+          sound={model.sound.value}
+          onSound={(v) => { model.sound.value = v; }}
           onDone={() => router.back()}
         />
       )}
