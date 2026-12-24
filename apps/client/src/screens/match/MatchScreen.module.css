@@ -1,9 +1,9 @@
 /* The HUD sits over the board: the screen lets touches through except on its own parts. */
-.screen { user-select: none; -webkit-user-select: none; position: fixed; inset: 0; z-index: var(--layer-hud); pointer-events: none; display: flex; flex-direction: column;
+.screen { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; position: fixed; inset: 0; z-index: var(--layer-hud); pointer-events: none; display: flex; flex-direction: column;
   padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); }
 .screen :is(button, input, textarea, label) { pointer-events: auto; }
 /* A sheet catches every touch, its scrim too. */
-.sheets { pointer-events: auto; user-select: text; -webkit-user-select: text; }
+.sheets { pointer-events: auto; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
 .top { display: flex; gap: var(--space-2); align-items: stretch; }
 .track { flex: 1; min-width: 0; }
 .under { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-1); min-height: 0; }
@@ -14,26 +14,29 @@
 .targeting::before { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--colour-target), inset 0 0 40px color-mix(in srgb, var(--colour-target) 30%, transparent); }
 .summary { margin-top: var(--space-2); display: flex; justify-content: center; }
 .summary > * { max-width: 520px; width: 100%; }
-.bottom { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'lead end' 'squad squad' 'hand hand';
+.bottom { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'lead lead' 'squad end' 'hand hand';
   align-items: end; gap: var(--space-2); width: 100%; max-width: 560px; align-self: center; }
 .lead { grid-area: lead; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.bottom > button { grid-area: end; }
+.bottom > button { grid-area: end; width: 72px; height: 72px; align-self: center; }
 .bottom > :last-child { grid-area: hand; }
 .coachRow { display: flex; }
 .squad { grid-area: squad; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .prompt { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .promptRow { display: flex; align-items: center; gap: var(--space-3); }
-.promptCard { width: 40px; flex: none; }
 .promptText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--colour-text); }
 .promptText b { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; color: var(--colour-target); font-size: 15px; }
 .menu { display: flex; flex-direction: column; gap: var(--space-2); }
 .info { margin: var(--space-2) 0 0; font-size: 11px; color: var(--colour-text-dim); text-align: center; }
-.log { margin: 0; padding-left: var(--space-5); max-height: 50vh; overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--colour-text); }
+.log { margin: 0; padding-left: var(--space-5); max-height: 50vh; max-height: 50dvh; overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--colour-text); }
 .note { display: flex; flex-direction: column; gap: var(--space-3); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 /* A phone held sideways: the dock and the hand side by side. */
 @media (max-height: 520px) and (orientation: landscape) {
+  .screen { padding-top: max(var(--space-1), env(safe-area-inset-top)); }
   .bottom { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'lead lead end' 'squad hand end'; }
+  /* The coach line floats over the board's lower edge: the board gets the height. */
+  .lead { position: absolute; bottom: calc(100% + var(--space-1)); left: 0; right: 84px; }
+  .bottom { position: relative; }
 }
 .feed { display: none; }
 

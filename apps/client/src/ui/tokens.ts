@@ -52,7 +52,7 @@ export const TOKENS = {
     text: "'Inter', system-ui, -apple-system, sans-serif",
   },
   /** Type sizes in px. */
-  size: { caption: 10.5, small: 12, body: 14, title: 18, heading: 22, hero: 38 },
+  size: { caption: 11.5, small: 12, body: 14, title: 18, heading: 22, hero: 38 },
   /** The spacing scale in px (a 4 px grid). */
   space: { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 },
   /** Corner cuts of the chamfered panels, in px. */

@@ -121,6 +121,21 @@ desktop sizes.
 - A new screen is a folder in `screens/` with its component, its `.module.css`, stories in
   `screens/Screens.stories.tsx` and a route in `app/router.ts`.
 
+## Phone rules
+
+Every screen is checked against these on a small phone (iPhone SE, 375 × 667), a large one and a
+phone held sideways:
+
+- Nothing a person touches is smaller than 44 px to the thumb (`--touch`); a chip may look smaller
+  if its hit area reaches it.
+- No text under 10 px, and 10 px only for uppercase labels; body text is 12 px or more.
+- A text field is 16 px or more: an iPhone zooms the whole page when a smaller field gets the focus.
+- The page never zooms: a pinch over the HUD is blocked (`gesturestart`), the board has its own zoom.
+- Heights use `dvh`, and edges respect `env(safe-area-inset-*)`.
+- The board keeps the room between the bars: a new control in the match goes in an existing row.
+
+The phone e2e checks an iPhone SE and a phone held sideways for controls off screen or under 40 px.
+
 ## Working on components
 
 - `pnpm --filter @coreheist/client storybook` opens the gallery on port 6006.

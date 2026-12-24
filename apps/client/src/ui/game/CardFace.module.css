@@ -3,7 +3,7 @@
 /* A button centres its content; a card in a grid row fills the row instead. */
 .button > * { flex: 1; }
 .button:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 2px; }
-.kind { font-family: var(--font-display); font-size: 9px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--k); }
+.kind { font-family: var(--font-display); font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--k); }
 .name { font-family: var(--font-display); font-weight: 600; letter-spacing: 0.04em; display: block; }
 .glyph { color: var(--k); filter: drop-shadow(0 0 6px var(--k)); flex: none; }
 /* full: picture on top, text below */
@@ -16,7 +16,7 @@
 }
 .body { padding: 7px var(--space-2) var(--space-2); }
 .full .name { font-size: 13.5px; }
-.text { margin: 3px 0 0; font-size: 10.5px; line-height: 1.3; color: #aab3c0; }
+.text { margin: 3px 0 0; font-size: 11.5px; line-height: 1.3; color: #aab3c0; }
 .copies { position: absolute; top: 6px; right: 6px; display: flex; gap: 3px; }
 .copy { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--k); }
 .copyOn { background: var(--k); box-shadow: 0 0 6px var(--k); }
@@ -29,5 +29,5 @@
 .selected .compact { height: 74px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* slot: one place in the deck strip */
-.slot { height: 40px; display: grid; place-items: center; background: linear-gradient(180deg, color-mix(in srgb, var(--k) 22%, transparent), transparent); }
-.emptySlot { height: 40px; border: 1px dashed var(--colour-edge); }
+.slot { height: 44px; display: grid; place-items: center; background: linear-gradient(180deg, color-mix(in srgb, var(--k) 22%, transparent), transparent); }
+.emptySlot { height: 44px; border: 1px dashed var(--colour-edge); }
