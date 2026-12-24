@@ -30,7 +30,7 @@
 .radio { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--colour-text-faint); }
 .radioOn { box-shadow: inset 0 0 0 1.5px var(--colour-own), inset 0 0 0 4px var(--colour-background); background: var(--colour-own); }
 .settings {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-2);
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 var(--space-2);
   border: 1px solid var(--colour-edge); background: var(--colour-surface); color: var(--colour-text); cursor: pointer;
   font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em;
   -webkit-tap-highlight-color: transparent;

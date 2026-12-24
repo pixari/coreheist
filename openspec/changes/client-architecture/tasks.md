@@ -40,6 +40,7 @@
 - [x] 4.5 The old HUD is gone (`hud.ts`, `panels.ts`, `dom.ts`, its markup in `index.html` and its CSS); `style.css` keeps only the page under the screens
 - [x] 4.6 Stories for each match state (your turn, unit selected, move and attack previews, card target, core stolen, their turn online, last seconds, the opponent's summary, menu, note); unit tests for the previews and the coach; the phone e2e checks that one tap only previews and the second moves
 - [ ] 4.7 The owner plays a match on a phone and says if it is comfortable
+- [x] 4.8 Phone quality pass (owner, 2026-12-24: "La versione mobile deve essere PERFETTA"): pinch zoom on phones; every control at least 44 px to the thumb; no text under 10 px; End turn in the squad's row so the board gets the height; the card prompt readable on a 375 px phone; menus and match held sideways; no page zoom from a pinch on the HUD or from focusing a text field on an iPhone; no long-press callout; e2e checks an iPhone SE and a phone held sideways
 
 ## 5. Wide screens (PR 5)
 

@@ -492,6 +492,9 @@ function set(next: InputState): void {
   refresh();
 }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// iPhone Safari zooms the whole page on a pinch over a button or panel (it ignores the viewport's
+// zoom limits): the board has its own zoom, so the page never does.
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 /** Keyboard: the camera, the squad and the turn (also listed in the rules panel). */
 const STEP = Math.PI / 16;
 window.addEventListener('keydown', (e) => {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CLASS_IDS, CLASSES, RULES } from '@coreheist/rules';
 import type { ClassId, MatchView, OwnUnitView } from '@coreheist/rules';
-import { ActionBar, Button, CardFace, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TOKENS, TurnTrack, UnitDock } from '../../ui/index.ts';
+import { ActionBar, Button, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TOKENS, TurnTrack, UnitDock } from '../../ui/index.ts';
 import type { Action, CorePlace, IconName } from '../../ui/index.ts';
 import { canAct, CLASS_NAMES, specialTargets } from '../../match/input.ts';
 import type { InputState } from '../../match/input.ts';
@@ -59,8 +59,8 @@ export interface MatchScreenProps {
   readonly sheet?: MatchSheet;
 }
 
-/** The height of the End turn button and its gap, above the squad. */
-const END_TURN_ROW = 92;
+/** Room for one coach line above the squad: the board ends there (the unit's buttons may cover it). */
+const COACH_ROW = 44;
 
 const COACH_ICON: Readonly<Record<CoachTone, IconName>> = { neutral: 'tap', ok: 'path', danger: 'attack', warn: 'core', target: 'tap' };
 
@@ -103,14 +103,15 @@ export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none
   const dock = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLElement>(null);
   const wide = useWide();
-  /** The End turn button stands above the squad: the board ends above it. */
   useLayoutEffect(() => {
     const t = top.current?.getBoundingClientRect().bottom ?? 0;
-    // Wide, the squad stands on the left of the bottom bar and sets its height; narrow, the End turn
-    // button stands above the squad.
+    // A phone held sideways: the coach line floats over the board instead of taking a row.
+    const low = window.matchMedia('(max-height: 520px) and (orientation: landscape)').matches;
+    // Wide, the squad stands on the left of the bottom bar and sets its height; narrow, the board
+    // ends one coach line above the squad.
     const d = wide
       ? (bottom.current?.getBoundingClientRect().top ?? window.innerHeight)
-      : (dock.current?.getBoundingClientRect().top ?? window.innerHeight) - END_TURN_ROW;
+      : (dock.current?.getBoundingClientRect().top ?? window.innerHeight) - (low ? 0 : COACH_ROW);
     actions.layout(t, d);
   });
   // The latest events, without the turn headings of the log.
@@ -245,7 +246,6 @@ function CardPrompt({ input, text, onCancel, onDecoyLook }: { readonly input: In
   return (
     <Panel tone="target" glow fillClass={s.prompt}>
       <div class={s.promptRow}>
-        <div class={s.promptCard}><CardFace card={card} name={CARD_NAMES[card]} variant="slot" /></div>
         <div class={s.promptText}>
           <b>{CARD_NAMES[card]}</b>
           <span>{text}</span>

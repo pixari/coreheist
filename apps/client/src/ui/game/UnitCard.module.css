@@ -10,6 +10,13 @@
 .dock { height: 60px; display: flex; align-items: center; gap: 6px; padding: 0 6px; min-width: 0; }
 .dock .name { font-size: 11px; letter-spacing: 0.08em; display: block; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock .stats { min-width: 0; }
+/* Too narrow for the name (four controls in a phone's row): the badge over the bars, centred. */
+.dockButton { container-type: inline-size; }
+@container (max-width: 112px) {
+  .dock { flex-direction: column; justify-content: center; gap: 3px; padding: 0 4px; }
+  .dock .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dock .stats { align-items: center; }
+}
 .stats { display: flex; flex-direction: column; gap: 4px; }
 .done { opacity: 0.4; }
-.state { font-size: 10px; color: var(--colour-ok); font-family: var(--font-display); letter-spacing: 0.08em; }
+.state { font-size: 11px; color: var(--colour-ok); font-family: var(--font-display); letter-spacing: 0.08em; }

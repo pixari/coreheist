@@ -173,6 +173,25 @@ try {
   for (let i = 0; i < 200 && !(await pview()).turn.own && !(await pview()).result; i++) await phone.waitForTimeout(200);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log('smoke ok on a phone: previewed and confirmed a move by two taps, ended the turn');
+
+  // A small phone and a phone held sideways: every control of the match is on screen and big enough.
+  for (const name of ['iPhone SE', 'iPhone 13 landscape'] as const) {
+    const small = await browser.newPage({ ...devices[name] });
+    small.on('pageerror', (e) => errors.push(e.message));
+    await small.goto('http://localhost:4174/');
+    await small.tap('#start', { timeout: 20_000 });
+    await small.waitForSelector('#end-turn');
+    const box = small.viewportSize() ?? fail('no viewport');
+    const bad = await small.evaluate(({ w, h }) => [...document.querySelectorAll('#hud button')].flatMap((b) => {
+      const r = b.getBoundingClientRect();
+      if (r.width === 0) return [];
+      const where = `${b.id || b.textContent?.trim().slice(0, 12)} ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}`;
+      return r.left < -1 || r.top < -1 || r.right > w + 1 || r.bottom > h + 1 ? [`off screen: ${where}`] : r.width < 40 || r.height < 40 ? [`too small: ${where}`] : [];
+    }), { w: box.width, h: box.height });
+    if (bad.length) fail(`${name}: ${bad.join('; ')}`);
+    await small.close();
+  }
+  console.log('smoke ok on a small phone and sideways: every match control on screen and at least 40 px');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));

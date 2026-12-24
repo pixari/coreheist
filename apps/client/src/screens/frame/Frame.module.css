@@ -58,9 +58,19 @@
   letter-spacing: 0.18em; text-transform: uppercase; color: var(--colour-text-dim);
 }
 .link {
-  min-height: 32px; padding: 0 var(--space-1); border: 0; background: none; cursor: pointer;
+  min-height: var(--touch); margin: -6px 0; padding: 0 var(--space-1); border: 0; background: none; cursor: pointer;
   font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--colour-own-light);
 }
 .link:focus-visible { outline: 2px solid var(--colour-own-light); }
 .body:focus-visible { outline: 1px solid var(--colour-edge); outline-offset: -1px; }
+/*
+ * A phone held sideways: too low for a fixed header, body and footer. The whole column scrolls, the
+ * tabs sit at its top and the main button stays at the bottom of the screen.
+ */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 1000px) {
+  .column { max-width: 640px; overflow-y: auto; overscroll-behavior: contain; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .body { flex: none; overflow: visible; }
+  .column > :global(nav) { order: -1; border-top: 0; border-bottom: 1px solid var(--colour-edge); padding-bottom: var(--space-2); }
+  .footer { position: sticky; bottom: 0; z-index: 1; background: linear-gradient(180deg, transparent, rgba(7, 8, 11, 0.95) 30%); padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); }
+}

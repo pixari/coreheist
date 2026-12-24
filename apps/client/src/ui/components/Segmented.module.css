@@ -1,6 +1,6 @@
 .group { display: flex; gap: 4px; padding: 4px; background: var(--colour-surface); border: 1px solid var(--colour-edge); }
 .option {
-  flex: 1; min-height: 36px; border: 0; background: transparent; cursor: pointer;
+  flex: 1; min-height: var(--touch); border: 0; background: transparent; cursor: pointer;
   font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em; color: var(--colour-text-dim);
   -webkit-tap-highlight-color: transparent;
 }

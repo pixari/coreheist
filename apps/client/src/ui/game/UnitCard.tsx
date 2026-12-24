@@ -62,7 +62,7 @@ export interface UnitDockProps {
 /** A unit in the match's thumb zone: class, health and steps left. Tapping it selects it. */
 export function UnitDock({ cls, name, hp, maxHp, steps, maxSteps, selected = false, done = false, carrying = false, state, onClick }: UnitDockProps) {
   return (
-    <button type="button" class={`${s.button} ${done ? s.done : ''}`} aria-pressed={selected} onClick={onClick} data-unit={cls}>
+    <button type="button" class={`${s.button} ${s.dockButton} ${done ? s.done : ''}`} aria-pressed={selected} onClick={onClick} data-unit={cls}>
       <Panel tone={selected ? 'own' : 'neutral'} glow={selected} fillClass={s.dock}>
         <UnitBadge cls={cls} size={32} carrying={carrying} />
         <span class={s.stats}>
