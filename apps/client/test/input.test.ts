@@ -239,4 +239,14 @@ describe('input', () => {
     s.cores[0] = { at: 'unit', unit: s.units[3]!.id };
     expect(coach(v(), IDLE, true, true)).toMatchObject({ tone: 'danger' });
   });
+
+  it('words the coach line for a mouse: click, and keys', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    expect(coach(v(), IDLE, false, false).text).toContain('Select a unit (1 2 3)');
+    const sel = clickTile(v(), IDLE, r.pos!).state;
+    const hover = { ...sel, preview: previewAt(v(), sel, { x: 4, y: 7 }) };
+    expect(coach(v(), hover, false, false).text).toMatch(/^Click to move here/);
+    expect(coach(v(), IDLE, false, true).text).toBe('Every unit has acted. End the turn (E).');
+  });
 });
