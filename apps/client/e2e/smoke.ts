@@ -179,6 +179,24 @@ try {
     const small = await browser.newPage({ ...devices[name] });
     small.on('pageerror', (e) => errors.push(e.message));
     await small.goto('http://localhost:4174/');
+    await small.waitForSelector('#start');
+    // The home's top block: the logo, the tagline, the feedback link and the first section stay apart.
+    const crowded = await small.evaluate(() => {
+      const header = document.querySelector('#app h1')?.closest('header');
+      const under = header?.nextElementSibling;
+      const next = under?.nextElementSibling?.firstElementChild;
+      const parts = [header, ...(under ? [...under.children] : []), next].filter((e): e is Element => !!e);
+      const boxes = parts.map((e) => ({ name: e.textContent?.trim().slice(0, 16) ?? e.tagName, r: e.getBoundingClientRect() }));
+      const out: string[] = [];
+      for (const [i, a] of boxes.entries()) {
+        if (a.r.right > innerWidth + 1) out.push(`${a.name} runs past the edge`);
+        for (const b of boxes.slice(i + 1)) {
+          if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.name} overlaps ${b.name}`);
+        }
+      }
+      return parts.length >= 4 ? out : [`home top block not found (${parts.length} parts)`];
+    });
+    if (crowded.length) fail(`${name} home: ${crowded.join('; ')}`);
     await small.tap('#start', { timeout: 20_000 });
     await small.waitForSelector('#end-turn');
     const box = small.viewportSize() ?? fail('no viewport');
@@ -191,7 +209,7 @@ try {
     if (bad.length) fail(`${name}: ${bad.join('; ')}`);
     await small.close();
   }
-  console.log('smoke ok on a small phone and sideways: every match control on screen and at least 40 px');
+  console.log('smoke ok on a small phone and sideways: home top block apart, every match control on screen and at least 40 px');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));
