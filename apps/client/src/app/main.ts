@@ -9,6 +9,7 @@ import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
 import { cuesFor, intensityOf } from '../match/sounds.ts';
 import { matchStats } from '../match/stats.ts';
+import { IMPACT_MS, STEP_MS } from '../board/moments.ts';
 import { Audio } from '../platform/audio.ts';
 import { buzz } from '../platform/haptics.ts';
 import type { SoundSettings } from '../platform/audio.ts';
@@ -170,7 +171,7 @@ let heard = 0;
 /** Plays what happened since the last look at the view, and sets the soundtrack's tension. */
 function listen(v: MatchView): void {
   if (heard > v.events.length) heard = 0;
-  const cues = cuesFor(v, v.events.slice(heard));
+  const cues = cuesFor(v, v.events.slice(heard), { step: STEP_MS / 1000, impact: IMPACT_MS / 1000 });
   for (const c of cues) audio.play(c.sound, c.delay);
   // One buzz per batch, for its strongest moment, and only for what happened now (not a whole log on resume).
   const strongest = BUZZ_ORDER.find((s) => cues.some((c) => c.sound === s));

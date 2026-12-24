@@ -40,7 +40,7 @@ apps/client/src/
   board/      three.js: scene, camera, picking, themes (vault); gets a view and highlights,
               emits tile taps
   ui/         the design system: tokens, components, icons, catalogs (cards, classes, kinds)
-  platform/   browser services: notes, recordings, build info, storage, haptics, endpoints
+  platform/   browser services: notes, recordings, build info, storage, audio, haptics, endpoints
 ```
 
 Allowed imports (anything not listed is refused by lint):
@@ -120,6 +120,13 @@ desktop sizes.
   only after it changes, so a phone's battery and a slow machine's main thread are spared.
 - A new screen is a folder in `screens/` with its component, its `.module.css`, stories in
   `screens/Screens.stories.tsx` and a route in `app/router.ts`.
+
+## Sound
+
+- `platform/audio.ts` is the engine: synthesised Web Audio, no files, no game imports. Recipes live in one table.
+- `match/sounds.ts` turns the view's new events into cues; it is pure and unit tested. It never sounds what the view does not show.
+- Timing comes from the board's own numbers (`board/moments.ts`), passed in by `app`, since `match` may not import `board`.
+- Effects and Music are separate switches, remembered on the device; nothing plays before the first tap or key.
 
 ## Phone rules
 
