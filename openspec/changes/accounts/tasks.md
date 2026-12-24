@@ -1,0 +1,39 @@
+## 0. Before building
+
+- [ ] 0.1 The owner approves this plan
+- [ ] 0.2 The visual pass is finished, and `client-architecture` and the other open changes are tried and archived
+
+## 1. Accounts on the server (PR 1)
+
+- [ ] 1.1 `accounts/store.ts`: SQLite, migrations, busy timeout; tests on a temporary file
+- [ ] 1.2 IDs, names, passwords (scrypt, common list, queue); tests, including typing variants of an ID
+- [ ] 1.3 Sessions and the cookie; `Origin` and JSON checks; tests
+- [ ] 1.4 Routes: sign up, sign in, sign out (here, everywhere), who am I, change password, new name, delete; limits; tests that unknown ID and wrong password answer alike
+- [ ] 1.5 Daily backup, seven kept; a test restores one
+- [ ] 1.6 CI builds the Docker image, starts it and creates an account in it
+- [ ] 1.7 `docs/playtest.md`: the new files in `/data` and how to restore a backup
+
+## 2. Account screens (PR 2)
+
+- [ ] 2.1 `platform/account.ts` (API calls) and the signed-in state in `app/`
+- [ ] 2.2 Screens: sign up, save your ID, sign in, account; stories, accessibility checks, snapshots
+- [ ] 2.3 Entry on the home screen; for guests, one quiet line on the result screen
+- [ ] 2.4 End-to-end on a phone: sign up, copy the ID, sign out, sign in, delete; no CSP violation
+
+## 3. Names in matches and history (PR 3)
+
+- [ ] 3.1 Seats read the session; foreign origins are guests; CORS headers of matchmaking removed; tests
+- [ ] 3.2 Opponent's name in the lobby and the match; a test that no message contains an ID
+- [ ] 3.3 Finished online matches and verified bot matches are stored; tests for guest, forfeit, altered match, deleted account
+- [ ] 3.4 History screen in pages, with empty state; stories and snapshots
+- [ ] 3.5 Emulated players with accounts: 100 matches at once, every history correct
+
+## 4. Passkeys (PR 4)
+
+- [ ] 4.1 Add, list, remove, sign in; new password after a passkey sign-in
+- [ ] 4.2 End-to-end with a virtual authenticator
+
+## 5. Try it
+
+- [ ] 5.1 Security review of the whole change before the last merge
+- [ ] 5.2 Owner tries it: on a phone create an account, save the ID, play one match against the bot and one by link; sign in on a computer with the ID and find both in the history; add a passkey and sign in with it
