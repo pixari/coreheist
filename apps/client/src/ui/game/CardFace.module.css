@@ -31,7 +31,8 @@
   .compact { padding: 0 1px; }
   .compact .name { font-size: 10px; letter-spacing: 0; }
 }
-.selected .compact { height: 74px; }
+/* The picked card rises over the gap without growing the row: the bars, and so the board's frame, stay put. */
+.button.selected { transform: translateY(-6px); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* slot: one place in the deck strip */
 .slot { height: 44px; display: grid; place-items: center; background: linear-gradient(180deg, color-mix(in srgb, var(--k) 22%, transparent), transparent); }

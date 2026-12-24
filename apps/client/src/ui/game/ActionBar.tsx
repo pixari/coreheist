@@ -7,6 +7,8 @@ export interface Action {
   readonly label: string;
   readonly icon: IconName;
   readonly danger?: boolean;
+  /** A class move or the core: drawn in the side's colour so it stands out from Cancel. */
+  readonly special?: boolean;
   readonly disabled?: boolean;
 }
 
@@ -20,7 +22,7 @@ export function ActionBar({ actions, onAction }: ActionBarProps) {
   return (
     <div class={s.bar} id="unit-actions">
       {actions.map((a) => (
-        <Button key={a.id} icon={a.icon} variant={a.danger ? 'danger' : 'ghost'} disabled={a.disabled ?? false} onClick={() => onAction(a.id)}>
+        <Button key={a.id} icon={a.icon} variant={a.danger ? 'danger' : a.special ? 'secondary' : 'ghost'} disabled={a.disabled ?? false} onClick={() => onAction(a.id)}>
           {a.label}
         </Button>
       ))}

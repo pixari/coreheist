@@ -162,7 +162,7 @@ export class BoardScene {
     if (next.top === was.top && next.bottom === was.bottom && next.left === was.left && next.right === was.right) return;
     this.#insets = next;
     this.#dirty = true;
-    this.#fit();
+    this.#refit();
   }
 
   resize(w: number, h: number): void {
@@ -277,6 +277,37 @@ export class BoardScene {
     const s = box(far);
     this.#camera.setViewOffset(w, h, (right - left) / 2 + (s.l + s.r) / 2, (bottom - top) / 2 - (s.t + s.b) / 2, w, h);
     this.#controls.update();
+    this.#fitted = { sp: this.#spherical(), target: this.#controls.target.clone() };
+  }
+
+  /** Where #fit last put the camera, around its target: the person's turns, tilts and zooms are measured from it. */
+  #fitted: { readonly sp: THREE.Spherical; readonly target: THREE.Vector3 } | null = null;
+
+  #spherical(): THREE.Spherical {
+    return new THREE.Spherical().setFromVector3(this.#camera.position.clone().sub(this.#controls.target));
+  }
+
+  /**
+   * Frames the board again for new insets, keeping what the person did to the camera: the turn, the
+   * tilt, the zoom and the pan they gave it stay on top of the new framing. A bar that grows or a card
+   * that is picked never throws the board back to the starting view.
+   */
+  #refit(): void {
+    const was = this.#fitted;
+    const sp = this.#spherical();
+    const pan = this.#controls.target.clone();
+    this.#fit();
+    const now = this.#fitted;
+    if (!was || !now || now === was) return;
+    const radius = THREE.MathUtils.clamp(now.sp.radius * (sp.radius / was.sp.radius), this.#controls.minDistance, this.#controls.maxDistance);
+    const phi = THREE.MathUtils.clamp(now.sp.phi + sp.phi - was.sp.phi, 0.15, this.#controls.maxPolarAngle);
+    const kept = new THREE.Spherical(radius, phi, now.sp.theta + sp.theta - was.sp.theta);
+    kept.makeSafe();
+    const target = this.#controls.target.copy(now.target).add(pan.sub(was.target));
+    this.#camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(kept));
+    this.#camera.lookAt(target);
+    this.#controls.update();
+    this.#fitted = { sp: now.sp, target: now.target };
   }
 
   #ownBaseX = -1;
