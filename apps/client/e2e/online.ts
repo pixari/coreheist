@@ -15,7 +15,7 @@ const fail = (msg: string): never => {
   throw new Error(msg);
 };
 const PORT = 4175;
-const http = serve({ staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: undefined });
+const http = serve({ staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: 'e2e' });
 const matches = await attachMatches(http, { turnSeconds: 4 });
 await new Promise<void>((r) => http.listen(PORT, r));
 const browser = await chromium.launch();
@@ -36,6 +36,20 @@ try {
     // The production server sends a strict content security policy: nothing the game needs may break it.
     p.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   }
+  // A visitor on a phone reads about the beta and sends feedback, which lands with the notes.
+  await guest.goto(`http://localhost:${PORT}/`);
+  await guest.tap('#about-btn', { timeout: 20_000 });
+  await guest.tap('#about-feedback');
+  await guest.tap('#feedback [data-mood="4"]');
+  const words = `e2e feedback ${Date.now()}`;
+  await guest.fill('#feedback-text', words);
+  await guest.tap('#feedback-send');
+  await guest.waitForSelector('#feedback [role="status"]', { timeout: 5000 });
+  const notes = await (await fetch(`http://localhost:${PORT}/api/notes`, { headers: { authorization: 'Bearer e2e' } })).text();
+  const line = notes.split('\n').find((l) => l.includes(words)) ?? fail('the feedback is not in the notes');
+  const kept = JSON.parse(line) as { kind?: string; mood?: number };
+  if (kept.kind !== 'feedback' || kept.mood !== 4) fail(`the feedback was kept wrong: ${line}`);
+
   await host.goto(`http://localhost:${PORT}/`);
   await host.click('#mode-friend', { timeout: 20_000 });
   await host.click('#start');

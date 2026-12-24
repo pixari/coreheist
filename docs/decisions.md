@@ -24,3 +24,4 @@
 | 2026-12-19 | Page analytics with the owner's self-hosted Umami (analytics.pixari.dev), production builds only, counted only on coreheist.com | Owner's request; Umami sets no cookies; the CSP allows only that origin |
 | 2026-12-24 | After the visual pass: accounts with match history, then Elo, then matchmaking | Owner approved the order; matchmaking without players only makes people wait |
 | 2026-12-24 | Accounts plan approved; public names are made by the game, not typed by the player | Nothing to moderate; free nicknames can be added later |
+| 2026-12-24 | The site says it is a beta and asks for feedback, with a form on the site itself. Proposed with it, for the owner to confirm in the pull request: no landing page before the menu, no contact field, and the about page says that matches are recorded | Owner: the site must be complete too, say it is a beta and ask for feedback with a nice form |
