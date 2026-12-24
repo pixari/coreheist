@@ -74,6 +74,20 @@ export class BoardScene {
     canvas.addEventListener('wheel', (e) => this.#wheel(e), { passive: false });
     // Touch: one finger rotates, two fingers pinch to zoom and drag to pan. A tap is handled by the client.
     this.#controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    // The controls' zoom is off so the wheel zooms only through wheel(), but a pinch needs it: it is
+    // on while fingers are down. (Off, OrbitControls ignored the pinch on phones.)
+    const fingers = new Set<number>();
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      fingers.add(e.pointerId);
+      this.#controls.enableZoom = true;
+    });
+    const lift = (e: PointerEvent): void => {
+      fingers.delete(e.pointerId);
+      if (fingers.size === 0) this.#controls.enableZoom = false;
+    };
+    canvas.addEventListener('pointerup', lift);
+    canvas.addEventListener('pointercancel', lift);
 
     this.#stage = theme.stage(this.#scene, this.renderer, this.#camera);
     this.#scene.add(this.#board, this.#overlay);
@@ -85,6 +99,11 @@ export class BoardScene {
   async init(): Promise<void> {
     await this.renderer.init();
     this.renderer.setAnimationLoop((t) => this.#frame(t));
+  }
+
+  /** How far the camera is from what it looks at: smaller is closer (zoomed in). */
+  get distance(): number {
+    return this.#camera.position.distanceTo(this.#controls.target);
   }
 
   get backend(): string {
