@@ -26,7 +26,7 @@ export type Moment =
   | { readonly at: number; readonly do: 'core'; readonly owner: Side; readonly what: 'taken' | 'dropped' | 'home' | 'passed' }
   | { readonly at: number; readonly do: 'end'; readonly winner: Side | null };
 
-const LANDS = Math.round(ACTION_MS.strike * IMPACT);
+export const IMPACT_MS = Math.round(ACTION_MS.strike * IMPACT);
 
 /** The moments of `events`, and how long until the next batch may start. */
 export function timeline(events: readonly GameEvent[]): { readonly moments: readonly Moment[]; readonly ms: number } {
@@ -46,13 +46,13 @@ export function timeline(events: readonly GameEvent[]): { readonly moments: read
       }
       case 'attacked':
         out.push({ at: t, do: 'strike', unit: e.unit, target: e.target });
-        landed = t + LANDS;
+        landed = t + IMPACT_MS;
         out.push({ at: landed, do: 'hurt', unit: e.target, by: e.unit, damage: e.damage, surprise: e.surprise });
         t += ACTION_MS.strike;
         break;
       case 'shoved':
         out.push({ at: t, do: 'shove', unit: e.unit, target: e.target });
-        landed = t + LANDS;
+        landed = t + IMPACT_MS;
         out.push({ at: landed, do: 'drag', unit: e.target, to: e.to, by: e.unit, rope: false });
         t += ACTION_MS.shove;
         break;
