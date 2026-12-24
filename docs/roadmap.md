@@ -41,3 +41,11 @@ Goal: two people play a match by link, with the server deciding everything. No a
 4. `invite-kit`: deploy, a short how-to-play, and counters for the gate (matches started, finished, players who play a second match).
 
 The bot stays for practice and for the simulator. Before inviting people, bots play through the real server as emulated players (two clients per match, many matches at once): they check fog leaks, reconnects and the 30-second turn timer. Only real people can say whether it is fun.
+
+## Phase 4, in order
+
+Agreed with the owner on 2026-12-24. It starts when the visual pass (zoom, graphics, sound) is finished.
+
+1. `accounts`: random ID and password, no email, optional passkey, match history. Plan: `openspec/changes/accounts`.
+2. `rating`: Elo from 1000, on online matches.
+3. `matchmaking`: when the first real players are invited, with the bot when nobody is found.
