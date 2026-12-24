@@ -133,7 +133,7 @@ export const alarmColour = uniform(new THREE.Vector3(1, 0.05, 0.1));
 /** Strength of the painted light: lower at night. */
 export const lampPower = uniform(1);
 /** How dark the unseen part is drawn. */
-export const veil = uniform(0.4);
+export const veil = uniform(0.58);
 /** Two moving lights without real lights: explosions, the core. xyz place, w reach. */
 export const flashes = [0, 1].map(() => ({ at: uniform(new THREE.Vector4(0, 0, 0, 1)), colour: uniform(new THREE.Vector3()) }));
 

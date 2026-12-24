@@ -47,7 +47,7 @@ export function makeStage(scene: THREE.Scene, renderer: THREE.WebGPURenderer, ca
       key.color.set(on ? 0x5f7dff : 0xe8eeff);
       shine.value = on ? 0.5 : 1;
       lampPower.value = on ? 0.6 : 1;
-      veil.value = on ? 0.26 : 0.4;
+      veil.value = on ? 0.36 : 0.58;
     },
     setGlow(on) {
       pipeline.outputNode = on ? rich : plain;
