@@ -60,7 +60,7 @@ try {
     await guest.tap('#end-turn');
   }
   await waitFor('the other side to get the turn', async () => !!(await view(second))?.turn.own);
-  const clock = await second.textContent('#clock');
+  const clock = await second.textContent('#end-turn');
   if (!clock || !/\d+s/.test(clock)) fail(`no turn clock shown (${clock})`);
 
   // Nobody plays now: the 4-second test clock hands the turn back.

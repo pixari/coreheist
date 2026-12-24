@@ -10,6 +10,13 @@ import { MatchSettings } from './setup/MatchSettings.tsx';
 import { Rules } from './rules/Rules.tsx';
 import { Lobby } from './lobby/Lobby.tsx';
 import { Result } from './result/Result.tsx';
+import { createMatch, view } from '@coreheist/rules';
+import type { MatchState, MatchView } from '@coreheist/rules';
+import { canAct, IDLE, previewAt } from '../match/input.ts';
+import type { InputState } from '../match/input.ts';
+import { coach } from '../match/coach.ts';
+import { MatchScreen } from './match/MatchScreen.tsx';
+import type { HudState, MatchActions, MatchClock, MatchSheet } from './match/MatchScreen.tsx';
 
 /** The screens outside the match, with fixed data. Each one fills the phone viewport. */
 const meta: Meta = { title: 'Screens', parameters: { layout: 'fullscreen' } };
@@ -69,3 +76,73 @@ export const ResultDefeat: Story = {
 export const ResultDraw: Story = {
   render: () => <Result outcome="draw" sentence="Draw: the turns ran out." turn={16} limit={16} where="on this device" online={false} onDone={none} />,
 };
+
+// ---------------------------------------------------------------- the match screen (over an empty board)
+
+/** A small open map, the person's turn 3, a runner next to an enemy runner. */
+function matchView(edit: (s: MatchState) => void = () => undefined): MatchView {
+  const s = createMatch({
+    seed: 1,
+    map: [
+      '.................', '.................', '.................', '.................',
+      '.A.............B.', '.A....a...b....B.', '.A.............B.',
+      '.................', '.................', '.................', '.................',
+    ],
+    squads: [['runner', 'scout', 'guard'], ['runner', 'scout', 'guard']],
+    decks: [CHOICES.deck, CHOICES.deck],
+  });
+  s.first = 1;
+  s.turnNumber = [3, 3];
+  s.hands[0] = ['sprint', 'scan', 'decoy', 'aim', 'hook'];
+  const [r, sc, g, er] = s.units;
+  if (r && sc && g && er) {
+    r.pos = { x: 4, y: 5 };
+    sc.pos = { x: 3, y: 2 };
+    g.pos = { x: 1, y: 5 };
+    er.pos = { x: 5, y: 5 };
+  }
+  edit(s);
+  return view(s, 0);
+}
+
+const ACTIONS: MatchActions = {
+  unit: none, card: none, action: none, decoyLook: none, endTurn: none, closeSummary: none, rules: none, leave: none,
+  saveNote: () => Promise.resolve(true), layout: none,
+};
+const NO_CLOCK: MatchClock = { seconds: null, note: null };
+
+function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, touch = true }: {
+  readonly v: MatchView; readonly input?: InputState; readonly clock?: MatchClock; readonly summary?: HudState['summary']; readonly sheet?: MatchSheet; readonly touch?: boolean;
+}) {
+  const allDone = !!v.turn.own && !v.units.some((u) => canAct(v, u));
+  const hud: HudState = {
+    view: v, input, coach: coach(v, input, touch, allDone), allDone, summary,
+    log: ['Your Runner moved.', 'The bot\'s Guardian attacked your Scout: −1.', 'Your Scout marked the enemy Runner.'],
+    info: 'Renderer: WebGPU · build story',
+  };
+  return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" {...(sheet ? { sheet } : {})} />;
+}
+
+const selected = (v: MatchView): InputState => ({ ...IDLE, selected: v.units[0]?.id ?? null });
+const withPreview = (v: MatchView, at: { x: number; y: number }): InputState => {
+  const s = selected(v);
+  return { ...s, preview: previewAt(v, s, at) };
+};
+
+export const MatchYourTurn: Story = { render: () => <MatchDemo v={matchView()} /> };
+export const MatchUnitSelected: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={selected(v)} />; } };
+export const MatchMovePreview: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={withPreview(v, { x: 4, y: 7 })} />; } };
+export const MatchAttackPreview: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={withPreview(v, { x: 5, y: 5 })} />; } };
+export const MatchCardTarget: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={{ ...IDLE, card: 'decoy', decoyLook: 'scout' }} />; } };
+export const MatchCoreStolen: Story = {
+  render: () => <MatchDemo v={matchView((s) => { const er = s.units[3]; if (er) { er.carrying = true; s.cores[0] = { at: 'unit', unit: er.id }; } })} />,
+};
+export const MatchTheirTurnOnline: Story = {
+  render: () => <MatchDemo v={matchView((s) => { s.turn = { ...s.turn, side: 1 }; })} clock={{ seconds: null, note: 'Opponent: 21s' }} />,
+};
+export const MatchLastSeconds: Story = { render: () => <MatchDemo v={matchView()} clock={{ seconds: 7, note: null }} /> };
+export const MatchOpponentSummary: Story = {
+  render: () => <MatchDemo v={matchView()} summary={{ title: "Bot's turn", lines: ['Its Guardian moved out of sight.', 'Its Runner attacked your Scout: −1.'] }} />,
+};
+export const MatchMenu: Story = { render: () => <MatchDemo v={matchView()} sheet="menu" /> };
+export const MatchNote: Story = { render: () => <MatchDemo v={matchView()} sheet="note" /> };

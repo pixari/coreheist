@@ -2,7 +2,7 @@
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--layer-sheet);
   padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, var(--colour-surface-raised), var(--colour-surface));
+  background: linear-gradient(180deg, #151a23, #0b0e13);
   border-top: 1px solid var(--tone); box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
   border-radius: 20px 20px 0 0; max-height: 80vh; overflow: auto;
   animation: rise var(--motion-slow) var(--ease-out);

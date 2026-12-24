@@ -169,6 +169,8 @@ export const RULES_TEXT: readonly { readonly title: string; readonly lines: read
     title: 'Your turn',
     lines: [
       'Each unit may move and then attack or pass the core. Select another unit to finish the current one.',
+      'On a phone the first tap on a tile or an enemy shows the path or the attack (damage and health left); tap again to do it.',
+      'Red-tinted tiles are where the enemies you see can strike next turn.',
       'One card per turn. You draw one card each turn and may hold five.',
       'Attacks hit an adjacent enemy for 1, +1 if the enemy did not see your unit at the start of your turn (surprise).',
       'A downed unit skips one turn and comes back at base. From turn 10 on, downed units do not come back.',

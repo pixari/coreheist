@@ -1,7 +1,8 @@
 import { createMatch, moveOptions, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { describe, expect, it } from 'vitest';
-import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, returnRule, specialTargets } from '../src/match/input.ts';
+import { canAct, cardTargets, clickCard, clickSquad, clickTile, highlights, IDLE, previewAt, returnRule, specialTargets } from '../src/match/input.ts';
+import { coach } from '../src/match/coach.ts';
 
 const OPEN = [
   '.................', '.................', '.................', '.................',
@@ -182,5 +183,70 @@ describe('input', () => {
     expect(specialTargets(v(), u, 'mark')).toEqual([]);
     const o = clickTile(v(), { ...IDLE, selected: g.id, special: 'shove' }, { x: 5, y: 4 });
     expect(o.intent).toEqual({ type: 'shove', unit: g.id, target: enemy.id });
+  });
+
+  it('on touch, the first tap on a destination shows the path and the second one moves', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const touch = { confirm: true };
+    const sel = clickTile(v(), IDLE, r.pos!, touch).state;
+    const first = clickTile(v(), sel, { x: 4, y: 7 }, touch);
+    expect(first.intent).toBeUndefined();
+    expect(first.state.preview).toMatchObject({ kind: 'move', at: { x: 4, y: 7 } });
+    const h = highlights(v(), first.state);
+    expect(h.path.at(-1)).toEqual({ x: 4, y: 7 });
+    expect(h.threat.length).toBeGreaterThan(0);
+    expect(coach(v(), first.state, true, false).text).toMatch(/^Tap again to move here \(2 steps\)/);
+    // Another tile moves the preview there instead of acting.
+    const other = clickTile(v(), first.state, { x: 4, y: 3 }, touch);
+    expect(other.intent).toBeUndefined();
+    expect(other.state.preview?.at).toEqual({ x: 4, y: 3 });
+    const second = clickTile(v(), first.state, { x: 4, y: 7 }, touch);
+    expect(second.intent).toEqual({ type: 'move', unit: r.id, to: { x: 4, y: 7 } });
+    expect(second.state.preview).toBeNull();
+  });
+
+  it('previews an attack with its damage and what is left, then strikes on the second tap', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const enemy = s.units[3]!;
+    const sel = clickTile(v(), IDLE, r.pos!).state;
+    const p = previewAt(v(), sel, enemy.pos!);
+    expect(p).toMatchObject({ kind: 'attack', target: enemy.id, via: null });
+    if (p?.kind !== 'attack') throw new Error('no attack preview');
+    expect(p.forecast.hpLeft).toBe(Math.max(0, enemy.hp - p.forecast.damage));
+    const first = clickTile(v(), sel, enemy.pos!, { confirm: true });
+    expect(first.intent).toBeUndefined();
+    expect(highlights(v(), first.state).aim).toEqual(enemy.pos);
+    expect(coach(v(), first.state, true, false).text).toContain(`attack the enemy Runner: −${p.forecast.damage}`);
+    expect(clickTile(v(), first.state, enemy.pos!, { confirm: true }).intent).toEqual({ type: 'attack', unit: r.id, target: enemy.id });
+  });
+
+  it('a mouse click acts at once, and no preview is offered for a unit that cannot act', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    const sel = clickTile(v(), IDLE, r.pos!).state;
+    expect(clickTile(v(), sel, { x: 4, y: 7 }).intent?.type).toBe('move');
+    expect(previewAt(v(), { ...sel, card: 'scan' }, { x: 4, y: 7 })).toBeNull();
+    s.turn = { ...s.turn, side: 1 };
+    expect(previewAt(v(), sel, { x: 4, y: 7 })).toBeNull();
+  });
+
+  it('coaches what matters most: the stolen core, then an ended turn', () => {
+    const { s, v } = setup();
+    expect(coach(v(), IDLE, true, true).text).toBe('Every unit has acted. Tap End turn.');
+    s.units[3]!.carrying = true;
+    s.cores[0] = { at: 'unit', unit: s.units[3]!.id };
+    expect(coach(v(), IDLE, true, true)).toMatchObject({ tone: 'danger' });
+  });
+
+  it('words the coach line for a mouse: click, and keys', () => {
+    const { s, v } = setup();
+    const r = s.units[0]!;
+    expect(coach(v(), IDLE, false, false).text).toContain('Select a unit (1 2 3)');
+    const sel = clickTile(v(), IDLE, r.pos!).state;
+    const hover = { ...sel, preview: previewAt(v(), sel, { x: 4, y: 7 }) };
+    expect(coach(v(), hover, false, false).text).toMatch(/^Click to move here/);
+    expect(coach(v(), IDLE, false, true).text).toBe('Every unit has acted. End the turn (E).');
   });
 });

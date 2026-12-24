@@ -138,6 +138,29 @@ const reachGeo = once(() => new THREE.RingGeometry(0.4, 0.47, 4, 1, Math.PI / 4)
 const lastKnownGeo = once(() => new THREE.RingGeometry(0.28, 0.34, 6).rotateX(-Math.PI / 2));
 const exposedGeo = once(() => new THREE.TorusGeometry(0.48, 0.035, 8, 32).rotateX(Math.PI / 2));
 const selectedGeo = once(() => new THREE.RingGeometry(0.5, 0.56, 40).rotateX(-Math.PI / 2));
+const stepGeo = once(() => new THREE.CircleGeometry(0.09, 16).rotateX(-Math.PI / 2));
+const destinationGeo = once(() => new THREE.RingGeometry(0.3, 0.37, 32).rotateX(-Math.PI / 2));
+const aimRingGeo = once(() => new THREE.RingGeometry(0.42, 0.47, 40).rotateX(-Math.PI / 2));
+/** The reticle's four ticks: a cross broken in the middle. */
+const aimTicksGeo = once(() => {
+  const parts = [[0, 0.58], [0, -0.58], [0.58, 0], [-0.58, 0]].map(([x, z]) => {
+    const g = new THREE.PlaneGeometry(x === 0 ? 0.035 : 0.24, x === 0 ? 0.24 : 0.035).rotateX(-Math.PI / 2);
+    return g.translate(x as number, 0, z as number);
+  });
+  return mergeFlat(parts);
+});
+
+/** Joins flat geometries without indices into one, so a mark is one draw call. */
+function mergeFlat(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (const p of parts) {
+    const g = p.index ? p.toNonIndexed() : p;
+    pos.push(...(g.getAttribute('position').array as Float32Array));
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return out;
+}
 const fogGeo = once(() => new THREE.BoxGeometry(1, 0.04, 1));
 const mineGeo = once(() => new THREE.CylinderGeometry(0.18, 0.22, 0.06, 16).translate(0, 0.03, 0));
 const mineLight = once(() => new THREE.SphereGeometry(0.05, 10, 8).translate(0, 0.07, 0));
@@ -183,7 +206,9 @@ const bodyMat = keyed((spec: string) => {
 const fogMat = once(() => new THREE.MeshBasicMaterial({ color: 0x020305, transparent: true, opacity: 0.84, depthWrite: false }));
 const smokeMat = once(() => new THREE.MeshStandardMaterial({ color: 0x8a96a3, transparent: true, opacity: 0.55, depthWrite: false }));
 /** Materials that pulse together: goal tiles, exposed rings. */
-const pulsing = once(() => [light(`${VAULT.goal}/1.6/0.5/0`), light(`${VAULT.flash}/2/0.9/0`)] as const);
+const pulsing = once(() => [
+  light(`${VAULT.goal}/1.6/0.5/0`), light(`${VAULT.flash}/2/0.9/0`), light(`${VAULT.move}/2.4/0.95/0`), light(`${VAULT.attack}/2.4/0.95/0`),
+] as const);
 /** Painted lamp light: dimmer at night. */
 const lampMat = once(() => light(`${VAULT.lamp}/1/0.4/1`));
 
@@ -358,6 +383,8 @@ export const vaultTheme: Theme = {
   mark(kind: MarkKind) {
     if (kind === 'hover') return new THREE.Mesh(flatPlane(0.96), light(`${0xffffff}/1/0.18/0`));
     if (kind === 'goal') return new THREE.Mesh(flatPlane(0.86), pulsing()[0]);
+    if (kind === 'threat') return new THREE.Mesh(flatPlane(0.98), light(`${VAULT.attack}/1/0.1/0`));
+    if (kind === 'step') return new THREE.Mesh(stepGeo(), light(`${VAULT.move}/2.2/1/0`));
     const c = VAULT[kind];
     const g = new THREE.Group();
     g.add(new THREE.Mesh(flatPlane(0.86), light(`${c}/1/0.22/0`)), new THREE.LineSegments(flatEdges(), lineMat(`${c}/1.8`)));
@@ -371,6 +398,13 @@ export const vaultTheme: Theme = {
       const m = new THREE.Mesh(exposedGeo(), pulsing()[1]);
       m.position.y = 0.05;
       return m;
+    }
+    if (kind === 'destination') return new THREE.Mesh(destinationGeo(), pulsing()[2]);
+    if (kind === 'aim') {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(aimRingGeo(), pulsing()[3]), new THREE.Mesh(aimTicksGeo(), light(`${VAULT.attack}/2.4/1/0`)));
+      g.position.y = 0.04;
+      return g;
     }
     return new THREE.Mesh(selectedGeo(), light(`${0xffffff}/1.6/0.95/0`));
   },
@@ -398,8 +432,11 @@ export const vaultTheme: Theme = {
   },
 
   tick(t) {
-    const [goal, flash] = pulsing();
+    const [goal, flash, destination, aim] = pulsing();
     goal.opacity = 0.35 + 0.25 * Math.sin(t / 220);
     flash.opacity = 0.6 + 0.35 * Math.sin(t / 220);
+    // The previewed move and attack beat faster: they wait for the second tap.
+    destination.opacity = 0.65 + 0.3 * Math.sin(t / 140);
+    aim.opacity = 0.65 + 0.3 * Math.sin(t / 140);
   },
 };

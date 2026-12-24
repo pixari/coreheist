@@ -105,10 +105,17 @@ desktop sizes.
 
 ## How the screens are wired
 
-- `app/main.ts` is the controller: it owns the session, the bot's timer, the board and the old match
-  HUD, and writes signals in a `ShellModel` (the route, the choices, the lobby, the ending, a toast).
+- `app/main.ts` is the controller: it owns the session, the bot's timer and the board, and writes
+  signals in a `ShellModel` (the route, the choices, the lobby, the ending, a toast, and during a
+  match the `hud` and the `clock`).
 - `app/Shell.tsx` reads those signals and draws the screen of the route. Screens get plain props and
   callbacks; they never reach the session or the board. `ShellActions` is what they can ask for.
+- The match screen (`screens/match/MatchScreen.tsx`) draws the `hud` signal: the view, the input
+  state, the coach line (`match/coach.ts`, pure and tested) and the opponent's summary. Its
+  `MatchActions` are the only way back to the controller; `layout` reports where the top bar ends and
+  the squad starts, so the controller frames the board between them.
+- Input is pure (`match/input.ts`): `clickTile(view, state, tile, { confirm })` returns the next state
+  and the intent to send. With `confirm` (touch) a first tap returns a `preview` instead of acting.
 - Behind a screen the board shows the chosen map as a still backdrop (`scene.backdrop`): it is drawn
   only after it changes, so a phone's battery and a slow machine's main thread are spared.
 - A new screen is a folder in `screens/` with its component, its `.module.css`, stories in
@@ -137,6 +144,7 @@ desktop sizes.
 4. **Match on the phone:** the thumb-zone layout, the two-tap move with a path preview, the attack
    preview, card targets on the board, the threat zone, the turn track.
 5. **Match on the desktop:** the same parts in a wide layout.
-6. **Clean-up:** the prototype modules (`dom.ts`, `hud.ts`, `panels.ts`, `style.css`) are deleted.
+6. **Clean-up:** what is left of the prototype (the old HUD modules went with step 4; `style.css`
+   keeps only the page under the screens) and a last pass on the layer rules.
 
 Each step keeps the e2e match green and is played by the owner before the next one starts.

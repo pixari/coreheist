@@ -5,10 +5,18 @@ import type { ClassId, Tile } from '@coreheist/rules';
 export type Team = 'own' | 'enemy';
 
 /** Flat marks on a tile, drawn just above its top. */
-export type MarkKind = 'move' | 'leap' | 'attack' | 'pass' | 'target' | 'goal' | 'hover';
+export type MarkKind = 'move' | 'leap' | 'attack' | 'pass' | 'target' | 'goal' | 'hover'
+  /** Where a seen enemy could strike next turn: a faint warning tint. */
+  | 'threat'
+  /** One step of the previewed path. */
+  | 'step';
 
 /** Rings around a tile or a piece. */
-export type RingKind = 'reach' | 'lastKnown' | 'exposed' | 'selected';
+export type RingKind = 'reach' | 'lastKnown' | 'exposed' | 'selected'
+  /** The end of the previewed move: tap again to go. */
+  | 'destination'
+  /** The enemy the previewed attack hits. */
+  | 'aim';
 
 /** What the board needs to draw a match after `Theme.stage` set the scene up. */
 export interface Stage {

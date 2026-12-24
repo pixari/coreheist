@@ -70,7 +70,7 @@ try {
   await page.click('#menu-btn');
   await page.click('#note-btn');
   await page.fill('#note-text', 'smoke test remark');
-  await page.click('#remark .primary');
+  await page.click('#remark-save');
   await page.waitForFunction(() => (localStorage.getItem('coreheist.notes') ?? '').includes('smoke test remark'), undefined, { timeout: 5000 });
   // The camera turns with the keyboard and with a mouse or trackpad drag.
   const board = page.locator('#board');
@@ -125,7 +125,7 @@ try {
   // It also goes away by itself, so it may be gone before the tap lands.
   if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
   const size = phone.viewportSize() ?? fail('no viewport');
-  for (const sel of ['#end-turn', '#menu-btn', '#hand .card', '#squad .unit']) {
+  for (const sel of ['#end-turn', '#menu-btn', '#hand button', '#squad button']) {
     const box = (await phone.locator(sel).first().boundingBox()) ?? fail(`${sel} is not shown on a phone`);
     if (box.x < 0 || box.y < 0 || box.x + box.width > size.width + 1 || box.y + box.height > size.height + 1) fail(`${sel} is off screen on a phone`);
   }
@@ -141,6 +141,12 @@ try {
     // The turn summary can appear a moment after the turn starts and cover the board: close it.
     if (await phone.locator('#summary').isVisible()) await phone.locator('#summary').tap({ timeout: 1000 }).catch(() => undefined);
     await tapTile(at.x, at.y);
+    // The first tap on a destination shows the path; the second one moves.
+    await tapTile(at.x + dx, at.y + dy);
+    const shown = (await phone.textContent('#hint')) ?? '';
+    if (!shown.includes('Tap again')) { await tapTile(at.x, at.y); continue; }
+    const still = (await pview()).units.find((x) => x.id === unit.id)?.pos;
+    if (still && (still.x !== at.x || still.y !== at.y)) fail('one tap moved the unit: it should only show the path');
     await tapTile(at.x + dx, at.y + dy);
     const now = (await pview()).units.find((x) => x.id === unit.id)?.pos;
     if (now && (now.x !== at.x || now.y !== at.y)) { tapped = true; break; }
@@ -150,7 +156,7 @@ try {
   await phone.tap('#end-turn');
   for (let i = 0; i < 200 && !(await pview()).turn.own && !(await pview()).result; i++) await phone.waitForTimeout(200);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
-  console.log('smoke ok on a phone: tapped a move and ended the turn');
+  console.log('smoke ok on a phone: previewed and confirmed a move by two taps, ended the turn');
 } finally {
   await browser.close();
   await new Promise<void>((r) => server.httpServer.close(() => r()));
