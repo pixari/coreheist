@@ -128,6 +128,13 @@ desktop sizes.
 - Timing comes from the board's own numbers (`board/moments.ts`), passed in by `app`, since `match` may not import `board`.
 - Effects and Music are separate switches, remembered on the device; nothing plays before the first tap or key.
 
+## Online duel
+
+- Names are call signs from the shared lists in `@coreheist/rules` (`callsign`, `isCallsign`); no screen takes typed names, and the server drops anything the lists do not make.
+- Quick signals travel as ids (`SIGNAL_IDS`); `match/text.ts` words them.
+- The face-off and the turn banner live in `screens/match/Overture.tsx`; `HudState.intro` says when to show the face-off.
+- A rematch keeps the room: `OnlineSession` raises `restarted()` on the new match's first view, and `app` resets everything that belonged to the last match.
+
 ## Phone rules
 
 Every screen is checked against these on a small phone (iPhone SE, 375 × 667), a large one and a
