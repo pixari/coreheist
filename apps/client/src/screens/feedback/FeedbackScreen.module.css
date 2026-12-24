@@ -28,7 +28,7 @@
 
 /* 16 px: with less, an iPhone zooms the page in when the field gets the focus. */
 .message {
-  width: 100%; resize: none; padding: var(--space-3); font: 400 16px/1.45 var(--font-text); color: var(--colour-text);
+  width: 100%; box-sizing: border-box; resize: none; padding: var(--space-3); font: 400 16px/1.45 var(--font-text); color: var(--colour-text);
   background: var(--colour-surface); border: 1px solid var(--colour-edge); border-radius: 0;
 }
 .message::placeholder { color: var(--colour-text-dim); }
