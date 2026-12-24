@@ -79,7 +79,8 @@ describe('screens', () => {
 
   it('lobby: shows the link to send and copies it', () => {
     const onCopy = vi.fn();
-    render(<Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=abc', seats: 1, map: 'Alpha', night: false }} onCancel={none} onCopy={onCopy} />);
+    render(<Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=abc', seats: 1, map: 'Alpha', night: false, you: 'Silent Fox 27', opponent: null, ready: { you: true, them: false } }} onCancel={none} onCopy={onCopy} />);
+    expect(screen.getByRole('group', { name: /Silent Fox 27 versus/ })).toBeTruthy();
     expect((document.querySelector('#lobby .link') as HTMLInputElement).value).toContain('?match=abc');
     fireEvent.click(screen.getByRole('button', { name: /Copy link/ }));
     expect(onCopy).toHaveBeenCalled();

@@ -1,14 +1,17 @@
 import 'virtual:tokens.css';
 import '../ui/fonts.ts';
 import { h, render } from 'preact';
+import { callsign, CALLSIGN_COUNT, isCallsign } from '@coreheist/rules';
 import type { Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
 import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, previewAt } from '../match/input.ts';
 import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
 import { cuesFor, intensityOf } from '../match/sounds.ts';
+import { matchStats } from '../match/stats.ts';
 import { IMPACT_MS, STEP_MS } from '../board/moments.ts';
 import { Audio } from '../platform/audio.ts';
+import { buzz } from '../platform/haptics.ts';
 import type { SoundSettings } from '../platform/audio.ts';
 import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
@@ -18,7 +21,7 @@ import { effect, signal } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
-import { describe, Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
+import { describe, Names, opponent, outcome, resultText, setOpponent, SIGNAL_TEXT, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
@@ -32,11 +35,16 @@ import { createRouter } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
 import type { Ending, ShellActions, ShellModel } from './Shell.tsx';
+import type { Duel } from '../screens/result/Result.tsx';
 import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchScreen.tsx';
 
 const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
 const SOUND_KEY = 'coreheist.sound';
+const CALLSIGN_KEY = 'coreheist.callsign';
+const SIGNALS_MUTED_KEY = 'coreheist.signalsMuted';
+/** How long a quick signal stays under the top bar, in ms. */
+const SIGNAL_MS = 3500;
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const canvas = $('board') as HTMLCanvasElement;
@@ -67,11 +75,14 @@ let store: NoteStore = localStore(browserStorage());
 // ---------------------------------------------------------------- screens
 
 const joinParam = new URLSearchParams(location.search).get('match');
+/** Who sent the invite: shown only if it is a call sign the shared list makes. */
+const fromParam = new URLSearchParams(location.search).get('from');
 const model: ShellModel = {
   router: createRouter(window.history, window),
   choices: signal<Choices>(parseChoices(readJson(CHOICES_KEY)) ?? randomChoices(rng)),
   mode: signal<Mode>('bot'),
   invite: signal<string | null>(joinParam),
+  inviter: signal<string | null>(joinParam && isCallsign(fromParam) ? fromParam : null),
   lobby: signal<LobbyState>({ phase: 'connecting', joining: false }),
   ending: signal<Ending | null>(null),
   toast: signal<string | null>(null),
@@ -81,9 +92,17 @@ const model: ShellModel = {
   hud: signal<HudState | null>(null),
   clock: signal<MatchClock>({ seconds: null, note: null }),
   sound: signal<SoundSettings>(parseSound(readJson(SOUND_KEY))),
+  duel: signal<Duel | null>(null),
+  callsign: signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY))),
 };
 const { router } = model;
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
+effect(() => writeJson(CALLSIGN_KEY, model.callsign.value));
+
+/** A fresh call sign, from the shared list. */
+function newCallsign(): string {
+  return callsign(Math.floor(Math.random() * CALLSIGN_COUNT));
+}
 
 // ---------------------------------------------------------------- sound
 
@@ -104,13 +123,60 @@ document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('#app button')) audio.play('tap');
 }, { capture: true });
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+/** The opponent's quick signals are muted on this device. */
+let signalsMuted = readJson(SIGNALS_MUTED_KEY) === true;
+/** When the last quick signal that was heard came. */
+let signalHeard = 0;
+let signalTimer: number | null = null;
+
+/** The quick signal to show now, if any; plays the opponent's once and redraws when it should go. */
+function signals(): HudState['signals'] {
+  if (!(session instanceof OnlineSession) || session.side === null) return null;
+  const sig = session.signal;
+  const mine = !!sig && sig.side === session.side;
+  const live = !!sig && Date.now() - sig.at < SIGNAL_MS && (mine || !signalsMuted);
+  if (sig && live && sig.at !== signalHeard) {
+    signalHeard = sig.at;
+    if (!mine) {
+      audio.play('signal');
+      buzz('signal', model.sound.value.effects);
+    }
+    if (signalTimer !== null) clearTimeout(signalTimer);
+    signalTimer = window.setTimeout(() => { signalTimer = null; refresh(); }, SIGNAL_MS + 50);
+  }
+  return {
+    shown: sig && live ? { mine, from: mine ? 'You:' : `${opponent.name}:`, text: SIGNAL_TEXT[sig.id], key: sig.at } : null,
+    muted: signalsMuted,
+  };
+}
+
+/** Whether this match's face-off has been shown; a match resumed after a reload skips it. */
+let introSeen = false;
+/** Where the current match is played, in words, for the face-off. */
+let matchWhere = '';
+
+/** Which moment buzzes when several happen at once: the first of these present. */
+const BUZZ_ORDER = ['win', 'lose', 'alarm', 'mine', 'down', 'critical', 'pickup', 'turn'] as const;
+
+/** The tab's own title; while the page is hidden it can call the person back ("Your turn"). */
+const TITLE = document.title;
+function callBack(what: string): void {
+  document.title = `● ${what} · ${TITLE}`;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
+
 /** How many of the view's events have been heard. */
 let heard = 0;
 
 /** Plays what happened since the last look at the view, and sets the soundtrack's tension. */
 function listen(v: MatchView): void {
   if (heard > v.events.length) heard = 0;
-  for (const c of cuesFor(v, v.events.slice(heard), { step: STEP_MS / 1000, impact: IMPACT_MS / 1000 })) audio.play(c.sound, c.delay);
+  const cues = cuesFor(v, v.events.slice(heard), { step: STEP_MS / 1000, impact: IMPACT_MS / 1000 });
+  for (const c of cues) audio.play(c.sound, c.delay);
+  // One buzz per batch, for its strongest moment, and only for what happened now (not a whole log on resume).
+  const strongest = BUZZ_ORDER.find((s) => cues.some((c) => c.sound === s));
+  if (strongest && heard > 0) buzz(strongest, model.sound.value.effects);
+  if (cues.some((c) => c.sound === 'turn') && document.hidden) callBack('Your turn');
   heard = v.events.length;
   audio.intensity = intensityOf(v);
 }
@@ -178,10 +244,11 @@ const actions: ShellActions = {
   share: typeof navigator.share === 'function'
     ? () => {
       const l = model.lobby.value;
-      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: 'Play a match of CoreHeist with me', url: l.link }).catch(() => undefined);
+      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: `${l.you} challenges you to CoreHeist: steal their core, bring it home.`, url: l.link }).catch(() => undefined);
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
+  rematch: (note) => void rematch(note),
   sendFeedback,
   build: BUILD,
   match: matchActions(),
@@ -291,6 +358,17 @@ function closeSummary(): void {
 
 function refresh(): void {
   if (!session) return;
+  if (session instanceof OnlineSession) {
+    setOpponent(true, session.opponentName);
+    model.duel.value = session.result && session.side !== null
+      ? {
+          you: model.callsign.value,
+          them: session.opponentName ?? 'Opponent',
+          open: session.opponentConnected,
+          asked: { you: session.rematch[session.side], them: session.rematch[1 - session.side] === true },
+        }
+      : null;
+  }
   if (session instanceof OnlineSession && !session.started) return drawLobby(session);
   if (session instanceof OnlineSession && !boardReady) {
     boardReady = true;
@@ -311,6 +389,13 @@ function refresh(): void {
     summary: summary(v),
     log: v.events.map((e) => describe(v, e, names)).filter((x): x is string => x !== null).slice(-60),
     info: `Renderer: ${scene.backend} · build ${BUILD}`,
+    players: {
+      you: model.callsign.value,
+      them: session instanceof OnlineSession ? (session.opponentName ?? 'Opponent') : 'Bot',
+      where: session instanceof OnlineSession && session.map ? `${mapName(session.map)} · ${session.modifier === 'night' ? 'Night' : 'Day'}` : matchWhere,
+    },
+    intro: !introSeen && !v.result && Math.max(...v.turn.number) <= 1,
+    signals: signals(),
   };
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
@@ -347,6 +432,17 @@ function matchActions(): MatchActions {
     },
     layout,
     sound: (next) => { model.sound.value = next; },
+    signal: (id) => { if (session instanceof OnlineSession) session.sendSignal(id); },
+    muteSignals: (muted) => {
+      signalsMuted = muted;
+      writeJson(SIGNALS_MUTED_KEY, muted);
+      refresh();
+    },
+    introDone: () => {
+      if (introSeen) return;
+      introSeen = true;
+      refresh();
+    },
   };
 }
 
@@ -404,11 +500,20 @@ function showResult(v: MatchView): void {
   const r = v.result;
   if (!r || model.ending.value) return;
   archive();
-  model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession };
+  model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession, stats: matchStats(v) };
   window.setTimeout(() => { if (model.ending.value && router.route.value.name === 'match') router.replace({ name: 'result' }); }, 900);
 }
 
 /** Leaves the result screen: saves the note if there is one, then a new match or the menu. */
+/** Online: saves the note, then asks the opponent for a rematch in the same room. */
+async function rematch(note: NoteDraft): Promise<void> {
+  if (!(session instanceof OnlineSession)) return;
+  const s = session;
+  const text = note.text?.trim();
+  await saveNote({ kind: 'match', again: true, ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
+  if (session === s) s.askRematch();
+}
+
 async function finish(again: boolean, note: NoteDraft): Promise<void> {
   // Always saved: even an empty note records the match and whether the person played again.
   const text = note.text?.trim();
@@ -430,6 +535,8 @@ function start(c: Choices): void {
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   session = new Session(toConfig(c, rng));
+  matchWhere = `${mapName(c.map)} · ${c.night ? 'Night' : 'Day'}`;
+  introSeen = false;
   input = IDLE;
   names = new Names();
   heard = 0;
@@ -447,6 +554,19 @@ const onlineEvents = {
   refused: (error: string) => { toast(ERRORS[error] ?? error); refresh(); },
   closed: () => {
     if (session instanceof OnlineSession && !session.result) toast('The connection to the match was lost.');
+  },
+  restarted: () => {
+    // Same room, same opponent: everything that belonged to the last match starts over.
+    summarySeen = -1;
+    summaryShown = -1;
+    model.ending.value = null;
+    model.duel.value = null;
+    model.hud.value = null;
+    input = IDLE;
+    names = new Names();
+    heard = 0;
+    introSeen = false;
+    boardReady = false;
   },
 };
 
@@ -475,12 +595,13 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   names = new Names();
   heard = 0;
   boardReady = false;
+  introSeen = false;
   model.lobby.value = { phase: 'connecting', joining: !!roomId };
   const to: Route = { name: 'lobby' };
   if (router.route.value.name === 'home') router.go(to);
   else router.replace(to);
   try {
-    const loadout = { squad: c.squad, deck: c.deck };
+    const loadout = { squad: c.squad, deck: c.deck, name: model.callsign.value };
     session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
     history.replaceState(null, '', `?match=${session.roomId}`);
     refresh();
@@ -490,17 +611,30 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
 }
 
 function drawLobby(s: OnlineSession): void {
-  const link = `${location.origin}${location.pathname}?match=${s.roomId}`;
-  model.lobby.value = { phase: 'waiting', link, seats: s.lobby.seats, map: s.map ? mapName(s.map) : null, night: s.modifier === 'night' };
+  const was = model.lobby.value;
+  if (was.phase === 'waiting' && was.seats < 2 && s.lobby.seats >= 2 && document.hidden) callBack('Opponent joined');
+  const link = `${location.origin}${location.pathname}?match=${s.roomId}&from=${encodeURIComponent(model.callsign.value)}`;
+  model.lobby.value = {
+    phase: 'waiting',
+    link,
+    seats: s.lobby.seats,
+    map: s.map ? mapName(s.map) : null,
+    night: s.modifier === 'night',
+    you: model.callsign.value,
+    opponent: s.opponentName,
+    ready: { you: s.side !== null && s.lobby.ready[s.side], them: s.side !== null && s.lobby.ready[1 - s.side] === true },
+  };
   if (router.route.value.name !== 'lobby') router.go({ name: 'lobby' });
 }
 
 /** The turn clock, online: the seconds go on the End turn button; anything else is a line under the top bar. */
 function clock(): MatchClock {
-  if (!(session instanceof OnlineSession) || !session.clock || session.result) return { seconds: null, note: null };
+  if (!(session instanceof OnlineSession) || session.result) return { seconds: null, note: null };
+  if (!session.connected) return { seconds: null, note: 'Connection lost · reconnecting… your clock is paused', alert: true };
+  if (!session.clock) return { seconds: null, note: null };
   if (session.opponentAwayUntil !== null) {
     const s = Math.max(0, Math.ceil((session.opponentAwayUntil - Date.now()) / 1000));
-    return { seconds: null, note: `${opponent.name} away: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win` };
+    return { seconds: null, note: `${opponent.name} lost connection · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`, alert: true };
   }
   if (session.clock.paused) return { seconds: null, note: `Paused · ${Math.ceil(session.clock.paused.ms / 1000)}s left` };
   const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
@@ -510,7 +644,7 @@ function clock(): MatchClock {
 window.setInterval(() => {
   const next = clock();
   const was = model.clock.value;
-  if (next.seconds !== was.seconds || next.note !== was.note) model.clock.value = next;
+  if (next.seconds !== was.seconds || next.note !== was.note || next.alert !== was.alert) model.clock.value = next;
   // The last seconds of the person's own turn tick.
   if (next.seconds !== null && next.seconds !== was.seconds && next.seconds <= 5 && next.seconds > 0) audio.play('tick');
 }, 250);
@@ -598,6 +732,8 @@ declare global {
       view: () => MatchView | null;
       click: (x: number, y: number) => void;
       endTurn: () => void;
+      /** Gives the match up without leaving the room (tests: the result and the rematch). */
+      concede: () => void;
       backend: () => string;
       /** The camera's distance from the board (smaller: zoomed in). */
       distance: () => number;
@@ -609,6 +745,7 @@ window.coreheist = {
   view: () => (!session || (session instanceof OnlineSession && !session.started) ? null : session.view()),
   click: (x, y) => { if (session) handle(clickTile(session.view(), input, { x, y })); },
   endTurn: () => send({ type: 'endTurn' }),
+  concede: () => send({ type: 'concede' }),
   backend: () => scene.backend,
   distance: () => scene.distance,
   screenOf: (x, y) => scene.screenOf({ x, y }),
@@ -635,6 +772,7 @@ effect(() => {
 const resumed = await OnlineSession.resume(onlineEvents).catch(() => null);
 if (resumed) {
   setOpponent(true);
+  introSeen = true;
   session = resumed;
   refresh();
 }

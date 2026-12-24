@@ -1,5 +1,5 @@
 import type { Signal } from '@preact/signals';
-import { MAP_POOL, RULES } from '@coreheist/rules';
+import { callsign, CALLSIGN_COUNT, MAP_POOL, RULES } from '@coreheist/rules';
 import { Toast } from '../ui/index.ts';
 import type { Choices } from '../match/choices.ts';
 import { problem } from '../match/choices.ts';
@@ -13,6 +13,8 @@ import { Rules } from '../screens/rules/Rules.tsx';
 import { Lobby } from '../screens/lobby/Lobby.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import { Result } from '../screens/result/Result.tsx';
+import type { Duel } from '../screens/result/Result.tsx';
+import type { MatchStats } from '../match/stats.ts';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import type { MainTab } from '../screens/frame/Frame.tsx';
 import { MatchScreen } from '../screens/match/MatchScreen.tsx';
@@ -28,6 +30,7 @@ export interface Ending {
   readonly sentence: string;
   readonly turn: number;
   readonly online: boolean;
+  readonly stats?: MatchStats;
 }
 
 /** What the screens show, as signals that `main.ts` (the match controller) writes. */
@@ -37,6 +40,8 @@ export interface ShellModel {
   readonly mode: Signal<Mode>;
   /** The match id of an invite link, until the person joins or leaves it. */
   readonly invite: Signal<string | null>;
+  /** The call sign of whoever sent the invite, when the link carries a valid one. */
+  readonly inviter: Signal<string | null>;
   readonly lobby: Signal<LobbyState>;
   readonly ending: Signal<Ending | null>;
   readonly toast: Signal<string | null>;
@@ -51,6 +56,10 @@ export interface ShellModel {
   readonly clock: Signal<MatchClock>;
   /** Sound effects and soundtrack on or off, remembered on the device. */
   readonly sound: Signal<SoundSettings>;
+  /** The call sign shown to online opponents, remembered on the device. */
+  readonly callsign: Signal<string>;
+  /** Online, after the end: the two players and who asked for a rematch. */
+  readonly duel: Signal<Duel | null>;
 }
 
 /** What the screens ask the controller to do. */
@@ -62,6 +71,8 @@ export interface ShellActions {
   copyLink(): void;
   readonly share: (() => void) | undefined;
   finish(again: boolean, note: NoteDraft): void;
+  /** Online: ask for a rematch in the same room, after saving the note. */
+  rematch(note: NoteDraft): void;
   /** Sends the feedback being written; false when it did not reach the server. */
   sendFeedback(): Promise<boolean>;
   readonly build: string;
@@ -96,6 +107,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           choices={c}
           mode={model.mode.value}
           invited={model.invite.value !== null}
+          inviter={model.inviter.value}
           problem={problem(c)}
           onMode={(m) => { model.mode.value = m; }}
           onEdit={(t) => router.go({ name: 'loadout', tab: t })}
@@ -127,13 +139,15 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onNight={(night) => set({ ...c, night })}
           sound={model.sound.value}
           onSound={(v) => { model.sound.value = v; }}
+          callsign={model.callsign.value}
+          onNewCallsign={() => { model.callsign.value = callsign(Math.floor(Math.random() * CALLSIGN_COUNT)); }}
           onDone={() => router.back()}
         />
       )}
       {route.name === 'rules' && <Rules inMatch={model.inMatch.value} onBack={() => router.back()} onTab={tab} />}
       {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onShare={actions.share} />}
       {route.name === 'result' && model.ending.value && (
-        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} />
+        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} onRematch={actions.rematch} />
       )}
       {route.name === 'about' && <About build={actions.build} onBack={() => router.back()} onFeedback={() => router.go({ name: 'feedback' })} />}
       {route.name === 'feedback' && (

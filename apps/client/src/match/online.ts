@@ -1,10 +1,12 @@
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side, SignalId } from '@coreheist/rules';
 
 export interface Loadout {
   readonly squad: readonly ClassId[];
   readonly deck: readonly CardId[];
+  /** The player's call sign; the server ignores anything not made by `callsign()`. */
+  readonly name?: string;
 }
 
 export interface OnlineEvents {
@@ -14,6 +16,8 @@ export interface OnlineEvents {
   refused(error: string): void;
   /** The connection is gone for good. */
   closed(): void;
+  /** Both players asked for a rematch and its first view has arrived: a new match, same room. */
+  restarted(): void;
 }
 
 /** Where the match server is: the same host as the page, unless the build says otherwise. */
@@ -37,6 +41,16 @@ export class OnlineSession {
   #events: OnlineEvents;
   lobby: { seats: number; ready: [boolean, boolean] } = { seats: 1, ready: [false, false] };
   opponentConnected = true;
+  /** This player's own link to the server: false while the SDK is reconnecting after a drop. */
+  connected = true;
+  /** Call signs by side, as the server has them. */
+  names: [string | null, string | null] = [null, null];
+  /** After the end: which sides have asked to play again. */
+  rematch: [boolean, boolean] = [false, false];
+  /** The latest quick signal, from either side, and when it came (local time). */
+  signal: { side: Side; id: SignalId; at: number } | null = null;
+  /** A rematch began: the next view is the new match's first. */
+  #restarting = false;
   /** While the opponent is disconnected: when (local time) it loses if it has not come back. */
   opponentAwayUntil: number | null = null;
   /** Whose turn the clock counts, and when (local time) it runs out; `paused` while its player is away. */
@@ -106,6 +120,21 @@ export class OnlineSession {
     return { ok: true };
   }
 
+  /** The other seat's call sign, once it has sent one. */
+  get opponentName(): string | null {
+    return this.side === null ? null : this.names[1 - this.side] ?? null;
+  }
+
+  /** Sends a quick signal; the server drops it if the last one was too recent. */
+  sendSignal(id: SignalId): void {
+    this.#room.send('signal', id);
+  }
+
+  /** Asks to play again in this room (or takes the ask back). */
+  askRematch(want = true): void {
+    this.#room.send('rematch', want);
+  }
+
   turns(): number {
     return this.#view ? Math.max(...this.#view.turn.number) : 0;
   }
@@ -121,10 +150,25 @@ export class OnlineSession {
 
   #listen(room: Room): void {
     room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier }) => { this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
+    room.onMessage('players', (m: { names: [string | null, string | null] }) => { this.names = m.names; this.#events.change(); });
     room.onMessage('lobby', (m: { seats: number; ready: [boolean, boolean] }) => { this.lobby = m; this.#events.change(); });
     room.onMessage('view', (v: MatchView) => {
       this.#view = v;
       if (v.result) sessionStorage.removeItem('coreheist.reconnect');
+      if (this.#restarting) {
+        this.#restarting = false;
+        this.#remember();
+        this.#events.restarted();
+      }
+      this.#events.change();
+    });
+    room.onMessage('signal', (m: { side: Side; id: SignalId }) => {
+      this.signal = { side: m.side, id: m.id, at: Date.now() };
+      this.#events.change();
+    });
+    room.onMessage('rematch', (m: { asked: [boolean, boolean]; started?: boolean }) => {
+      this.rematch = m.asked;
+      if (m.started) this.#restarting = true;
       this.#events.change();
     });
     room.onMessage('refused', (m: { error: string }) => this.#events.refused(m.error));
@@ -137,7 +181,8 @@ export class OnlineSession {
       this.clock = m.paused ? { side: m.side, endsAt: Infinity, paused: { ms: m.ms } } : { side: m.side, endsAt: Date.now() + m.ms };
       this.#events.change();
     });
-    room.onReconnect(() => this.#remember());
+    room.onDrop(() => { this.connected = false; this.#events.change(); });
+    room.onReconnect(() => { this.connected = true; this.#remember(); this.#events.change(); });
     room.onLeave(() => this.#events.closed());
   }
 }

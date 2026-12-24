@@ -33,3 +33,5 @@ export { IntelStrip } from './game/IntelStrip.tsx';
 export { HandRow } from './game/HandRow.tsx';
 export { ActionBar } from './game/ActionBar.tsx';
 export type { Action } from './game/ActionBar.tsx';
+export { Versus } from './game/Versus.tsx';
+export type { PlayerPlate, Presence } from './game/Versus.tsx';

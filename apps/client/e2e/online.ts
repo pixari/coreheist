@@ -58,8 +58,15 @@ try {
   if (!link.includes('?match=')) fail(`bad link ${link}`);
 
   await guest.goto(link);
+  await guest.waitForSelector('text=challenges you to a match', { timeout: 20_000 });
   await guest.tap('#start', { timeout: 20_000 });
   await waitFor('both views', async () => !!(await view(host)) && !!(await view(guest)));
+  // Each side's face-off names the other by its call sign.
+  for (const p of [host, guest]) {
+    const text = (await p.locator('#intro').textContent({ timeout: 5000 }).catch(() => null)) ?? fail('no face-off online');
+    if (!/[A-Z][a-z]+ [A-Z][a-z]+ \d\d.*VS.*[A-Z][a-z]+ [A-Z][a-z]+ \d\d/.test(text)) fail(`the face-off lacks the call signs: ${text}`);
+  }
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
   const vh = (await view(host)) ?? fail('no host view');
   const vg = (await view(guest)) ?? fail('no guest view');
   if (vh.side === vg.side) fail('both players got the same side');
@@ -79,7 +86,34 @@ try {
 
   // Nobody plays now: the 4-second test clock hands the turn back.
   await waitFor('the clock to end the turn', async () => !!(await view(first))?.turn.own, 12_000);
+
+  // A quick signal from one player shows on the other's screen with the sender's call sign.
+  await host.click('#signal-btn');
+  await host.click('#signals >> text=Good luck');
+  const bubble = (await guest.locator('#signal-shown').textContent({ timeout: 5000 }).catch(() => null)) ?? fail('the quick signal did not arrive');
+  if (!/[A-Z][a-z]+ [A-Z][a-z]+ \d\d:\s*Good luck/.test(bubble)) fail(`the quick signal reads wrong: ${bubble}`);
+
+  // The guest's network drops: the host is told how long it has to come back; the guest sees it is
+  // reconnecting; when the network returns, both go back to normal.
+  await guest.context().setOffline(true);
+  await waitFor('the host to see the guest away', async () => /lost connection/.test((await host.textContent('#clock').catch(() => '')) ?? ''), 15_000);
+  await waitFor('the guest to see it is reconnecting', async () => /reconnecting/.test((await guest.textContent('#clock').catch(() => '')) ?? ''), 15_000);
+  await guest.context().setOffline(false);
+  await waitFor('both back to normal', async () => !/lost connection/.test((await host.textContent('#clock').catch(() => '')) ?? '') && !/reconnecting/.test((await guest.textContent('#clock').catch(() => '')) ?? ''), 30_000);
+
+  // The match ends; both ask for a rematch on the result screen and play again in the same room, sides swapped.
+  await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
+  for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });
+  await host.click('#result #again');
+  await guest.waitForSelector('#result >> text=wants a rematch', { timeout: 5000 });
+  await guest.tap('#result #again');
+  await waitFor('the rematch to start', async () => {
+    const [a, b] = [await view(host), await view(guest)];
+    return !!a && !!b && !a.result && !b.result && a.side !== vh.side && b.side !== vg.side;
+  }, 10_000);
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { timeout: 5000 });
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
+  console.log('online ok: both asked for a rematch and a new match began in the same room, sides swapped');
   console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);
 } finally {
   await browser.close();

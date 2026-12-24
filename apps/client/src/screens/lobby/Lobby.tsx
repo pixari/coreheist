@@ -1,4 +1,4 @@
-import { Button, Chip, Icon, IconButton } from '../../ui/index.ts';
+import { Button, Chip, Icon, IconButton, Versus } from '../../ui/index.ts';
 import { Frame } from '../frame/Frame.tsx';
 import s from './Lobby.module.css';
 
@@ -13,6 +13,11 @@ export type LobbyState =
       /** The map's name on screen, or null until the server says. */
       readonly map: string | null;
       readonly night: boolean;
+      /** Call signs: this player's, and the opponent's once it has joined. */
+      readonly you: string;
+      readonly opponent: string | null;
+      /** Whose squad the server has: the match starts when both are in. */
+      readonly ready: { readonly you: boolean; readonly them: boolean };
     };
 
 export interface LobbyProps {
@@ -53,6 +58,12 @@ export function Lobby({ state, onCancel, onCopy, onShare }: LobbyProps) {
       <div class={s.centre}>
         <span class={`${s.radar} ${s.scan}`} aria-hidden="true"><Icon name="waiting" size={40} /></span>
         <h2 class={s.heading}>{alone ? 'Waiting for your opponent' : 'Waiting for the squads'}</h2>
+        <Versus
+          you={{ name: state.you, note: state.ready.you ? 'Squad ready' : 'Sending squad…' }}
+          them={alone
+            ? { name: null, presence: 'waiting', note: 'Link not opened yet' }
+            : { name: state.opponent, note: state.ready.them ? 'Squad ready' : 'Choosing a squad' }}
+        />
         <p class={s.text}>
           {alone
             ? 'Send this link to the person you want to play. The match starts when they open it and pick their squad.'
