@@ -1,8 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CLASSES, key, same, tileAt } from '@coreheist/rules';
-import type { Board, ClassId, MatchView, MoveOption, Pos } from '@coreheist/rules';
-import type { Stage, Team, Theme } from './theme.ts';
+import { CLASSES, tileAt } from '@coreheist/rules';
+import type { Board, ClassId, MatchView, MoveOption, Pos, Side } from '@coreheist/rules';
+import { Actor } from './actor.ts';
+import { CameraMoves } from './camera.ts';
+import { timeline, walkMs } from './moments.ts';
+import type { Moment } from './moments.ts';
+import { ACTION_MS } from './poses.ts';
+import { Quality } from './quality.ts';
+import type { Effects, Hue, Stage, Team, Theme } from './theme.ts';
 import { vaultTheme } from './themes/vault.ts';
 
 /** What the board lights up. The match layer computes it; the board only draws it. */
@@ -21,15 +27,24 @@ export interface Highlights {
   readonly threat: readonly Pos[];
 }
 
-const TWEEN_MS = 220;
+/** A tile for the pointer to hit. */
+const BLOCK = new THREE.BoxGeometry(1, 1, 1);
+/** On a narrow screen (CSS pixels) figures are drawn larger, to be told apart. */
+const SMALL = 700;
+/** The picture may fall this far behind the game before it hurries. */
+const LAG_MS = 700;
+/** With nothing happening, 30 frames a second are enough: a phone stays cool. */
+const CALM_MS = 31;
 
-interface Tween {
-  readonly obj: THREE.Object3D;
-  /** Where the piece passes, tile by tile: it walks the real path instead of sliding through walls. */
-  readonly points: readonly THREE.Vector3[];
-  readonly to: THREE.Vector3;
-  readonly start: number;
-  readonly ms: number;
+interface CoreSpot {
+  readonly object: THREE.Object3D;
+  readonly spin: THREE.Object3D;
+  /** On a tile, over a unit, or not to be seen. */
+  goal: { readonly at: THREE.Vector3 } | { readonly unit: string } | null;
+  /** On its way to a new place. */
+  from: THREE.Vector3 | null;
+  start: number;
+  shown: boolean;
 }
 
 /**
@@ -44,23 +59,38 @@ export class BoardScene {
   readonly #camera: THREE.PerspectiveCamera;
   readonly #controls: OrbitControls;
   readonly #raycaster = new THREE.Raycaster();
-  readonly #board = new THREE.Group();
   readonly #overlay = new THREE.Group();
-  readonly #pieces = new Map<string, THREE.Group>();
+  readonly #actors = new Map<string, Actor>();
+  /** Pieces on their way out: fallen, or gone into the fog. */
+  readonly #leaving: Actor[] = [];
+  readonly #cores: CoreSpot[] = [];
+  readonly #selected: THREE.Object3D;
+  readonly #effects: Effects;
+  readonly #moves = new CameraMoves();
+  readonly #quality = new Quality();
+  /** What the scene will show, in order of time. */
+  #queue: { readonly at: number; readonly run: () => void }[] = [];
+  /** When the last batch of events has been shown. */
+  #freeAt = 0;
+  /** Events already shown; -1 before the first view of a match. */
+  #heard = -1;
   readonly #tiles: THREE.Mesh[] = [];
   readonly #hover: THREE.Object3D;
-  #tweens: Tween[] = [];
   #width = 0;
   #height = 0;
   #data: Board | null = null;
   #night: boolean | null = null;
-  #backdrop: THREE.Object3D | null = null;
+  /** The static board, as the theme built it. */
+  #room: THREE.Object3D | null = null;
 
   constructor(canvas: HTMLCanvasElement, theme: Theme = vaultTheme) {
     this.#theme = theme;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#quality.level.pixels));
     this.renderer.shadowMap.enabled = true;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.#moves.still = motion.matches;
+    motion.addEventListener('change', () => { this.#moves.still = motion.matches; });
     this.#camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
     this.#controls = new OrbitControls(this.#camera, canvas);
     this.#controls.enableDamping = true;
@@ -78,6 +108,7 @@ export class BoardScene {
     // on while fingers are down. (Off, OrbitControls ignored the pinch on phones.)
     const fingers = new Set<number>();
     canvas.addEventListener('pointerdown', (e) => {
+      this.#moves.skip();
       if (e.pointerType === 'mouse') return;
       fingers.add(e.pointerId);
       this.#controls.enableZoom = true;
@@ -90,14 +121,18 @@ export class BoardScene {
     canvas.addEventListener('pointercancel', lift);
 
     this.#stage = theme.stage(this.#scene, this.renderer, this.#camera);
-    this.#scene.add(this.#board, this.#overlay);
+    this.#effects = theme.effects(this.#scene);
+    this.#scene.add(this.#overlay);
     this.#hover = theme.mark('hover');
     this.#hover.visible = false;
-    this.#scene.add(this.#hover);
+    this.#selected = theme.ring('selected');
+    this.#selected.visible = false;
+    this.#scene.add(this.#hover, this.#selected);
   }
 
   async init(): Promise<void> {
     await this.renderer.init();
+    this.#stage.start();
     this.renderer.setAnimationLoop((t) => this.#frame(t));
   }
 
@@ -141,10 +176,6 @@ export class BoardScene {
     this.#fit();
   }
 
-  /**
-   * Frames the whole board for the screen's shape. On a tall screen (a phone held upright) the camera
-   * looks from the own base so the board's long side runs up the screen.
-   */
   /** Turns the camera around the board by `angle` radians (positive: to the left). */
   rotateBy(angle: number): void {
     this.#orbit((sp) => { sp.theta += angle; });
@@ -186,30 +217,54 @@ export class BoardScene {
     else this.rotateBy(dx * 0.005);
   }
 
+  /**
+   * Frames the whole board for the screen's shape. On a tall screen (a phone held upright) the camera
+   * looks from the own base so the board's long side runs up the screen. The board fills the free box
+   * between the HUD's bars (or beside a screen's panel), measured by projecting its corners.
+   */
   #fit(): void {
     if (!this.#data) return;
-    // Frame the board in the free box between the HUD's bars (or beside a screen's panel), and centre
-    // the picture on that box.
     const { w, h } = this.#size;
     const { top, bottom, left, right } = this.#insets;
     const free = Math.max(h * 0.4, h - top - bottom);
     const freeW = Math.max(w * 0.4, w - left - right);
-    this.#camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
-    const aspect = freeW / free;
-    const tall = this.#camera.aspect < 1;
-    const across = tall ? this.#height : this.#width;
-    const depth = tall ? this.#width : this.#height;
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2)) * (free / h);
-    const elevation = Math.atan2(0.95, 0.75);
-    const fitAcross = (across / 2 + 0.5) / (tanHalf * aspect);
-    const fitDepth = ((depth * Math.sin(elevation)) / 2 + 0.5) / tanHalf;
-    const d = Math.min(this.#controls.maxDistance, Math.max(fitAcross, fitDepth) * 1.2);
-    const up = d * Math.sin(elevation);
-    const back = d * Math.cos(elevation);
-    const ownX = this.#ownBaseX;
-    if (tall) this.#camera.position.set(ownX < 0 ? -back : back, up, 0);
-    else this.#camera.position.set(0, up, back);
-    this.#controls.target.set(0, 0, tall ? 0 : 0.5);
+    const tall = w < h;
+    // Seen from higher up on a phone, tiles are taller and easier to hit.
+    const elevation = tall ? 1.02 : 0.92;
+    const side = this.#ownBaseX < 0 ? -1 : 1;
+    const target = this.#controls.target.set(0, 0, 0);
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2));
+    const place = (d: number): void => {
+      const back = Math.cos(elevation) * d;
+      this.#camera.position.set(tall ? side * back : 0, Math.sin(elevation) * d, tall ? 0 : back);
+      this.#camera.lookAt(target);
+      this.#camera.updateMatrixWorld();
+    };
+    const x = this.#width / 2 + 0.1;
+    const z = this.#height / 2 + 0.1;
+    const corners = [-x, x].flatMap((cx) => [-z, z].flatMap((cz) => [0, 0.85].map((y) => new THREE.Vector3(cx, y, cz))));
+    /** The board's box on the screen at distance `d`, in CSS pixels from the middle of the picture. */
+    const box = (d: number): { l: number; r: number; t: number; b: number } => {
+      place(d);
+      const out = { l: Infinity, r: -Infinity, t: -Infinity, b: Infinity };
+      for (const c of corners) {
+        const v = c.clone().applyMatrix4(this.#camera.matrixWorldInverse);
+        const px = ((v.x / -v.z) / tan) * (h / 2);
+        const py = ((v.y / -v.z) / tan) * (h / 2);
+        out.l = Math.min(out.l, px); out.r = Math.max(out.r, px); out.b = Math.min(out.b, py); out.t = Math.max(out.t, py);
+      }
+      return out;
+    };
+    let near: number = this.#controls.minDistance;
+    let far: number = this.#controls.maxDistance;
+    for (let i = 0; i < 24; i++) {
+      const d = (near + far) / 2;
+      const s = box(d);
+      if (s.r - s.l <= freeW * (tall ? 0.98 : 0.94) && s.t - s.b <= free * 0.97) far = d;
+      else near = d;
+    }
+    const s = box(far);
+    this.#camera.setViewOffset(w, h, (right - left) / 2 + (s.l + s.r) / 2, (bottom - top) / 2 - (s.t + s.b) / 2, w, h);
     this.#controls.update();
   }
 
@@ -240,82 +295,58 @@ export class BoardScene {
   /** Builds the static board for a new match. */
   setBoard(v: MatchView): void {
     this.#dirty = true;
-    this.#board.clear();
-    this.#tiles.length = 0;
-    for (const g of this.#pieces.values()) g.removeFromParent();
-    this.#pieces.clear();
+    this.#overlay.clear();
+    for (const a of [...this.#actors.values(), ...this.#leaving]) a.dispose();
+    this.#actors.clear();
+    this.#leaving.length = 0;
+    this.#queue = [];
+    this.#freeAt = 0;
+    this.#heard = -1;
+    this.#effects.clear();
+    this.#moves.clear();
+    this.#quality.settle();
+    this.#selected.visible = false;
     this.#data = v.board;
-    this.#width = v.board.width;
-    this.#height = v.board.height;
-    const b = v.board;
-    if (this.#backdrop) this.#scene.remove(this.#backdrop);
-    this.#backdrop = this.#theme.backdrop(b.width, b.height);
-    this.#scene.add(this.#backdrop);
-    for (let y = 0; y < b.height; y++) {
-      for (let x = 0; x < b.width; x++) {
-        const p = { x, y };
-        const base = b.bases.findIndex((side) => side.some((q) => same(q, p)));
-        const team: Team | null = base === -1 ? null : base === v.side ? 'own' : 'enemy';
-        const { node, pick } = this.#theme.tile(tileAt(b, p), team);
-        node.position.set(x - (b.width - 1) / 2, 0, y - (b.height - 1) / 2);
-        pick.userData = { pos: p };
-        this.#board.add(node);
-        this.#tiles.push(pick);
+    this.#side = v.side;
+    const { width, height } = v.board;
+    this.#width = width;
+    this.#height = height;
+    this.#room?.removeFromParent();
+    this.#room = this.#theme.board(v.board, v.side);
+    this.#scene.add(this.#room);
+    // What the pointer hits: a plain block per tile, never drawn.
+    this.#tiles.length = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const top = this.#theme.topOf(tileAt(v.board, { x, y }));
+        const block = new THREE.Mesh(BLOCK);
+        block.scale.set(1, top + 0.2, 1);
+        block.position.set(x - (width - 1) / 2, top / 2 - 0.1, y - (height - 1) / 2);
+        block.updateMatrixWorld();
+        block.userData = { pos: { x, y } };
+        this.#tiles.push(block);
       }
     }
-    for (const [i, ped] of b.pedestals.entries()) {
-      const m = this.#theme.pedestal(i === v.side ? 'own' : 'enemy');
-      m.position.copy(this.#over(ped));
-      this.#board.add(m);
+    for (const c of this.#cores) c.object.removeFromParent();
+    this.#cores.length = 0;
+    for (const owner of [0, 1]) {
+      const { object, spin } = this.#theme.core(owner === v.side ? 'own' : 'enemy');
+      object.visible = false;
+      this.#scene.add(object);
+      this.#cores.push({ object, spin, goal: null, from: null, start: 0, shown: false });
     }
-    for (const lane of b.lane) {
-      const m = this.#theme.lane();
-      m.position.add(this.#over(lane));
-      this.#board.add(m);
-    }
-    const own = b.bases[v.side] ?? [];
-    this.#ownBaseX = own.reduce((sum, p) => sum + p.x, 0) / Math.max(1, own.length) - (b.width - 1) / 2;
+    const baseX = (side: Side): number => {
+      const own = v.board.bases[side];
+      return own.reduce((sum, p) => sum + p.x, 0) / Math.max(1, own.length) - (width - 1) / 2;
+    };
+    this.#ownBaseX = baseX(v.side);
+    this.#enterNext = true;
     this.#fit();
   }
 
-  #piece(id: string, cls: ClassId, team: Team, ghost: boolean): THREE.Group {
-    const g = new THREE.Group();
-    g.add(this.#theme.piece(cls, team, ghost));
-    g.userData = { id, cls, team, ghost };
-    return g;
-  }
-
-  #pips(g: THREE.Group, hp: number, max: number): void {
-    for (const c of [...g.children]) if (c.userData['pip']) c.removeFromParent();
-    for (let i = 0; i < max; i++) {
-      const pip = this.#theme.pip(i < hp);
-      pip.position.set((i - (max - 1) / 2) * 0.15, this.#theme.pieceTop - 0.25, 0);
-      pip.userData = { pip: true };
-      g.add(pip);
-    }
-  }
-
-  #place(id: string, cls: ClassId, team: Team, p: Pos, hp: number, ghost = false, path: readonly Pos[] = []): THREE.Group {
-    let g = this.#pieces.get(id);
-    if (!g || g.userData['cls'] !== cls || g.userData['team'] !== team || g.userData['ghost'] !== ghost) {
-      g?.removeFromParent();
-      g = this.#piece(id, cls, team, ghost);
-      g.position.copy(this.#at(p));
-      this.#pieces.set(id, g);
-      this.#scene.add(g);
-    } else {
-      const to = this.#at(p);
-      if (!g.position.equals(to) && !this.#tweens.some((t) => t.obj === g && t.to.equals(to))) {
-        this.#tweens = this.#tweens.filter((t) => t.obj !== g);
-        const last = path[path.length - 1];
-        const via = last && same(last, p) ? path.slice(0, -1).map((q) => this.#at(q)) : [];
-        const points = [g.position.clone(), ...via, to];
-        this.#tweens.push({ obj: g, points, to, start: performance.now(), ms: TWEEN_MS * Math.max(1, (points.length - 1) * 0.6) });
-      }
-    }
-    this.#pips(g, hp, CLASSES[cls].hp);
-    return g;
-  }
+  #side: Side = 0;
+  /** A new board has not been seen yet: the camera makes its entrance when the match comes into view. */
+  #enterNext = false;
 
   /** Night dims the light and turns it blue; day restores it. */
   #setNight(on: boolean): void {
@@ -324,43 +355,346 @@ export class BoardScene {
     this.#stage.setNight(on);
   }
 
+  #enlist(id: string, cls: ClassId, team: Team, ghost: boolean, at: Pos): Actor {
+    let a = this.#actors.get(id);
+    if (a && (a.cls !== cls || a.team !== team || a.ghost !== ghost || a.leaving)) {
+      this.#dismiss(a);
+      a = undefined;
+    }
+    if (!a) {
+      // Pieces face the other side of the table.
+      const yaw = (team === 'own') === (this.#ownBaseX < 0) ? Math.PI / 2 : -Math.PI / 2;
+      a = new Actor(this.#theme, id, cls, team, ghost, CLASSES[cls].hp, yaw, this.#size.w < SMALL ? 1.16 : 1);
+      a.put(this.#at(at));
+      this.#actors.set(id, a);
+      this.#scene.add(a.group);
+    }
+    return a;
+  }
+
+  #dismiss(a: Actor): void {
+    if (this.#actors.get(a.id) === a) this.#actors.delete(a.id);
+    a.leave();
+    if (!this.#leaving.includes(a)) this.#leaving.push(a);
+  }
+
   /** Redraws everything that changes during a match. */
   update(v: MatchView, h: Highlights, selected: string | null, goal: readonly Pos[] = []): void {
     this.#dirty = true;
     this.#setNight(v.modifier === 'night');
-    const alive = new Set<string>();
-    const paths = new Map<string, readonly Pos[]>();
-    for (const e of v.events) if (e.type === 'moved') paths.set(e.unit, e.path);
-    for (const u of v.units) {
-      if (!u.pos) continue;
-      alive.add(u.id);
-      this.#place(u.id, u.cls, 'own', u.pos, u.hp, false, paths.get(u.id));
+    this.#show(v);
+    this.#lay(v, h, goal);
+    this.#chosen = selected;
+  }
+
+  #chosen: string | null = null;
+
+  /** Plays what is new in the view: the events first, then every piece ends where the view says. */
+  #show(v: MatchView): void {
+    const now = performance.now();
+    // The first view of a match (also after a reconnection) is shown as it stands.
+    const first = this.#heard === -1;
+    const fresh = first || v.events.length < this.#heard ? [] : v.events.slice(this.#heard);
+    this.#heard = v.events.length;
+
+    type Shown = { readonly cls: ClassId; readonly team: Team; readonly pos: Pos; readonly hp: number; readonly ghost: boolean; readonly shielded: boolean };
+    const shown = new Map<string, Shown>();
+    for (const u of v.units) if (u.pos) shown.set(u.id, { cls: u.cls, team: 'own', pos: u.pos, hp: u.hp, ghost: false, shielded: u.shielded });
+    for (const e of v.enemies) shown.set(e.id, { cls: e.cls, team: 'enemy', pos: e.pos, hp: e.hp, ghost: false, shielded: false });
+    for (const d of v.decoys) shown.set(d.id, { cls: d.cls, team: 'own', pos: d.pos, hp: CLASSES[d.cls].hp, ghost: true, shielded: false });
+
+    const { moments, ms } = timeline(fresh);
+    const start = Math.max(now, Math.min(this.#freeAt, now + LAG_MS));
+    // A piece that comes into sight walking starts where its seen path starts.
+    for (const m of moments) {
+      if (m.do !== 'walk' || this.#actors.has(m.unit)) continue;
+      const s = shown.get(m.unit);
+      if (s) this.#enlist(m.unit, s.cls, s.team, s.ghost, m.path[0] ?? s.pos).hp = s.hp;
     }
-    for (const e of v.enemies) {
-      alive.add(e.id);
-      this.#place(e.id, e.cls, 'enemy', e.pos, e.hp, false, paths.get(e.id));
+    const settle = (): void => {
+      for (const [id, s] of shown) {
+        const was = this.#actors.get(id);
+        const a = this.#enlist(id, s.cls, s.team, s.ghost, s.pos);
+        a.shielded = s.shielded;
+        if (!was) a.hp = CLASSES[s.cls].hp;
+        a.hp = s.hp;
+        const to = this.#at(s.pos);
+        if (!a.walking && a.group.position.distanceTo(to) > 0.01) a.go([to], performance.now(), walkMs(1));
+      }
+      for (const a of [...this.#actors.values()]) if (!shown.has(a.id)) this.#dismiss(a);
+      for (const [owner, c] of v.cores.entries()) {
+        const spot = this.#cores[owner];
+        if (!spot) continue;
+        this.#moveCore(spot, c.at === 'pedestal' ? { at: this.#at(c.pos, 0.62) } : c.at === 'ground' ? { at: this.#at(c.pos, 0.42) } : c.at === 'unit' ? { unit: c.unit } : null, first);
+      }
+      // A stolen core sets the vault's lamps off, in the colour of the side that lost it.
+      const lost = v.result ? undefined : ([v.side, v.side === 0 ? 1 : 0] as const).find((s) => v.cores[s].at === 'unit' || v.cores[s].at === 'carried');
+      this.#effects.alarm(lost === undefined ? null : lost === v.side ? 'blood' : 'gold');
+      this.#theme.setTiles(v.seen, this.#threat);
+    };
+    if (moments.length === 0) {
+      if (this.#queue.length === 0) settle();
+      else this.#queue.push({ at: this.#freeAt, run: settle });
+      return;
     }
-    for (const d of v.decoys) {
-      alive.add(d.id);
-      this.#place(d.id, d.cls, 'own', d.pos, CLASSES[d.cls].hp, true);
-    }
-    for (const [id, g] of this.#pieces) {
-      if (!alive.has(id)) {
-        g.removeFromParent();
-        this.#pieces.delete(id);
+    for (const m of moments) this.#queue.push({ at: start + m.at, run: () => this.#play(m, v) });
+    this.#freeAt = start + ms;
+    this.#queue.push({ at: this.#freeAt, run: settle });
+    // The seen area follows the walk at once: the fog itself is eased.
+    this.#theme.setTiles(v.seen, this.#threat);
+  }
+
+  #threat: readonly Pos[] = [];
+
+  #play(m: Moment, v: MatchView): void {
+    const now = performance.now();
+    const fx = this.#effects;
+    const of = (id: string): Actor | undefined => this.#actors.get(id);
+    const hueOf = (a: Actor | undefined): Hue => (a?.team === 'enemy' ? 'enemy' : 'own');
+    switch (m.do) {
+      case 'walk': {
+        const a = of(m.unit);
+        if (!a) return;
+        const points = m.path.map((p) => this.#at(p));
+        const last = points.at(-1);
+        // Already there: it has just come into sight on its only seen tile.
+        if (last && points.length === 1 && a.group.position.distanceTo(last) < 0.01) return;
+        fx.sparks(a.group.position, 'dust', 5, 1.2, { size: 0.16, ms: 420, fall: 1 });
+        a.go(points, now, m.ms);
+        return;
+      }
+      case 'strike':
+      case 'shove': {
+        const a = of(m.unit);
+        const t = of(m.target);
+        if (a && t) a.face(t.group.position);
+        a?.do(m.do, now);
+        return;
+      }
+      case 'hurt': {
+        const t = of(m.unit);
+        if (!t) return;
+        const by = of(m.by);
+        if (by) t.face(by.group.position);
+        t.flash();
+        t.do('stagger', now);
+        t.hp = Math.max(0, t.hp - m.damage);
+        const strong = m.damage > 1 || m.surprise;
+        const at = t.heart;
+        if (by) at.lerp(by.heart, 0.35);
+        fx.sparks(at, 'hit', strong ? 34 : 20, strong ? 5.5 : 4.2);
+        fx.sparks(at, hueOf(t), 10, 2.6, { size: 0.16 });
+        fx.wave(this.#ground(t), 'hit', strong ? 3.4 : 2.4);
+        fx.light(at, 'hit', strong ? 4.5 : 3.4, 320, strong ? 5 : 3.5);
+        if (m.damage > 0) fx.sign(t.over(0.25), `-${Math.min(3, m.damage)}`, t.team === 'own' ? 'blood' : 'gold');
+        this.#moves.shake(strong ? 0.75 : 0.5);
+        if (strong) this.#moves.push(0.05, 200);
+        return;
+      }
+      case 'down': {
+        const t = of(m.unit);
+        if (!t) return;
+        t.hp = 0;
+        t.do('fall', now);
+        const at = this.#ground(t);
+        const hue = hueOf(t);
+        fx.wave(at, hue, 5.5, 800);
+        fx.column(at, hue, 1000, 5, 1.1);
+        fx.sparks(t.heart, hue, 46, 6, { ms: 800, up: 1.4 });
+        fx.light(at, hue, 6, 700, 6);
+        this.#moves.shake(0.9);
+        this.#moves.push(0.1, 420);
+        this.#actors.delete(t.id);
+        this.#leaving.push(t);
+        this.#queue.push({ at: now + ACTION_MS.fall, run: () => t.leave() });
+        return;
+      }
+      case 'return': {
+        const s = v.units.find((u) => u.id === m.unit) ?? v.enemies.find((e) => e.id === m.unit);
+        if (!s) return;
+        const a = this.#enlist(m.unit, s.cls, v.units.some((u) => u.id === m.unit) ? 'own' : 'enemy', false, m.tile);
+        a.hp = s.hp;
+        a.do('rise', now);
+        fx.column(this.#ground(a), hueOf(a), 1100, 4.5);
+        fx.wave(this.#ground(a), hueOf(a), 2.6, 700);
+        return;
+      }
+      case 'drag': {
+        const a = of(m.unit);
+        const by = of(m.by);
+        const to = this.#at(m.to);
+        if (m.rope && a && by) fx.beam(by.heart, a.heart, 'trick', 420, 0.16);
+        if (!a) return;
+        a.do('dragged', now);
+        a.go([to], now, ACTION_MS.dragged, true);
+        fx.sparks(a.group.position, 'dust', 14, 2.4, { size: 0.16, fall: 2 });
+        fx.wave(this.#ground(a), m.rope ? 'trick' : 'white', 2);
+        this.#moves.shake(0.4);
+        return;
+      }
+      case 'swap': {
+        const [a, b] = [of(m.unit), of(m.with)];
+        if (!a || !b) return;
+        const [pa, pb] = [a.group.position.clone(), b.group.position.clone()];
+        fx.beam(a.heart, b.heart, 'trick', 450, 0.2);
+        for (const [x, to] of [[a, pb], [b, pa]] as const) {
+          x.flash();
+          x.put(to);
+          fx.column(to, 'trick', 700, 3.2);
+          fx.sparks(to, 'trick', 16, 2.6);
+        }
+        return;
+      }
+      case 'mark': {
+        const [a, t] = [of(m.unit), of(m.target)];
+        if (a && t) {
+          a.face(t.group.position);
+          fx.beam(a.over(-0.2), t.heart, 'scan', 520, 0.08);
+        }
+        a?.do('cast', now);
+        if (t) {
+          fx.sign(t.over(0.25), '!', 'scan');
+          fx.wave(this.#ground(t), 'scan', 2.2, 700);
+        }
+        return;
+      }
+      case 'bump': {
+        fx.wave(this.#at(m.tile, 0.05), 'white', 1.8);
+        const a = of(m.unit);
+        if (a) fx.sign(a.over(0.25), '!', 'gold');
+        this.#moves.shake(0.3);
+        return;
+      }
+      case 'blast': {
+        const at = this.#at(m.tile, 0.05);
+        fx.sparks(at, 'hit', 50, 6.5, { size: 0.15, ms: 650, up: 1.8 });
+        fx.sparks(at, 'dust', 24, 2.6, { size: 0.35, ms: 900, fall: 0.5 });
+        fx.wave(at, 'blood', 4.5, 700);
+        fx.light(at, 'hit', 6, 520, 8);
+        this.#moves.shake(1);
+        this.#moves.push(0.06, 260);
+        const a = of(m.unit);
+        if (!a) return;
+        a.flash();
+        a.do('stagger', now);
+        a.hp = Math.max(0, a.hp - m.damage);
+        fx.sign(a.over(0.25), `-${Math.min(3, m.damage)}`, a.team === 'own' ? 'blood' : 'gold');
+        return;
+      }
+      case 'puff':
+        fx.sparks(this.#at(m.tile, 0.6), 'trick', 26, 2.4, { size: 0.14, ms: 700, fall: 1 });
+        fx.wave(this.#at(m.tile, 0.05), 'trick', 2);
+        return;
+      case 'card':
+        return this.#playCard(m, now);
+      case 'core': {
+        const spot = this.#cores[m.owner];
+        if (!spot?.shown) return;
+        const at = spot.object.position.clone();
+        const hue: Hue = m.owner === this.#side ? 'own' : 'enemy';
+        if (m.what === 'taken') {
+          fx.column(at.clone().setY(0), hue, 1500, 8, 1.4);
+          fx.wave(at.clone().setY(at.y - 0.3), hue, 7, 1000);
+          fx.wave(at.clone().setY(at.y - 0.3), 'white', 4, 600);
+          fx.sparks(at, hue, 60, 5, { ms: 1000, up: 2, fall: 3 });
+          fx.light(at, hue, 8, 1100, 6);
+          this.#moves.shake(0.6);
+          this.#moves.push(0.12, 700);
+        } else {
+          fx.wave(at.clone().setY(at.y - 0.3), hue, 3.4, 700);
+          fx.sparks(at, hue, 24, 3.2);
+          if (m.what === 'home') fx.column(at.clone().setY(0), hue, 1000, 4);
+        }
+        return;
+      }
+      case 'end': {
+        const won = m.winner === this.#side;
+        for (const a of this.#actors.values()) if ((a.team === 'own') === won && m.winner !== null && !a.ghost) a.do('cheer', now);
+        const base = m.winner === null ? undefined : v.board.bases[m.winner];
+        for (const [i, p] of (base ?? []).entries()) {
+          this.#queue.push({ at: now + i * 120, run: () => {
+            fx.column(this.#at(p), won ? 'own' : 'enemy', 1600, 7, 1.2);
+            fx.sparks(this.#at(p, 0.5), 'gold', 40, 6, { ms: 1300, up: 2.4, fall: 5 });
+          } });
+        }
+        this.#moves.shake(0.5);
+        this.#moves.push(0.12, 900);
+        return;
       }
     }
+  }
 
+  /** A card shows on the unit or the tile it was played on; the enemy's stay as secret as in the view. */
+  #playCard(m: Extract<Moment, { do: 'card' }>, now: number): void {
+    const fx = this.#effects;
+    const a = m.unit ? this.#actors.get(m.unit) : undefined;
+    const at = a ? this.#ground(a) : m.tile ? this.#at(m.tile, 0.05) : null;
+    if (!at) return;
+    a?.do('cast', now);
+    switch (m.card) {
+      case 'medkit':
+        fx.sparks(at, 'heal', 26, 1.6, { up: 3, fall: -2, ms: 900 });
+        fx.column(at, 'heal', 900, 2.6);
+        if (a) fx.sign(a.over(0.25), '+2', 'heal');
+        break;
+      case 'shield':
+        fx.dome(at, 'heal', 1.05, 900);
+        fx.wave(at, 'heal', 2.2);
+        break;
+      case 'sprint':
+        fx.wave(at, 'own', 2.4, 420);
+        fx.sparks(at, 'own', 22, 3.6, { up: 0.4, fall: 1 });
+        break;
+      case 'aim':
+      case 'assault':
+        fx.column(at, 'blood', 800, 2.8);
+        fx.wave(at, 'blood', 2.2);
+        break;
+      case 'silence':
+        fx.dome(at, 'trick', 0.95, 800);
+        break;
+      case 'scan':
+        fx.wave(at, 'scan', 7, 1100);
+        fx.wave(at, 'scan', 4, 800);
+        fx.column(at, 'scan', 900, 5, 0.5);
+        break;
+      case 'smoke':
+        fx.sparks(at, 'dust', 40, 2.6, { size: 0.4, ms: 1000, fall: 0.2 });
+        break;
+      case 'barricade':
+        fx.sparks(at, 'dust', 24, 2.4, { size: 0.22, fall: 3 });
+        fx.wave(at, 'gold', 2.6);
+        this.#moves.shake(0.35);
+        break;
+      case 'quickReturn':
+        break;
+      default:
+        fx.wave(at, 'trick', 2.4);
+        fx.sparks(at, 'trick', 18, 2.4);
+    }
+  }
+
+  /** Just above the ground under a piece. */
+  #ground(a: Actor): THREE.Vector3 {
+    return a.group.position.clone().setY(a.group.position.y + 0.05);
+  }
+
+  #moveCore(c: CoreSpot, goal: CoreSpot['goal'], atOnce: boolean): void {
+    const same = goal === c.goal || (goal && c.goal && ('at' in goal ? 'at' in c.goal && goal.at.equals(c.goal.at) : 'unit' in c.goal && goal.unit === c.goal.unit));
+    if (same) return;
+    c.from = c.shown && goal && !atOnce ? c.object.position.clone() : null;
+    c.start = performance.now();
+    c.goal = goal;
+    c.shown = goal !== null;
+    c.object.visible = c.shown;
+  }
+
+  /** Lays the marks of this moment on the tiles. */
+  #lay(v: MatchView, h: Highlights, goal: readonly Pos[]): void {
+    this.#threat = h.threat;
+    if (this.#queue.length > 0 || this.#heard >= 0) this.#theme.setTiles(v.seen, h.threat);
     this.#overlay.clear();
     const t = this.#theme;
-    const seen = new Set(v.seen.map(key));
-    for (let y = 0; y < v.board.height; y++) {
-      for (let x = 0; x < v.board.width; x++) {
-        const p = { x, y };
-        if (!seen.has(key(p))) this.#mark(t.fog(tileAt(v.board, p)), p, 0);
-      }
-    }
-    for (const p of h.threat) this.#mark(t.mark('threat'), p, 0.008);
     for (const m of h.moves) this.#mark(t.mark('move'), m.to);
     for (const p of h.leaps) this.#mark(t.mark('leap'), p);
     for (const p of h.attacks) this.#mark(t.mark('attack'), p);
@@ -381,24 +715,6 @@ export class BoardScene {
     for (const p of Object.values(v.lastKnown)) this.#mark(t.ring('lastKnown'), p, 0.06);
     for (const p of v.smoke) this.#mark(t.smoke(), p, 0, 'stand');
     for (const p of v.barricades) this.#mark(t.barricade(), p, 0);
-    // Cores: a gem in the owner's colour, on its pedestal, on the ground, or above its carrier.
-    for (const [owner, c] of v.cores.entries()) {
-      const gem = t.core(owner === v.side ? 'own' : 'enemy');
-      if (c.at === 'pedestal' || c.at === 'ground') {
-        this.#mark(gem, c.pos, c.at === 'pedestal' ? 0.45 : 0.3, 'stand');
-      } else if (c.at === 'unit') {
-        const carrier = this.#pieces.get(c.unit);
-        if (carrier) {
-          gem.position.set(0, t.pieceTop + 0.1, 0);
-          gem.userData = { pip: true };
-          carrier.add(gem);
-        }
-      }
-    }
-    if (selected) {
-      const u = v.units.find((x) => x.id === selected);
-      if (u?.pos) this.#mark(t.ring('selected'), u.pos, 0.02, 'stand');
-    }
   }
 
   /** The tile under a point of the canvas, in client pixels. */
@@ -415,9 +731,9 @@ export class BoardScene {
     if (p && this.#data) this.#hover.position.copy(this.#over(p, 0.015));
   }
 
-  /** True while units are still sliding to their new tiles. */
+  /** True while the last actions are still being shown. */
   get busy(): boolean {
-    return this.#tweens.length > 0;
+    return this.#queue.length > 0 || [...this.#actors.values()].some((a) => a.walking);
   }
 
   /**
@@ -429,6 +745,10 @@ export class BoardScene {
   }
 
   set backdrop(on: boolean) {
+    if (!on && this.#enterNext) {
+      this.#enterNext = false;
+      this.#moves.enter();
+    }
     this.#behindScreen = on;
     this.#dirty = true;
   }
@@ -436,25 +756,77 @@ export class BoardScene {
   #behindScreen = false;
   /** Something changed since the last drawing. */
   #dirty = true;
+  /** Frames still to draw after the last change, so eased things come to rest behind a screen too. */
+  #rest = 0;
+  #last = 0;
+  #measured = 0;
 
   #frame(t: number): void {
-    if (this.#behindScreen && !this.#dirty && this.#tweens.length === 0) return;
+    const now = performance.now();
+    if (this.#measured && this.#quality.frame(t - this.#measured)) this.#applyQuality();
+    this.#measured = 0;
+    const lively = this.#queue.length > 0 || this.#moves.active || this.#easing || [...this.#actors.values(), ...this.#leaving].some((a) => a.active) || this.#cores.some((c) => c.from);
+    if (this.#dirty || lively) this.#rest = 3;
+    if (this.#behindScreen && this.#rest === 0) return;
+    if (this.#rest === 0 && !this.#controlsMoved && t - this.#last < CALM_MS) return;
+    if (this.#rest > 0) this.#rest--;
     this.#dirty = false;
-    this.#tweens = this.#tweens.filter((tw) => {
-      const k = Math.max(0, Math.min(1, (t - tw.start) / tw.ms));
-      const segs = tw.points.length - 1;
-      const f = k * segs;
-      const i = Math.max(0, Math.min(segs - 1, Math.floor(f)));
-      const a = tw.points[i] as THREE.Vector3;
-      const b = tw.points[i + 1] as THREE.Vector3;
-      const local = f - i;
-      tw.obj.position.lerpVectors(a, b, local);
-      // A small hop when climbing onto or off a crate.
-      if (Math.abs(a.y - b.y) > 0.01) tw.obj.position.y = Math.max(a.y, b.y) * Math.sin(local * Math.PI) + (1 - Math.sin(local * Math.PI)) * tw.obj.position.y;
-      return k < 1;
-    });
-    this.#theme.tick(t);
-    this.#controls.update();
-    this.#stage.render();
+    const dt = Math.min(100, Math.max(1, t - this.#last));
+    this.#last = t;
+    this.#step(now, dt);
+    this.#controlsMoved = this.#controls.update();
+    this.#moves.around(now, dt, this.#camera, this.#controls.target, () => this.#stage.render());
+    this.#measured = t;
+  }
+
+  #controlsMoved = false;
+  #easing = false;
+
+  /** Everything that moves, one frame further. */
+  #step(now: number, dt: number): void {
+    const due = this.#queue.filter((q) => q.at <= now);
+    if (due.length) {
+      this.#queue = this.#queue.filter((q) => q.at > now);
+      for (const q of due.sort((a, b) => a.at - b.at)) q.run();
+    }
+    for (const a of this.#actors.values()) a.tick(now, dt, this.#camera);
+    for (let i = this.#leaving.length - 1; i >= 0; i--) {
+      const a = this.#leaving[i] as Actor;
+      a.tick(now, dt, this.#camera);
+      if (a.left) {
+        a.dispose();
+        this.#leaving.splice(i, 1);
+      }
+    }
+    for (const c of this.#cores) this.#tickCore(c, now, dt);
+    const chosen = this.#chosen ? this.#actors.get(this.#chosen) : undefined;
+    this.#selected.visible = !!chosen;
+    if (chosen) this.#selected.position.copy(chosen.group.position).setY(chosen.group.position.y + 0.02);
+    const fog = this.#theme.tick(dt, this.#camera);
+    this.#easing = this.#effects.tick(now, dt, this.#camera) || fog;
+  }
+
+  #tickCore(c: CoreSpot, now: number, dt: number): void {
+    if (!c.goal) return;
+    c.spin.rotation.y += dt * 0.0016;
+    const carrier = 'unit' in c.goal ? this.#actors.get(c.goal.unit) : undefined;
+    if ('unit' in c.goal && !carrier) return;
+    const to = 'at' in c.goal ? c.goal.at.clone() : (carrier as Actor).over(0.5);
+    to.y += Math.sin(now / 520) * 0.045;
+    if (c.from) {
+      const k = Math.min(1, (now - c.start) / 380);
+      const e = k * k * (3 - 2 * k);
+      c.object.position.lerpVectors(c.from, to, e);
+      c.object.position.y += Math.sin(k * Math.PI) * 0.9;
+      if (k >= 1) c.from = null;
+    } else c.object.position.copy(to);
+  }
+
+  #applyQuality(): void {
+    const { pixels, glow } = this.#quality.level;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixels));
+    this.renderer.setSize(this.#size.w, this.#size.h, false);
+    this.#stage.setGlow(glow);
+    this.#dirty = true;
   }
 }
