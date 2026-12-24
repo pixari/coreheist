@@ -15,6 +15,8 @@ import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import { Result } from '../screens/result/Result.tsx';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import type { MainTab } from '../screens/frame/Frame.tsx';
+import { MatchScreen } from '../screens/match/MatchScreen.tsx';
+import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchScreen.tsx';
 import type { Route, Router } from './router.ts';
 
 export interface Ending {
@@ -38,6 +40,9 @@ export interface ShellModel {
   readonly where: Signal<string>;
   /** A match is running behind the screen. */
   readonly inMatch: Signal<boolean>;
+  /** What the match screen shows, while a match runs. */
+  readonly hud: Signal<HudState | null>;
+  readonly clock: Signal<MatchClock>;
 }
 
 /** What the screens ask the controller to do. */
@@ -49,6 +54,7 @@ export interface ShellActions {
   copyLink(): void;
   readonly share: (() => void) | undefined;
   finish(again: boolean, note: NoteDraft): void;
+  readonly match: MatchActions;
 }
 
 const TAB_ROUTES: Readonly<Record<MainTab, Route>> = {
@@ -57,7 +63,7 @@ const TAB_ROUTES: Readonly<Record<MainTab, Route>> = {
   rules: { name: 'rules' },
 };
 
-/** Draws the screen of the current route. During a match it draws nothing: the HUD is the screen. */
+/** Draws the screen of the current route; during a match, the match screen over the board. */
 export function Shell({ model, actions }: { readonly model: ShellModel; readonly actions: ShellActions }) {
   const { router, choices } = model;
   const route = router.route.value;
@@ -71,6 +77,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
     else router.replace(to);
   };
   const toast = model.toast.value;
+  const hud = model.hud.value;
   return (
     <>
       {route.name === 'home' && (
@@ -86,6 +93,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onTab={tab}
         />
       )}
+      {route.name === 'match' && hud && <MatchScreen hud={hud} clock={model.clock.value} actions={actions.match} where={model.where.value} />}
       {route.name === 'loadout' && (
         <Loadout
           tab={route.tab}

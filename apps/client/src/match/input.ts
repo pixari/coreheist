@@ -1,5 +1,5 @@
-import { CLASSES, leapOptions, moveOptions, RULES, same, steps, tileAt } from '@coreheist/rules';
-import type { CardId, ClassId, EnemyView, Intent, MatchView, MoveOption, OwnUnitView, Pos } from '@coreheist/rules';
+import { attackForecast, CLASSES, leapOptions, moveOptions, RULES, same, steps, threatTiles, tileAt } from '@coreheist/rules';
+import type { AttackForecast, CardId, ClassId, EnemyView, Intent, MatchView, MoveOption, OwnUnitView, Pos } from '@coreheist/rules';
 
 /** What the person has picked so far. Never holds anything the view does not. */
 export interface InputState {
@@ -12,9 +12,32 @@ export interface InputState {
   readonly decoyLook: ClassId;
   /** A class move waiting for its enemy: the next enemy clicked is shoved or marked. */
   readonly special?: 'shove' | 'mark' | null;
+  /**
+   * What the next tap on the same tile will do: on a touch screen the first tap on a destination or
+   * an enemy only shows the move or the attack, the second one does it. With a mouse, the hover.
+   */
+  readonly preview?: Preview | null;
 }
 
+export type Preview =
+  | { readonly kind: 'move'; readonly at: Pos; readonly path: readonly Pos[]; readonly cost: number }
+  | { readonly kind: 'leap'; readonly at: Pos }
+  | {
+      readonly kind: 'attack';
+      /** The target's tile. */
+      readonly at: Pos;
+      readonly target: string;
+      /** Where the unit moves or leaps first, if it is not next to the target yet. */
+      readonly via: { readonly kind: 'move' | 'leap'; readonly path: readonly Pos[] } | null;
+      readonly forecast: AttackForecast;
+    };
+
 export const IDLE: InputState = { selected: null, card: null, passing: false, decoyLook: 'runner' };
+
+/** How a tap on the board is read: `confirm` asks for a second tap on the same tile (touch). */
+export interface TapMode {
+  readonly confirm: boolean;
+}
 
 export interface Outcome {
   readonly state: InputState;
@@ -69,9 +92,15 @@ export interface Highlights {
   readonly passes: readonly Pos[];
   /** Tiles a pending card may target. */
   readonly targets: readonly Pos[];
+  /** The previewed move: the tiles walked, the last one is where the unit ends. */
+  readonly path: readonly Pos[];
+  /** The previewed attack's target. */
+  readonly aim: Pos | null;
+  /** Where seen enemies could strike next turn, while a unit is choosing its move. */
+  readonly threat: readonly Pos[];
 }
 
-const NONE: Highlights = { moves: [], attacks: [], reach: [], leaps: [], passes: [], targets: [] };
+const NONE: Highlights = { moves: [], attacks: [], reach: [], leaps: [], passes: [], targets: [], path: [], aim: null, threat: [] };
 
 function attacksLeftFor(v: MatchView, u: OwnUnitView): number {
   const own = v.turn.own;
@@ -201,6 +230,8 @@ export function highlights(v: MatchView, s: InputState): Highlights {
   const leaps = leapOptions(v, u.id);
   const canAttack = attacksLeftFor(v, u) > 0;
   const byLeap = (e: Pos): boolean => leaps.some((l) => steps(l, e) === 1);
+  const p = s.preview;
+  const path = !p ? [] : p.kind === 'move' ? p.path : p.kind === 'leap' ? [p.at] : p.via ? p.via.path : [];
   return {
     moves,
     leaps,
@@ -208,7 +239,51 @@ export function highlights(v: MatchView, s: InputState): Highlights {
     reach: canAttack ? v.enemies.filter((e) => !adjacent(e.pos) && (attackSpot(moves, e.pos) || byLeap(e.pos))).map((e) => e.pos) : [],
     passes: [],
     targets: [],
+    path,
+    aim: p?.kind === 'attack' ? p.at : null,
+    threat: moves.length || leaps.length ? threatTiles(v) : [],
   };
+}
+
+/**
+ * What a tap on `p` would do with the selected unit: a move, a leap or an attack (walking or leaping
+ * next to the enemy first). Null when the tap would not act.
+ */
+export function previewAt(v: MatchView, s: InputState, p: Pos): Preview | null {
+  const u = selectedUnit(v, s);
+  if (!u?.pos || s.card || s.special || s.passing || !canAct(v, u)) return null;
+  const h = highlights(v, { ...s, preview: null });
+  const enemy = enemyAt(v, p);
+  if (enemy && h.attacks.some((a) => same(a, p))) {
+    const forecast = attackForecast(v, u.id, enemy.id);
+    return forecast ? { kind: 'attack', at: p, target: enemy.id, via: null, forecast } : null;
+  }
+  if (enemy && h.reach.some((a) => same(a, p))) {
+    // From high ground a leap lands the blow with surprise: prefer it to walking.
+    const landing = h.leaps.find((l) => steps(l, p) === 1);
+    if (landing) {
+      const forecast = attackForecast(v, u.id, enemy.id, true);
+      return forecast ? { kind: 'attack', at: p, target: enemy.id, via: { kind: 'leap', path: [landing] }, forecast } : null;
+    }
+    const spot = attackSpot(h.moves, p) as MoveOption;
+    const forecast = attackForecast(v, u.id, enemy.id);
+    return forecast ? { kind: 'attack', at: p, target: enemy.id, via: { kind: 'move', path: spot.path }, forecast } : null;
+  }
+  if (enemy) return null;
+  const move = h.moves.find((m) => same(m.to, p));
+  if (move) return { kind: 'move', at: p, path: move.path, cost: move.cost };
+  if (h.leaps.some((l) => same(l, p))) return { kind: 'leap', at: p };
+  return null;
+}
+
+/** The intents that carry out a preview. */
+function act(u: OwnUnitView, p: Preview): Pick<Outcome, 'intent' | 'then'> {
+  if (p.kind === 'move') return { intent: { type: 'move', unit: u.id, to: p.at } };
+  if (p.kind === 'leap') return { intent: { type: 'leap', unit: u.id, to: p.at } };
+  const strike: Intent = { type: 'attack', unit: u.id, target: p.target };
+  if (!p.via) return { intent: strike };
+  const to = p.via.path.at(-1) as Pos;
+  return { intent: { type: p.via.kind, unit: u.id, to }, then: strike };
 }
 
 /** The cheapest reachable tile orthogonally next to `target`: attacks are never diagonal. */
@@ -216,8 +291,8 @@ export function attackSpot(moves: readonly MoveOption[], target: Pos): MoveOptio
   return [...moves].filter((m) => steps(m.to, target) === 1).sort((a, b) => a.cost - b.cost)[0];
 }
 
-/** The person clicked a tile of the board. */
-export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
+/** The person clicked or tapped a tile of the board. */
+export function clickTile(v: MatchView, s: InputState, p: Pos, mode: TapMode = { confirm: false }): Outcome {
   if (!inside(v, p)) return { state: s };
   if (!v.turn.own) return { state: s, hint: 'Wait for your turn.' };
   if (v.turn.own.mustDiscard > 0) return { state: s, hint: 'Discard a card first.' };
@@ -238,23 +313,19 @@ export function clickTile(v: MatchView, s: InputState, p: Pos): Outcome {
     }
     return { state: { ...s, passing: false }, hint: 'Pass cancelled.' };
   }
-  if (mine) return { state: { ...s, selected: mine.id, passing: false } };
+  if (mine) return { state: { ...s, selected: mine.id, passing: false, preview: null } };
   if (!u) return { state: s };
-  const h = highlights(v, s);
-  const enemy = enemyAt(v, p);
-  if (enemy && h.attacks.some((a) => same(a, p))) return { state: s, intent: { type: 'attack', unit: u.id, target: enemy.id } };
-  if (enemy && h.reach.some((a) => same(a, p))) {
-    // From high ground a leap lands the blow with surprise: prefer it to walking.
-    const landing = h.leaps.find((l) => steps(l, p) === 1);
-    if (landing) return { state: s, intent: { type: 'leap', unit: u.id, to: landing }, then: { type: 'attack', unit: u.id, target: enemy.id } };
-    const spot = attackSpot(h.moves, p) as MoveOption;
-    return { state: s, intent: { type: 'move', unit: u.id, to: spot.to }, then: { type: 'attack', unit: u.id, target: enemy.id } };
+  const preview = previewAt(v, s, p);
+  if (preview) {
+    // A touch screen asks for a second tap on the same tile; a mouse acts at once (its hover previews).
+    const again = s.preview && same(s.preview.at, p) && s.preview.kind === preview.kind;
+    if (mode.confirm && !again) return { state: { ...s, preview } };
+    return { state: { ...s, preview: null }, ...act(u, preview) };
   }
-  if (enemy && attacksLeftFor(v, u) <= 0) return { state: s, hint: 'This unit has already attacked this turn.' };
-  if (enemy) return { state: s, hint: 'Out of reach: attacks hit only an enemy right next to the unit, not diagonally.' };
-  if (h.moves.some((m) => same(m.to, p))) return { state: s, intent: { type: 'move', unit: u.id, to: p } };
-  if (h.leaps.some((l) => same(l, p))) return { state: s, intent: { type: 'leap', unit: u.id, to: p } };
-  return { state: { ...s, selected: null } };
+  const enemy = enemyAt(v, p);
+  if (enemy && attacksLeftFor(v, u) <= 0) return { state: { ...s, preview: null }, hint: 'This unit has already attacked this turn.' };
+  if (enemy) return { state: { ...s, preview: null }, hint: 'Out of reach: attacks hit only an enemy right next to the unit, not diagonally.' };
+  return { state: { ...s, selected: null, preview: null } };
 }
 
 function targetCard(v: MatchView, s: InputState, p: Pos): Outcome {

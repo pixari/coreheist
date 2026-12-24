@@ -57,6 +57,15 @@ export interface MatchView {
       readonly attacksLeft: number;
       readonly cardPlayed: boolean;
       readonly mustDiscard: number;
+      /**
+       * Own units whose attacks this turn are surprise attacks (+1): the enemy did not see them at
+       * the start of the turn, or they leapt from high ground. Shown so the attack preview is exact.
+       */
+      readonly surprise: readonly string[];
+      /** Own units with Aim on their next attack. */
+      readonly aimed: readonly string[];
+      /** Enemies a Scout marked this turn: every attack on them is a surprise. */
+      readonly marked: readonly string[];
     };
   };
   readonly units: readonly OwnUnitView[];
@@ -100,6 +109,8 @@ export function view(state: MatchState, side: Side): MatchView {
   const ownTurn = {
     activated: [...t.activated], active: t.active, spent: t.spent, acted: t.acted,
     attacksLeft: t.attacksLeft, cardPlayed: t.cardPlayed, mustDiscard: t.mustDiscard,
+    surprise: state.units.filter((u) => u.side === side && (!t.seenAtStart.includes(u.id) || t.leapt.includes(u.id))).map((u) => u.id),
+    aimed: [...t.aim], marked: [...t.marked],
   };
   return {
     side,

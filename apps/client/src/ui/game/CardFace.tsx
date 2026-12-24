@@ -32,10 +32,8 @@ export function CardFace({ card, name, text, variant = 'full', selected = false,
     ) : variant === 'compact' ? (
       <Panel cut="small" tone={selected ? 'target' : 'neutral'} glow={selected} fillClass={s.compact}>
         <Icon name={look.icon} size={20} class={s.glyph} />
-        <span>
-          <span class={s.kind}>{look.kind}</span>
-          <span class={s.name}>{name}</span>
-        </span>
+        <span class={s.hidden}>{look.kind}: </span>
+        <span class={s.name}>{name}</span>
       </Panel>
     ) : (
       <Panel cut="small" tone={selected ? 'target' : 'neutral'} glow={selected} fillClass={s.full}>

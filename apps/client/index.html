@@ -9,36 +9,6 @@
   </head>
   <body>
     <canvas id="board"></canvas>
-    <div id="hud" hidden>
-      <header id="top" class="glass">
-        <div id="turn"></div>
-        <div id="clock" hidden></div>
-        <div id="cores"></div>
-        <button id="menu-btn" class="icon" title="Menu" aria-label="Menu" aria-expanded="false">☰</button>
-      </header>
-      <nav id="menu" class="glass" hidden>
-        <button id="rules-btn">Rules</button>
-        <button id="note-btn" title="Leave a note about this moment">Leave a note</button>
-        <button id="log-btn">Log</button>
-        <button id="leave-btn">Leave match</button>
-        <p id="menu-info"></p>
-      </nav>
-      <div id="banner" hidden></div>
-      <div id="summary" class="glass" hidden></div>
-      <aside id="log" class="glass"><h3 class="label">Log</h3><ol></ol></aside>
-      <footer id="bottom">
-        <div id="hint" class="glass"></div>
-        <div id="unit-actions"></div>
-        <div id="decoy-look" class="glass" hidden></div>
-        <div id="dock">
-          <div id="squad" class="glass"></div>
-          <div id="hand" class="glass"></div>
-          <button id="end-turn" title="End turn (E)">End<br />turn</button>
-        </div>
-      </footer>
-      <div id="toast" hidden></div>
-    </div>
-    <section id="remark" class="panel" hidden></section>
     <div id="app"></div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

@@ -64,7 +64,7 @@ export function UnitDock({ cls, name, hp, maxHp, steps, maxSteps, selected = fal
   return (
     <button type="button" class={`${s.button} ${done ? s.done : ''}`} aria-pressed={selected} onClick={onClick} data-unit={cls}>
       <Panel tone={selected ? 'own' : 'neutral'} glow={selected} fillClass={s.dock}>
-        <UnitBadge cls={cls} size={38} carrying={carrying} />
+        <UnitBadge cls={cls} size={32} carrying={carrying} />
         <span class={s.stats}>
           <span class={s.name}>{name}</span>
           <Pips label="Health" value={hp} max={maxHp} width={9} />

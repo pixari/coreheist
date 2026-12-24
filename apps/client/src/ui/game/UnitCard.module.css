@@ -7,8 +7,9 @@
 .profile .name { font-size: 14px; }
 .bars { display: flex; flex-direction: column; gap: 3px; width: 82%; }
 /* dock: a row in the match's thumb zone */
-.dock { height: 64px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); }
-.dock .name { font-size: 12px; display: block; margin-bottom: 3px; }
+.dock { height: 60px; display: flex; align-items: center; gap: 6px; padding: 0 6px; min-width: 0; }
+.dock .name { font-size: 11px; letter-spacing: 0.08em; display: block; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock .stats { min-width: 0; }
 .stats { display: flex; flex-direction: column; gap: 4px; }
 .done { opacity: 0.4; }
 .state { font-size: 10px; color: var(--colour-ok); font-family: var(--font-display); letter-spacing: 0.08em; }

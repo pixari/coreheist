@@ -38,3 +38,21 @@ The client SHALL offer, outside a match, a home screen (squad, deck, opponent, m
 #### Scenario: Coming back the next day
 - **WHEN** the person reloads the page after editing their squad and deck
 - **THEN** the home screen shows the same squad and deck
+
+### Requirement: Match on the phone
+The match screen SHALL keep the status (turn, cores, menu) at the top and every control under the thumb (coach line, unit moves, End turn, squad, hand), and SHALL leave the board between them. On a touch screen a tap on a destination or an enemy SHALL first show what would happen (the path, or the attack with its damage and the health left) and only a second tap SHALL act. The numbers shown SHALL come from the side's view and SHALL equal what the engine does.
+
+#### Scenario: Moving by touch
+- **WHEN** the person taps a unit, then a green tile
+- **THEN** the path and its end are drawn and the coach line says to tap again; the unit has not moved
+- **WHEN** the person taps the same tile again
+- **THEN** the unit moves there
+
+#### Scenario: Seeing an attack before making it
+- **WHEN** the person taps an enemy their selected unit can reach
+- **THEN** the target is marked and the coach line gives the damage, whether it is a surprise, and the health left
+
+#### Scenario: Knowing where it is dangerous
+- **WHEN** a unit is choosing its move and enemies are in sight
+- **THEN** the tiles those enemies can strike next turn are tinted
+

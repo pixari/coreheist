@@ -3,19 +3,17 @@ import '../ui/fonts.ts';
 import { h, render } from 'preact';
 import type { Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
-import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE } from '../match/input.ts';
+import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, previewAt } from '../match/input.ts';
 import type { InputState, Outcome } from '../match/input.ts';
+import { coach } from '../match/coach.ts';
 import { BoardScene } from '../board/scene.ts';
-import { $, el, forTouch } from '../ui/dom.ts';
-import { drawBanner, drawHand, drawHint, drawLog, drawSquad, drawTop, drawUnitActions } from '../screens/match/hud.ts';
-import { noteFields } from '../screens/panels.ts';
 import { Session } from '../match/session.ts';
 import { OnlineSession } from '../match/online.ts';
 import { effect, signal } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
-import { Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
+import { describe, Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { localStore, pageStore, serverStore } from '../match/notes.ts';
@@ -29,12 +27,13 @@ import { createRouter } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
 import type { Ending, ShellActions, ShellModel } from './Shell.tsx';
+import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchScreen.tsx';
 
 const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
 
-const canvas = $<HTMLCanvasElement>('board');
-const hud = $('hud');
+const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+const canvas = $('board') as HTMLCanvasElement;
 const rng = new Random((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
 
 const scene = new BoardScene(canvas);
@@ -45,6 +44,8 @@ let input: InputState = IDLE;
 let names = new Names();
 let botTimer: number | null = null;
 let toastTimer: number | null = null;
+/** The last pointer was a finger (or a pen): a tap on the board previews, a second tap acts. */
+let touch = window.matchMedia('(pointer: coarse)').matches;
 
 function browserStorage(): Storage | null {
   try {
@@ -68,6 +69,8 @@ const model: ShellModel = {
   toast: signal<string | null>(null),
   where: signal(store.where),
   inMatch: signal(false),
+  hud: signal<HudState | null>(null),
+  clock: signal<MatchClock>({ seconds: null, note: null }),
 };
 const { router } = model;
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
@@ -78,11 +81,7 @@ router.guard = (from) => {
   return false;
 };
 effect(() => {
-  const name = router.route.value.name;
-  // The HUD shows under the screens that sit on a running match (the rules, the result).
-  hud.hidden = !model.inMatch.value || (name !== 'match' && name !== 'rules' && name !== 'result');
-  scene.backdrop = name !== 'match';
-  if (!hud.hidden) placePanels();
+  scene.backdrop = router.route.value.name !== 'match';
 });
 
 /** Opens the match screen: on top of the menu, or in place of a lobby, result or another match. */
@@ -98,6 +97,7 @@ function toHome(): void {
   void leaveOnline();
   session = null;
   model.inMatch.value = false;
+  model.hud.value = null;
   model.ending.value = null;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
@@ -134,6 +134,7 @@ const actions: ShellActions = {
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
+  match: matchActions(),
 };
 
 render(h(App, null, h(Shell, { model, actions })), $('app'));
@@ -168,50 +169,24 @@ async function saveNote(note: Omit<Note, 'record' | 'at'>): Promise<boolean> {
   }
 }
 
-function remarkPanel(): void {
-  if (!session) return;
-  const root = $('remark');
-  const fields = noteFields();
-  root.replaceChildren(
-    el('h1', {}, 'A note about this moment'),
-    el('p', {}, `Saved with the match so far, ${store.where}.`),
-    fields.node,
-    el('div', { className: 'actions' },
-      el('button', { onclick: () => { root.hidden = true; } }, 'Cancel'),
-      el('button', { className: 'primary', onclick: () => { void saveNote({ kind: 'remark', ...fields.read() }); root.hidden = true; } }, 'Save note'),
-    ),
-  );
-  root.hidden = false;
-}
-
 function resize(): void {
   scene.resize(window.innerWidth, window.innerHeight);
-  placePanels();
+  refresh();
 }
 
-/**
- * Panels below the top bar start where it ends, and the board is framed between the top bar and the
- * dock (plus room for the hint line), so the bars never hide it.
- */
-function placePanels(): void {
-  const top = $('top').getBoundingClientRect().bottom;
-  document.documentElement.style.setProperty('--top', `${top}px`);
-  if (hud.hidden) return;
-  const dock = $('dock').getBoundingClientRect().top;
+let insets = '';
+/** The board is framed between the top bar and the dock (plus room for the coach line), so the bars never hide it. */
+function layout(top: number, dock: number): void {
+  const key = `${Math.round(top)}|${Math.round(dock)}|${window.innerHeight}`;
+  if (key === insets) return;
+  insets = key;
   scene.setInsets(top, window.innerHeight - dock + 44);
 }
 
 function toast(text: string): void {
   if (toastTimer !== null) clearTimeout(toastTimer);
-  if (router.route.value.name !== 'match') {
-    model.toast.value = text;
-    toastTimer = window.setTimeout(() => { model.toast.value = null; }, 2600);
-    return;
-  }
-  const t = $('toast');
-  t.textContent = forTouch(text);
-  t.hidden = false;
-  toastTimer = window.setTimeout(() => { t.hidden = true; }, 2600);
+  model.toast.value = touch ? text.replace(/\bClick/g, 'Tap').replace(/\bclick/g, 'tap') : text;
+  toastTimer = window.setTimeout(() => { model.toast.value = null; }, 2600);
 }
 
 /** The opponent turn the person has already closed the summary of. */
@@ -219,13 +194,11 @@ let summarySeen = -1;
 let summaryShown = -1;
 let summaryTimer: number | null = null;
 
-/** Shows what the opponent did; it goes away by itself after a few seconds, on a tap, or on the first action. */
-function drawSummary(v: MatchView): boolean {
-  const box = $('summary');
+/** What the opponent did; it goes away by itself after a few seconds, on a tap, or on the first action. */
+function summary(v: MatchView): HudState['summary'] {
   const s = v.turn.own && !v.result ? summarizeOpponentTurn(v, names) : null;
   const key = v.events.length > 0 ? v.turn.number[v.side] : -1;
-  if (!s || summarySeen === key) { box.hidden = true; return false; }
-  const close = (): void => { summarySeen = key; refresh(); };
+  if (!s || summarySeen === key) return null;
   if (summaryShown !== key) {
     summaryShown = key;
     if (summaryTimer !== null) clearTimeout(summaryTimer);
@@ -238,14 +211,17 @@ function drawSummary(v: MatchView): boolean {
         document.addEventListener('visibilitychange', arm, { once: true });
         return;
       }
-      if (summaryShown === key) summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) close(); }, ms);
+      if (summaryShown === key) summaryTimer = window.setTimeout(() => { summaryTimer = null; if (summaryShown === key) closeSummary(); }, ms);
     };
     arm();
   }
-  box.onclick = close;
-  box.replaceChildren(el('h3', {}, s.title), el('ul', {}, ...s.lines.map((t) => el('li', {}, t))));
-  box.hidden = false;
-  return true;
+  return s;
+}
+
+function closeSummary(): void {
+  const v = session?.view();
+  if (v) summarySeen = v.events.length > 0 ? v.turn.number[v.side] : -1;
+  refresh();
 }
 
 function refresh(): void {
@@ -261,25 +237,50 @@ function refresh(): void {
   const v = session.view();
   names.learn(v);
   const own = v.turn.own;
-  drawTop(v);
   const allDone = !!own && own.mustDiscard === 0 && !v.units.some((u) => canAct(v, u));
-  const endTurn = $('end-turn') as HTMLButtonElement;
-  endTurn.disabled = !own || own.mustDiscard > 0;
-  endTurn.classList.toggle('ready', allDone && !v.result);
-  drawHint(v, input);
-  if (drawSummary(v)) $('banner').hidden = true;
-  else drawBanner(v, input, allDone);
-  document.body.classList.toggle('card-mode', input.card !== null);
-  const set = (next: InputState): void => { input = next; refresh(); };
-  drawSquad(v, input, (id) => handle(clickSquad(v, input, id)));
-  drawUnitActions(v, input, set);
-  drawHand(v, input, (card) => handle(clickCard(v, input, card)), set);
-  drawLog(v, names);
-  $('menu-info').textContent = `Renderer: ${scene.backend} · build ${BUILD}`;
-  placePanels();
+  model.hud.value = {
+    view: v,
+    input,
+    coach: coach(v, input, touch, allDone),
+    allDone,
+    summary: summary(v),
+    log: v.events.map((e) => describe(v, e, names)).filter((x): x is string => x !== null).slice(-60),
+    info: `Renderer: ${scene.backend} · build ${BUILD}`,
+  };
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
   if (v.result) showResult(v);
+}
+
+/** What the match screen asks for. */
+function matchActions(): MatchActions {
+  const toggle = (move: 'shove' | 'mark' | 'pass'): void => {
+    if (move === 'pass') set({ ...input, passing: !input.passing, special: null, preview: null });
+    else set({ ...input, special: input.special === move ? null : move, passing: false, preview: null });
+  };
+  return {
+    unit: (id) => { if (session) handle(clickSquad(session.view(), input, id)); },
+    card: (i) => {
+      const v = session?.view();
+      const card = v?.hand[i];
+      if (v && card) handle(clickCard(v, input, card));
+    },
+    action: (id) => {
+      if (id === 'confirm' && input.preview && session) return handle(clickTile(session.view(), input, input.preview.at));
+      if (id === 'cancel') return set({ ...input, card: null, special: null, passing: false, preview: null });
+      if (id === 'pass' || id === 'shove' || id === 'mark') toggle(id);
+    },
+    decoyLook: (cls) => set({ ...input, decoyLook: cls }),
+    endTurn: () => send({ type: 'endTurn' }),
+    closeSummary,
+    rules: () => router.go({ name: 'rules' }),
+    leave: () => toHome(),
+    saveNote: (note) => {
+      const text = note.text?.trim();
+      return saveNote({ kind: 'remark', ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
+    },
+    layout,
+  };
 }
 
 function send(intent: Intent, then?: Intent): void {
@@ -352,6 +353,7 @@ function start(c: Choices): void {
   summarySeen = -1;
   summaryShown = -1;
   model.ending.value = null;
+  model.hud.value = null;
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   session = new Session(toConfig(c, rng));
@@ -394,6 +396,7 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   summaryShown = -1;
   model.ending.value = null;
   model.inMatch.value = false;
+  model.hud.value = null;
   input = IDLE;
   names = new Names();
   boardReady = false;
@@ -417,24 +420,22 @@ function drawLobby(s: OnlineSession): void {
   if (router.route.value.name !== 'lobby') router.go({ name: 'lobby' });
 }
 
-function clockText(): string {
-  if (!(session instanceof OnlineSession) || !session.clock || session.result) return '';
+/** The turn clock, online: the seconds go on the End turn button; anything else is a line under the top bar. */
+function clock(): MatchClock {
+  if (!(session instanceof OnlineSession) || !session.clock || session.result) return { seconds: null, note: null };
   if (session.opponentAwayUntil !== null) {
     const s = Math.max(0, Math.ceil((session.opponentAwayUntil - Date.now()) / 1000));
-    return `${opponent.name} away: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`;
+    return { seconds: null, note: `${opponent.name} away: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win` };
   }
-  if (session.clock.paused) return `${Math.ceil(session.clock.paused.ms / 1000)}s · paused`;
+  if (session.clock.paused) return { seconds: null, note: `Paused · ${Math.ceil(session.clock.paused.ms / 1000)}s left` };
   const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
-  return `${left}s`;
+  return session.isHumanTurn() ? { seconds: left, note: null } : { seconds: null, note: `${opponent.name}: ${left}s` };
 }
 
 window.setInterval(() => {
-  const c = document.getElementById('clock');
-  if (!c || !(session instanceof OnlineSession)) return;
-  c.textContent = clockText();
-  c.hidden = c.textContent === '';
-  const left = session.clock ? session.clock.endsAt - Date.now() : Infinity;
-  c.classList.toggle('low', left < 10_000 && session.isHumanTurn());
+  const next = clock();
+  const was = model.clock.value;
+  if (next.seconds !== was.seconds || next.note !== was.note) model.clock.value = next;
 }, 250);
 
 // ---------------------------------------------------------------- wiring
@@ -443,6 +444,7 @@ window.setInterval(() => {
 const pointers = new Set<number>();
 let down: { x: number; y: number; id: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  touch = e.pointerType !== 'mouse';
   pointers.add(e.pointerId);
   down = e.button === 0 && pointers.size === 1 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
 });
@@ -457,9 +459,27 @@ canvas.addEventListener('pointerup', (e) => {
   const p = scene.pick(e.clientX, e.clientY);
   if (p) clickAt(p);
 });
+/** With a mouse, the tile under it shows what a click would do: the path, or the attack and its damage. */
+let hovered = '';
 canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse') scene.setHover(session ? scene.pick(e.clientX, e.clientY) : null);
+  if (e.pointerType !== 'mouse') return;
+  touch = false;
+  const p = session ? scene.pick(e.clientX, e.clientY) : null;
+  scene.setHover(p);
+  const key = p ? `${p.x},${p.y}` : '';
+  if (key === hovered || !session || pointers.size > 0) return;
+  hovered = key;
+  const preview = p ? previewAt(session.view(), input, p) : null;
+  if (preview || input.preview) set({ ...input, preview });
 });
+canvas.addEventListener('pointerleave', () => {
+  hovered = '';
+  if (input.preview && !touch) set({ ...input, preview: null });
+});
+function set(next: InputState): void {
+  input = next;
+  refresh();
+}
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 /** Keyboard: the camera, the squad and the turn (also listed in the rules panel). */
 const STEP = Math.PI / 16;
@@ -481,25 +501,11 @@ window.addEventListener('keydown', (e) => {
     if (unit && session.isHumanTurn()) handle(clickSquad(session.view(), input, unit.id));
   }
 });
-$('end-turn').addEventListener('click', () => send({ type: 'endTurn' }));
-$('banner').addEventListener('click', () => {
-  if (session?.isHumanTurn() && $('banner').classList.contains('done')) send({ type: 'endTurn' });
-});
-const menu = (open: boolean): void => {
-  $('menu').hidden = !open;
-  $('menu-btn').setAttribute('aria-expanded', String(open));
-};
-$('menu-btn').addEventListener('click', () => menu($('menu').hidden !== false));
-$('rules-btn').addEventListener('click', () => { menu(false); router.go({ name: 'rules' }); });
-$('leave-btn').addEventListener('click', () => { menu(false); toHome(); });
-$('note-btn').addEventListener('click', () => { menu(false); remarkPanel(); });
-$('log-btn').addEventListener('click', () => { menu(false); $('log').classList.toggle('open'); });
-$('log').addEventListener('click', () => $('log').classList.remove('open'));
 window.addEventListener('resize', resize);
 
 function clickAt(p: Pos): void {
   if (!session) return;
-  handle(clickTile(session.view(), input, p));
+  handle(clickTile(session.view(), input, p, { confirm: touch }));
 }
 
 /**
@@ -519,7 +525,7 @@ declare global {
 }
 window.coreheist = {
   view: () => (!session || (session instanceof OnlineSession && !session.started) ? null : session.view()),
-  click: (x, y) => clickAt({ x, y }),
+  click: (x, y) => { if (session) handle(clickTile(session.view(), input, { x, y })); },
   endTurn: () => send({ type: 'endTurn' }),
   backend: () => scene.backend,
   screenOf: (x, y) => scene.screenOf({ x, y }),

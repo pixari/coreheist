@@ -30,3 +30,13 @@
 - [x] 3.5 Outside a match the board shows the chosen map with the squad at its base, behind the screens
 - [x] 3.6 Every screen state has a story (accessibility checks) and a phone-size visual snapshot; behaviour tests for the screens, the choices and the router; the e2e leaves a match from the menu, checks a swipe back does not, and checks the squad is remembered
 - [ ] 3.7 The owner plays from the new menu on a phone and a computer and says if the screens are right
+
+## 4. Match on the phone (PR 4)
+
+- [x] 4.1 Rules helpers for what the client shows before acting, read from the view only: `attackForecast` (damage, surprise, Aim, health left; equals the engine's damage) and `threatTiles` (where the enemies the side sees can strike next turn); the view tells which own units attack with surprise this turn (`turn.own.surprise`), and which carry Aim or a mark
+- [x] 4.2 Two taps on touch: the first tap on a destination shows the path and its end, the first tap on an enemy shows the aim and the forecast; a second tap (or the Move or Attack button) acts. A mouse click acts at once and the hover shows the same preview
+- [x] 4.3 The threat zone tints the tiles enemies can strike while a unit chooses its move
+- [x] 4.4 `screens/match/MatchScreen.tsx` from design-system components: turn track and cores on top, the coach line (`match/coach.ts`), the unit's moves, End turn with the clock, the squad and the hand under the thumb; a card being played replaces the coach line with its rule, its targets glow on the board and the decoy's look is chosen there; the menu, log and note are sheets
+- [x] 4.5 The old HUD is gone (`hud.ts`, `panels.ts`, `dom.ts`, its markup in `index.html` and its CSS); `style.css` keeps only the page under the screens
+- [x] 4.6 Stories for each match state (your turn, unit selected, move and attack previews, card target, core stolen, their turn online, last seconds, the opponent's summary, menu, note); unit tests for the previews and the coach; the phone e2e checks that one tap only previews and the second moves
+- [ ] 4.7 The owner plays a match on a phone and says if it is comfortable

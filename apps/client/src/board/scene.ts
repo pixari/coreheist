@@ -13,6 +13,12 @@ export interface Highlights {
   readonly leaps: readonly Pos[];
   readonly passes: readonly Pos[];
   readonly targets: readonly Pos[];
+  /** The previewed move: the tiles walked, the last one is where the unit ends. */
+  readonly path: readonly Pos[];
+  /** The previewed attack's target. */
+  readonly aim: Pos | null;
+  /** Where seen enemies could strike next turn. */
+  readonly threat: readonly Pos[];
 }
 
 const TWEEN_MS = 220;
@@ -331,6 +337,7 @@ export class BoardScene {
         if (!seen.has(key(p))) this.#mark(t.fog(tileAt(v.board, p)), p, 0);
       }
     }
+    for (const p of h.threat) this.#mark(t.mark('threat'), p, 0.008);
     for (const m of h.moves) this.#mark(t.mark('move'), m.to);
     for (const p of h.leaps) this.#mark(t.mark('leap'), p);
     for (const p of h.attacks) this.#mark(t.mark('attack'), p);
@@ -338,6 +345,10 @@ export class BoardScene {
     for (const p of goal) this.#mark(t.mark('goal'), p, 0.014);
     for (const p of h.passes) this.#mark(t.mark('pass'), p);
     for (const p of h.targets) this.#mark(t.mark('target'), p);
+    for (const p of h.path.slice(0, -1)) this.#mark(t.mark('step'), p, 0.03);
+    const end = h.path.at(-1);
+    if (end) this.#mark(t.ring('destination'), end, 0.035);
+    if (h.aim) this.#mark(t.ring('aim'), h.aim, 0.03, 'stand');
     // Night: a unit that attacked is seen by the enemy until its next turn; mark it with a bright ring.
     for (const p of [...v.units.filter((u) => u.exposed && u.pos).map((u) => u.pos as Pos), ...v.enemies.filter((e) => e.exposed).map((e) => e.pos)]) {
       this.#mark(t.ring('exposed'), p, 0.03, 'stand');
