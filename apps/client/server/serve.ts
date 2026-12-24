@@ -247,7 +247,18 @@ export function serve(opts: ServeOptions): Server {
       const rec = posted.recording;
       const startedAt = typeof posted.startedAt === 'string' ? posted.startedAt.slice(0, 40) : '';
       const build = typeof posted.build === 'string' ? posted.build.slice(0, 64) : 'unknown';
-      record({ id: randomUUID(), mode: 'bot', build, startedAt, endedAt: new Date().toISOString(), recording: rec, verified: verify(rec) });
+      const [id, endedAt, verified] = [randomUUID(), new Date(), verify(rec)];
+      record({ id, mode: 'bot', build, startedAt, endedAt: endedAt.toISOString(), recording: rec, verified });
+      // Only a match that replays to its result enters the player's history. The person always plays side 0.
+      const me = opts.accounts?.seatedBy({ origin: req.headers.origin, host: req.headers.host, cookie: req.headers.cookie });
+      if (me && verified && rec.result) {
+        const { winner, reason, turn } = rec.result;
+        const { map, modifier = 'none', squads } = rec.config;
+        opts.accounts?.played({
+          id, mode: 'bot', build, endedAt: endedAt.getTime(), map: map as string, modifier, winner, reason, turn,
+          seats: [{ kind: 'account', account: me.key, name: null, squad: squads[0] }, { kind: 'bot', account: null, name: null, squad: squads[1] }],
+        });
+      }
       return send(res, 201, 'saved');
     }
     if (url.pathname === '/api/matches' && req.method === 'GET') {
@@ -309,8 +320,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const record = fileSink(join(notesDir, 'matches'));
   const behindProxy = process.env['BEHIND_PROXY'] === '1';
   const maxDataBytes = Number(process.env['MAX_DATA_MB'] ?? 1024) * 1024 * 1024;
-  const http = serve({ staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'), notesDir, token: process.env['NOTES_TOKEN'] || undefined, record, behindProxy, maxDataBytes, accounts: openAccounts(join(notesDir, ACCOUNTS_DIR), behindProxy) });
-  await attachMatches(http, { record, behindProxy });
+  const accounts = openAccounts(join(notesDir, ACCOUNTS_DIR), behindProxy);
+  const http = serve({ staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'), notesDir, token: process.env['NOTES_TOKEN'] || undefined, record, behindProxy, maxDataBytes, accounts });
+  await attachMatches(http, { record, behindProxy, accounts });
   http.listen(port);
   console.log(`CoreHeist ${SERVER_BUILD} on :${port} (client, notes, matches)`);
   process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));

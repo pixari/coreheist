@@ -17,6 +17,8 @@ export interface EmulatedOptions {
   readonly map?: string;
   /** Drop the connection once, at this own turn, then reconnect. */
   readonly dropAtTurn?: number;
+  /** Sent with every request, like a browser's cookie: this is how a player is signed in. */
+  readonly headers?: Readonly<Record<string, string>>;
   /** With `dropAtTurn`: never come back. */
   readonly stayAway?: boolean;
 }
@@ -28,6 +30,8 @@ export interface EmulatedReport {
   intents: number;
   refused: number;
   reconnected: boolean;
+  /** Call signs by side, as last told by the server. */
+  names: readonly (string | null)[];
   /** Anything that broke the rules of the protocol, e.g. a view for the wrong seat. */
   problems: string[];
 }
@@ -37,7 +41,7 @@ export interface EmulatedReport {
  * server sends to its seat and answers with intents.
  */
 export class EmulatedPlayer {
-  readonly report: EmulatedReport = { side: null, result: null, views: 0, intents: 0, refused: 0, reconnected: false, problems: [] };
+  readonly report: EmulatedReport = { side: null, result: null, views: 0, intents: 0, refused: 0, reconnected: false, names: [], problems: [] };
   readonly #opts: EmulatedOptions;
   readonly #client: Client;
   readonly #bot;
@@ -54,7 +58,7 @@ export class EmulatedPlayer {
 
   constructor(opts: EmulatedOptions) {
     this.#opts = opts;
-    this.#client = new Client(opts.endpoint);
+    this.#client = new Client(opts.endpoint, opts.headers ? { headers: { ...opts.headers } } : {});
     this.#bot = strongBot(opts.seed);
     this.#rng = new Random(opts.seed ^ 0x9e3779b9);
     this.finished = new Promise((resolve) => { this.#done = resolve; });
@@ -83,6 +87,7 @@ export class EmulatedPlayer {
       if (this.report.side !== null && this.report.side !== m.side) this.report.problems.push('seat changed');
       this.report.side = m.side;
     });
+    room.onMessage('players', (m: { names: (string | null)[] }) => { this.report.names = m.names; });
     room.onMessage('lobby', () => {});
     room.onMessage('opponent', () => {});
     room.onMessage('clock', () => {});
@@ -159,11 +164,11 @@ export class EmulatedPlayer {
 }
 
 /** Plays one match between two emulated players; resolves with both reports. */
-export async function emulateMatch(endpoint: string, seed: number, opts: { map?: string; dropAtTurn?: number; stayAway?: boolean } = {}): Promise<[EmulatedReport, EmulatedReport]> {
-  const a = await new EmulatedPlayer({ endpoint, seed, ...(opts.map ? { map: opts.map } : {}) }).connect();
+export async function emulateMatch(endpoint: string, seed: number, opts: { map?: string; dropAtTurn?: number; stayAway?: boolean; headers?: readonly [Record<string, string>, Record<string, string>] } = {}): Promise<[EmulatedReport, EmulatedReport]> {
+  const a = await new EmulatedPlayer({ endpoint, seed, ...(opts.map ? { map: opts.map } : {}), ...(opts.headers ? { headers: opts.headers[0] } : {}) }).connect();
   const roomId = a.roomId ?? '';
   const drop = opts.dropAtTurn ? { dropAtTurn: opts.dropAtTurn, stayAway: opts.stayAway === true } : {};
-  const b = await new EmulatedPlayer({ endpoint, seed: seed + 1, roomId, ...drop }).connect();
+  const b = await new EmulatedPlayer({ endpoint, seed: seed + 1, roomId, ...drop, ...(opts.headers ? { headers: opts.headers[1] } : {}) }).connect();
   const reports = await Promise.all([a.finished, b.finished]);
   await Promise.all([a.leave(), b.leave()]);
   return reports;

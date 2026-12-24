@@ -71,6 +71,11 @@ export class MatchHost {
     return this.#loadouts[side];
   }
 
+  /** Before the start, a player who goes takes its squad and deck away: the seat is free again. */
+  vacate(side: Side): void {
+    if (!this.#state) this.#loadouts[side] = null;
+  }
+
   /** A seat picks its squad and deck; the match starts when both have. */
   setup(side: Side, loadout: Loadout): HostResult {
     if (this.#state) return { ok: false, error: 'already_started' };

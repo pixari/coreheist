@@ -8,3 +8,4 @@ export type { MatchServerOptions } from './server.ts';
 export { clientAddress, RateLimiter } from './limits.ts';
 export { Accounts } from './accounts/accounts.ts';
 export type { AccountsOptions, Reply } from './accounts/accounts.ts';
+export type { HistoryEntry, MatchAccounts, PlayedMatch } from './accounts/history.ts';
