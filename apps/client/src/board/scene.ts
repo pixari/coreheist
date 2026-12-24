@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CLASSES, tileAt } from '@coreheist/rules';
+import { CLASSES, key, tileAt } from '@coreheist/rules';
 import type { Board, ClassId, MatchView, MoveOption, Pos, Side } from '@coreheist/rules';
 import { Actor } from './actor.ts';
 import { CameraMoves } from './camera.ts';
@@ -414,21 +414,25 @@ export class BoardScene {
     for (const e of v.enemies) shown.set(e.id, { cls: e.cls, team: 'enemy', pos: e.pos, hp: e.hp, ghost: false, shielded: false });
     for (const d of v.decoys) shown.set(d.id, { cls: d.cls, team: 'own', pos: d.pos, hp: CLASSES[d.cls].hp, ghost: true, shielded: false });
 
+    // What this moment brought into sight: a scan shows there.
+    const before = this.#seen;
+    this.#seen = new Set(v.seen.map(key));
+    const revealed = v.seen.filter((p) => !before.has(key(p)));
     const { moments, ms } = timeline(fresh);
     const start = Math.max(now, Math.min(this.#freeAt, now + LAG_MS));
     // A piece that comes into sight walking starts where its seen path starts.
     for (const m of moments) {
       if (m.do !== 'walk' || this.#actors.has(m.unit)) continue;
       const s = shown.get(m.unit);
-      if (s) this.#enlist(m.unit, s.cls, s.team, s.ghost, m.path[0] ?? s.pos).hp = s.hp;
+      if (s) this.#enlist(m.unit, s.cls, s.team, s.ghost, m.path[0] ?? s.pos).start(s.hp);
     }
     const settle = (): void => {
       for (const [id, s] of shown) {
         const was = this.#actors.get(id);
         const a = this.#enlist(id, s.cls, s.team, s.ghost, s.pos);
         a.shielded = s.shielded;
-        if (!was) a.hp = CLASSES[s.cls].hp;
-        a.hp = s.hp;
+        if (was) a.hp = s.hp;
+        else a.start(s.hp);
         const to = this.#at(s.pos);
         if (!a.walking && a.group.position.distanceTo(to) > 0.01) a.go([to], performance.now(), walkMs(1));
       }
@@ -448,7 +452,7 @@ export class BoardScene {
       else this.#queue.push({ at: this.#freeAt, run: settle });
       return;
     }
-    for (const m of moments) this.#queue.push({ at: start + m.at, run: () => this.#play(m, v) });
+    for (const m of moments) this.#queue.push({ at: start + m.at, run: () => this.#play(m, v, revealed) });
     this.#freeAt = start + ms;
     this.#queue.push({ at: this.#freeAt, run: settle });
     // The seen area follows the walk at once: the fog itself is eased.
@@ -456,8 +460,9 @@ export class BoardScene {
   }
 
   #threat: readonly Pos[] = [];
+  #seen: ReadonlySet<number> = new Set();
 
-  #play(m: Moment, v: MatchView): void {
+  #play(m: Moment, v: MatchView, revealed: readonly Pos[]): void {
     const now = performance.now();
     const fx = this.#effects;
     const of = (id: string): Actor | undefined => this.#actors.get(id);
@@ -524,7 +529,7 @@ export class BoardScene {
         const s = v.units.find((u) => u.id === m.unit) ?? v.enemies.find((e) => e.id === m.unit);
         if (!s) return;
         const a = this.#enlist(m.unit, s.cls, v.units.some((u) => u.id === m.unit) ? 'own' : 'enemy', false, m.tile);
-        a.hp = s.hp;
+        a.start(s.hp);
         a.do('rise', now);
         fx.column(this.#ground(a), hueOf(a), 1100, 4.5);
         fx.wave(this.#ground(a), hueOf(a), 2.6, 700);
@@ -597,6 +602,10 @@ export class BoardScene {
         fx.wave(this.#at(m.tile, 0.05), 'trick', 2);
         return;
       case 'card':
+        if (m.card === 'scan' && !m.tile && m.side === v.side && revealed.length > 0) {
+          const mid = (of: (p: Pos) => number): number => Math.round(revealed.reduce((sum, p) => sum + of(p), 0) / revealed.length);
+          return this.#playCard({ ...m, tile: { x: mid((p) => p.x), y: mid((p) => p.y) } }, now);
+        }
         return this.#playCard(m, now);
       case 'core': {
         const spot = this.#cores[m.owner];

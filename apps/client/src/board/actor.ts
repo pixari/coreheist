@@ -62,8 +62,16 @@ export class Actor {
     return this.#health.userData['hp'] as number;
   }
   set hp(hp: number) {
-    if (hp < this.hp) this.#hurt = 1;
+    if (hp < this.hp) {
+      this.#hurt = 1;
+      this.#health.userData['was'] = this.hp;
+    }
     this.#health.userData['hp'] = hp;
+  }
+
+  /** Sets the health without showing a loss: the piece has just come into sight. */
+  start(hp: number): void {
+    this.#health.userData['hp'] = this.#health.userData['was'] = hp;
   }
 
   get walking(): boolean {

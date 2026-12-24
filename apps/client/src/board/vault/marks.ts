@@ -130,6 +130,7 @@ const healthMat = once(() => {
   const hp = get('hp', 3);
   const top = get('max', 3);
   const enemy = get('enemy', 0);
+  const was = get('was', 3);
   const hurt = get('hurt', 0);
   m.fragmentNode = Fn(() => {
     const p = uv();
@@ -138,7 +139,7 @@ const healthMat = once(() => {
     const body = smoothstep(0.86, 0.78, abs(cell.x)).mul(smoothstep(0.62, 0.5, abs(cell.y)));
     const full = smoothstep(0.01, 0.02, hp.sub(i));
     const c = mix(vec3(0.03, 0.75, 0.24), vec3(0.95, 0.2, 0.03), enemy).mul(0.8);
-    const lost = mix(vec3(0.05, 0.06, 0.08), vec3(2, 1.6, 1.4), hurt);
+    const lost = mix(vec3(0.05, 0.06, 0.08), vec3(1, 0.85, 0.75), hurt.mul(smoothstep(0.01, 0.02, was.sub(i))));
     return vec4(mix(vec3(0.004, 0.006, 0.01), mix(lost, c, full), body), float(0.82).add(body.mul(0.18)));
   })();
   return m;
@@ -147,7 +148,7 @@ const healthGeo = once(() => new THREE.PlaneGeometry(1, 1));
 
 export function healthBar(max: number, enemy: boolean): THREE.Mesh {
   const m = new THREE.Mesh(healthGeo(), healthMat());
-  m.userData = { hp: max, max, enemy: enemy ? 1 : 0, hurt: 0 };
+  m.userData = { hp: max, was: max, max, enemy: enemy ? 1 : 0, hurt: 0 };
   m.scale.set(0.17 * max + 0.06, 0.16, 1);
   m.renderOrder = 20;
   return m;

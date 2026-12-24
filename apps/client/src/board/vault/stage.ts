@@ -39,13 +39,13 @@ export function makeStage(scene: THREE.Scene, renderer: THREE.WebGPURenderer, ca
   return {
     setNight(on) {
       (scene.background as THREE.Color).set(on ? VAULT.night : VAULT.background);
-      sky.intensity = on ? 0.25 : 0.7;
-      sky.color.set(on ? 0x7f9ae8 : 0xbfd0f0);
-      key.intensity = on ? 0.5 : 1.25;
-      key.color.set(on ? 0x8fa8ff : 0xe8eeff);
-      shine.value = on ? 0.55 : 1;
-      lampPower.value = on ? 0.85 : 1;
-      veil.value = on ? 0.3 : 0.4;
+      sky.intensity = on ? 0.3 : 0.7;
+      sky.color.set(on ? 0x4f6be0 : 0xbfd0f0);
+      key.intensity = on ? 0.55 : 1.25;
+      key.color.set(on ? 0x5f7dff : 0xe8eeff);
+      shine.value = on ? 0.5 : 1;
+      lampPower.value = on ? 0.6 : 1;
+      veil.value = on ? 0.26 : 0.4;
     },
     setGlow(on) {
       pipeline.outputNode = on ? rich : plain;
