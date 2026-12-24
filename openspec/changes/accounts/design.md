@@ -80,7 +80,7 @@ stops sending those headers.
   them. The recording holds both sides and stays behind the notes token; the replay change will
   decide what it opens.
 
-### 7. Names are made by the game
+### 7. Names are made by the game (owner's choice, 2026-12-24)
 
 Adjective + noun + number from a fixed English list, with a re-roll button. A free nickname
 would need a filter, reports and someone to handle them. Names may repeat; they never sign anyone
@@ -150,7 +150,3 @@ database is created on first start. Rolling back leaves an unused file.
    agree on a result.
 2. **`matchmaking`**, when the first real players are invited: a queue, close ratings first and wider as time
    passes, and the offer to play the bot when nobody is found.
-
-## Open Questions
-
-- For the owner: names made by the game (planned) or free nicknames?

@@ -23,3 +23,4 @@
 | 2026-12-19 | The client gets a layered architecture, a design system (tokens, Preact components, Storybook) and a dedicated phone interface before new screens | Owner: the game needs solid frameworks, a design system, Storybook, modern code organization, testability and maintainability; the prototype client was hand-built DOM |
 | 2026-12-19 | Page analytics with the owner's self-hosted Umami (analytics.pixari.dev), production builds only, counted only on coreheist.com | Owner's request; Umami sets no cookies; the CSP allows only that origin |
 | 2026-12-24 | After the visual pass: accounts with match history, then Elo, then matchmaking | Owner approved the order; matchmaking without players only makes people wait |
+| 2026-12-24 | Accounts plan approved; public names are made by the game, not typed by the player | Nothing to moderate; free nicknames can be added later |

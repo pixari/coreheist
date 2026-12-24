@@ -5,8 +5,8 @@ theirs. Accounts give each player a place for their matches, and they are the ba
 matchmaking later. The owner agreed on 2026-12-24 to this order: accounts with match history, then
 Elo, then matchmaking when the first real players are invited.
 
-Phase: 4 (platform). It serves no pillar and changes no rule. **Building starts only after the owner
-approves this plan and the visual pass (zoom, graphics, sound) is finished.**
+Phase: 4 (platform). It serves no pillar and changes no rule. The owner approved this plan on
+2026-12-24. **Building starts only when the visual pass (zoom, graphics, sound) is finished.**
 
 ## What Changes
 

@@ -1,6 +1,6 @@
 ## 0. Before building
 
-- [ ] 0.1 The owner approves this plan
+- [x] 0.1 The owner approves this plan (2026-12-24)
 - [ ] 0.2 The visual pass is finished, and `client-architecture` and the other open changes are tried and archived
 
 ## 1. Accounts on the server (PR 1)
