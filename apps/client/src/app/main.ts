@@ -8,6 +8,7 @@ import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, pre
 import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
 import { cuesFor, intensityOf } from '../match/sounds.ts';
+import { matchStats } from '../match/stats.ts';
 import { Audio } from '../platform/audio.ts';
 import { buzz } from '../platform/haptics.ts';
 import type { SoundSettings } from '../platform/audio.ts';
@@ -498,7 +499,7 @@ function showResult(v: MatchView): void {
   const r = v.result;
   if (!r || model.ending.value) return;
   archive();
-  model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession };
+  model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession, stats: matchStats(v) };
   window.setTimeout(() => { if (model.ending.value && router.route.value.name === 'match') router.replace({ name: 'result' }); }, 900);
 }
 

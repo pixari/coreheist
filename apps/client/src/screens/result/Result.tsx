@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Button, Versus } from '../../ui/index.ts';
 import type { Outcome } from '../../match/text.ts';
+import type { MatchStats } from '../../match/stats.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { EMPTY_NOTE, NoteForm } from '../note/NoteForm.tsx';
 import type { NoteDraft } from '../note/NoteForm.tsx';
@@ -21,6 +22,8 @@ export interface ResultProps {
    * the match either way.
    */
   readonly onDone: (again: boolean, note: NoteDraft) => void;
+  /** The person's numbers for the match. */
+  readonly stats?: MatchStats | undefined;
   /** Online: the two call signs, and who has asked to play again in the same room. */
   readonly duel?: Duel | undefined;
   /** Online: ask for a rematch (the note is saved first). */
@@ -52,7 +55,7 @@ function plateNote(asked: boolean, open: boolean): string | undefined {
 const HEADLINE: Readonly<Record<Outcome, string>> = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
 
 /** The end of a match: who won, and a quick note for the playtest. */
-export function Result({ outcome, sentence, turn, limit, where, online, onDone, duel, onRematch }: ResultProps) {
+export function Result({ outcome, sentence, turn, limit, where, online, onDone, stats, duel, onRematch }: ResultProps) {
   const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE);
   return (
     <Frame
@@ -70,6 +73,16 @@ export function Result({ outcome, sentence, turn, limit, where, online, onDone, 
         <h1 class={`${s.headline} ${s[outcome]}`}>{HEADLINE[outcome]}</h1>
         <p class={s.sentence}>{sentence}</p>
       </header>
+      {stats && (
+        <dl class={s.stats} aria-label="Your match in numbers">
+          <Stat label="Damage dealt" value={stats.dealt} />
+          <Stat label="Damage taken" value={stats.taken} />
+          <Stat label="Enemies downed" value={stats.downs} />
+          <Stat label="Units lost" value={stats.lost} />
+          <Stat label="Cards played" value={stats.cards} />
+          <Stat label="Tiles moved" value={stats.tiles} />
+        </dl>
+      )}
       {duel && (
         <div class={s.duel} aria-live="polite">
           <Versus
@@ -83,5 +96,14 @@ export function Result({ outcome, sentence, turn, limit, where, online, onDone, 
       <NoteForm value={note} onChange={setNote} online={online} />
       <p class={s.where}>A note helps decide what to fix. It is saved {where}, with the match.</p>
     </Frame>
+  );
+}
+
+function Stat({ label, value }: { readonly label: string; readonly value: number }) {
+  return (
+    <div class={s.stat}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
   );
 }

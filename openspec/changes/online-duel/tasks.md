@@ -34,6 +34,10 @@
 - [x] 6.2 While the tab is hidden, its title says "Your turn" or "Opponent joined"
 - [x] 6.3 Short vibrations for the big moments on phones that have them, with the effects switch
 
-## 7. Owner
+## 7. The match in numbers
 
-- [ ] 7.1 Owner plays a match with a second phone and says how it feels
+- [x] 7.1 Result screen: damage dealt and taken, downs, losses, cards, tiles, from the person's view only
+
+## 8. Owner
+
+- [ ] 8.1 Owner plays a match with a second phone and says how it feels

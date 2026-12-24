@@ -41,3 +41,10 @@ An invite link SHALL carry the sender's call sign, and the invited player's home
 #### Scenario: Waiting in another tab
 - **WHEN** the person waits for the opponent's turn in another tab and their turn starts
 - **THEN** the game's tab title starts with "● Your turn" until the person comes back
+
+### Requirement: The match in numbers
+The result screen SHALL show the person's numbers for the match (damage dealt and taken, enemies downed, units lost, cards played, tiles moved), counted only from the events in the person's own view.
+
+#### Scenario: An unseen enemy move
+- **WHEN** an enemy walked where the person never saw it
+- **THEN** none of the person's numbers changes because of it

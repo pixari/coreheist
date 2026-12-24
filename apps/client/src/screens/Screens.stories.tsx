@@ -90,7 +90,7 @@ export const LobbyFailed: Story = { render: () => <Lobby state={{ phase: 'failed
 
 const DUEL = { you: 'Silent Fox 27', them: 'Crimson Mantis 81', open: true, asked: { you: false, them: false } };
 export const ResultOnlineTheyWantMore: Story = {
-  render: () => <Result outcome="loss" sentence="Crimson Mantis 81 wins by capture." turn={12} limit={16} where="on the server" online duel={{ ...DUEL, asked: { you: false, them: true } }} onRematch={none} onDone={none} />,
+  render: () => <Result outcome="loss" sentence="Crimson Mantis 81 wins by capture." turn={12} limit={16} where="on the server" online stats={{ dealt: 3, taken: 6, downs: 0, lost: 2, cards: 4, tiles: 29 }} duel={{ ...DUEL, asked: { you: false, them: true } }} onRematch={none} onDone={none} />,
 };
 export const ResultOnlineWaiting: Story = {
   render: () => <Result outcome="win" sentence="You win by elimination." turn={9} limit={16} where="on the server" online duel={{ ...DUEL, asked: { you: true, them: false } }} onRematch={none} onDone={none} />,
@@ -99,7 +99,7 @@ export const ResultOnlineTheyLeft: Story = {
   render: () => <Result outcome="win" sentence="You win: Crimson Mantis 81 left the match." turn={6} limit={16} where="on the server" online duel={{ ...DUEL, open: false }} onRematch={none} onDone={none} />,
 };
 export const ResultVictory: Story = {
-  render: () => <Result outcome="win" sentence="You win by capture." turn={11} limit={16} where="on the server" online={false} onDone={none} />,
+  render: () => <Result outcome="win" sentence="You win by capture." turn={11} limit={16} where="on the server" online={false} stats={{ dealt: 7, taken: 4, downs: 2, lost: 1, cards: 5, tiles: 38 }} onDone={none} />,
 };
 export const ResultDefeat: Story = {
   render: () => <Result outcome="loss" sentence="Your opponent wins by capture." turn={14} limit={16} where="on the server" online onDone={none} />,

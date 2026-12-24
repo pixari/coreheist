@@ -14,6 +14,7 @@ import { Lobby } from '../screens/lobby/Lobby.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import { Result } from '../screens/result/Result.tsx';
 import type { Duel } from '../screens/result/Result.tsx';
+import type { MatchStats } from '../match/stats.ts';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import type { MainTab } from '../screens/frame/Frame.tsx';
 import { MatchScreen } from '../screens/match/MatchScreen.tsx';
@@ -29,6 +30,7 @@ export interface Ending {
   readonly sentence: string;
   readonly turn: number;
   readonly online: boolean;
+  readonly stats?: MatchStats;
 }
 
 /** What the screens show, as signals that `main.ts` (the match controller) writes. */
