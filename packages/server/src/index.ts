@@ -6,3 +6,5 @@ export { fileSink, recordingDays, recordingsOf } from './recordings.ts';
 export type { RecordingSink, StoredMatch } from './recordings.ts';
 export type { MatchServerOptions } from './server.ts';
 export { clientAddress, RateLimiter } from './limits.ts';
+export { Accounts } from './accounts/accounts.ts';
+export type { AccountsOptions, Reply } from './accounts/accounts.ts';

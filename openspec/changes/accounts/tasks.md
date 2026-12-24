@@ -1,17 +1,18 @@
 ## 0. Before building
 
 - [x] 0.1 The owner approves this plan (2026-12-24)
-- [ ] 0.2 The visual pass is finished, and `client-architecture` and the other open changes are tried and archived
+- [x] 0.2 The visual pass is finished; the owner said to start (2026-12-24)
+- [ ] 0.3 Before the account screens go live (PR 2): the owner has a backup of `/data` outside the server
 
 ## 1. Accounts on the server (PR 1)
 
-- [ ] 1.1 `accounts/store.ts`: SQLite, migrations, busy timeout; tests on a temporary file
-- [ ] 1.2 IDs, names, passwords (scrypt, common list, queue); tests, including typing variants of an ID
-- [ ] 1.3 Sessions and the cookie; `Origin` and JSON checks; tests
-- [ ] 1.4 Routes: sign up, sign in, sign out (here, everywhere), who am I, change password, new name, delete; limits; tests that unknown ID and wrong password answer alike
-- [ ] 1.5 Daily backup, seven kept; a test restores one
-- [ ] 1.6 CI builds the Docker image, starts it and creates an account in it
-- [ ] 1.7 `docs/playtest.md`: the new files in `/data` and how to restore a backup
+- [x] 1.1 `accounts/store.ts`: SQLite, migrations, busy timeout; tests on a temporary file
+- [x] 1.2 IDs, names, passwords (scrypt, common list, queue); tests, including typing variants of an ID
+- [x] 1.3 Sessions and the cookie; `Origin` and JSON checks; tests
+- [x] 1.4 Routes: sign up, sign in, sign out (here, everywhere), who am I, change password, new name, delete; limits; tests that unknown ID and wrong password answer alike
+- [x] 1.5 Daily backup, seven kept; a test restores one
+- [x] 1.6 CI builds the Docker image, starts it and creates an account in it
+- [x] 1.7 `docs/playtest.md`: the new files in `/data` and how to restore a backup
 
 ## 2. Account screens (PR 2)
 
@@ -22,6 +23,7 @@
 
 ## 3. Names in matches and history (PR 3)
 
+- [ ] 3.0 With the online duel merged: a signed-in seat uses the account's name, whatever the client sends; a rematch in the same room is a match of its own in the history, with the sides swapped
 - [ ] 3.1 Seats read the session; foreign origins are guests; CORS headers of matchmaking removed; tests
 - [ ] 3.2 Opponent's name in the lobby and the match; a test that no message contains an ID
 - [ ] 3.3 Finished online matches and verified bot matches are stored; tests for guest, forfeit, altered match, deleted account

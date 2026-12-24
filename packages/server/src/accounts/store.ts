@@ -1,0 +1,176 @@
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+
+/** An account as the server keeps it. `key` and `loginId` never reach another player. */
+export interface Account {
+  readonly key: number;
+  readonly loginId: string;
+  readonly passwordHash: string;
+  readonly name: string;
+  readonly createdAt: number;
+}
+
+export interface Session {
+  readonly account: Account;
+  readonly lastSeenAt: number;
+}
+
+/**
+ * Applied in order, once each; `user_version` counts them. Only ever add to the end, and only add
+ * tables or columns: during a deploy the old server may still have the file open.
+ */
+const MIGRATIONS: readonly string[] = [
+  `CREATE TABLE accounts (
+     key INTEGER PRIMARY KEY AUTOINCREMENT,
+     login_id TEXT NOT NULL UNIQUE,
+     password_hash TEXT NOT NULL,
+     name TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   ) STRICT;
+   CREATE TABLE sessions (
+     token_hash BLOB PRIMARY KEY,
+     account INTEGER NOT NULL REFERENCES accounts (key) ON DELETE CASCADE,
+     created_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL
+   ) STRICT, WITHOUT ROWID;
+   CREATE INDEX sessions_by_account ON sessions (account);
+   CREATE INDEX sessions_by_last_seen ON sessions (last_seen_at);`,
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const BACKUPS_KEPT = 7;
+const DAILY = /^accounts-\d{4}-\d{2}-\d{2}\.db$/;
+const BEFORE_MIGRATION = /^before-v\d+\.db$/;
+
+const ACCOUNT = 'a.key, a.login_id AS loginId, a.password_hash AS passwordHash, a.name, a.created_at AS createdAt';
+
+/** All the SQL of the accounts, over one SQLite file: `<dir>/accounts.db`, copies in `<dir>/backups`. */
+export class AccountStore {
+  readonly #db: Database.Database;
+  readonly #backups: string;
+
+  constructor(dir: string) {
+    this.#backups = join(dir, 'backups');
+    mkdirSync(this.#backups, { recursive: true });
+    this.#db = new Database(join(dir, 'accounts.db'), { timeout: 5000 });
+    this.#db.pragma('journal_mode = WAL');
+    this.#db.pragma('foreign_keys = ON');
+    // What is deleted is overwritten, not only unlinked.
+    this.#db.pragma('secure_delete = ON');
+    this.#migrate();
+  }
+
+  #version(): number {
+    return this.#db.pragma('user_version', { simple: true }) as number;
+  }
+
+  #migrate(): void {
+    const from = this.#version();
+    if (from > 0 && from < MIGRATIONS.length) {
+      const copy = join(this.#backups, `before-v${MIGRATIONS.length}.db`);
+      if (!existsSync(copy)) this.#db.prepare('VACUUM INTO ?').run(copy);
+    }
+    // Immediate: of two servers starting together, the second waits and finds the work done.
+    this.#db.transaction(() => {
+      for (let v = this.#version(); v < MIGRATIONS.length; v++) {
+        this.#db.exec(MIGRATIONS[v] ?? '');
+        this.#db.pragma(`user_version = ${v + 1}`);
+      }
+    }).immediate();
+  }
+
+  /** The new account, or null if the ID is taken. */
+  create(a: Omit<Account, 'key'>): Account | null {
+    const r = this.#db
+      .prepare('INSERT INTO accounts (login_id, password_hash, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (login_id) DO NOTHING')
+      .run(a.loginId, a.passwordHash, a.name, a.createdAt);
+    return r.changes === 1 ? { ...a, key: Number(r.lastInsertRowid) } : null;
+  }
+
+  byLoginId(loginId: string): Account | null {
+    return (this.#db.prepare(`SELECT ${ACCOUNT} FROM accounts a WHERE a.login_id = ?`).get(loginId) as Account | undefined) ?? null;
+  }
+
+  rename(key: number, name: string): void {
+    this.#db.prepare('UPDATE accounts SET name = ? WHERE key = ?').run(name, key);
+  }
+
+  /** The same password under a newer hash; nothing happens if the password changed meanwhile. */
+  rehash(key: number, from: string, to: string): void {
+    this.#db.prepare('UPDATE accounts SET password_hash = ? WHERE key = ? AND password_hash = ?').run(to, key, from);
+  }
+
+  /**
+   * A new password, ending every session but `keep`. False if the password is no longer the one that was
+   * checked (another device changed it first).
+   */
+  changePassword(key: number, from: string, to: string, keep: Buffer): boolean {
+    return this.#db.transaction(() => {
+      const r = this.#db.prepare('UPDATE accounts SET password_hash = ? WHERE key = ? AND password_hash = ?').run(to, key, from);
+      if (r.changes !== 1) return false;
+      this.#db.prepare('DELETE FROM sessions WHERE account = ? AND token_hash <> ?').run(key, keep);
+      return true;
+    })();
+  }
+
+  /** Removes the account and, with it, its sessions. */
+  delete(key: number): void {
+    this.#db.prepare('DELETE FROM accounts WHERE key = ?').run(key);
+  }
+
+  /** Opens a session, only while the password is still the one that was checked. */
+  openSession(tokenHash: Buffer, account: Account, now: number): boolean {
+    return this.#db
+      .prepare('INSERT INTO sessions (token_hash, account, created_at, last_seen_at) SELECT ?, key, ?, ? FROM accounts WHERE key = ? AND password_hash = ?')
+      .run(tokenHash, now, now, account.key, account.passwordHash).changes === 1;
+  }
+
+  /** The session, if it was last used at or after `since`. */
+  session(tokenHash: Buffer, since: number): Session | null {
+    const row = this.#db
+      .prepare(`SELECT ${ACCOUNT}, s.last_seen_at AS lastSeenAt FROM sessions s JOIN accounts a ON a.key = s.account WHERE s.token_hash = ? AND s.last_seen_at >= ?`)
+      .get(tokenHash, since) as (Account & { lastSeenAt: number }) | undefined;
+    if (!row) return null;
+    const { lastSeenAt, ...account } = row;
+    return { account, lastSeenAt };
+  }
+
+  touchSession(tokenHash: Buffer, now: number): void {
+    this.#db.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(now, tokenHash);
+  }
+
+  closeSession(tokenHash: Buffer): void {
+    this.#db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+  }
+
+  closeSessions(key: number): void {
+    this.#db.prepare('DELETE FROM sessions WHERE account = ?').run(key);
+  }
+
+  purgeSessions(before: number): void {
+    this.#db.prepare('DELETE FROM sessions WHERE last_seen_at < ?').run(before);
+  }
+
+  /**
+   * Writes the day's copy unless it is there already, and drops the old ones: seven daily copies, and
+   * copies made before a migration once they are seven days old. A deleted account is gone from all
+   * of them within a week.
+   */
+  async backup(now: number): Promise<void> {
+    const file = join(this.#backups, `accounts-${new Date(now).toISOString().slice(0, 10)}.db`);
+    if (!existsSync(file)) {
+      // Renamed only when complete: a crash halfway never leaves a broken copy under a good name.
+      await this.#db.backup(`${file}.part`);
+      renameSync(`${file}.part`, file);
+    }
+    const files = readdirSync(this.#backups);
+    const old = files.filter((f) => DAILY.test(f)).sort().slice(0, -BACKUPS_KEPT);
+    const stale = files.filter((f) => BEFORE_MIGRATION.test(f) && statSync(join(this.#backups, f)).mtimeMs < now - BACKUPS_KEPT * DAY_MS);
+    for (const f of [...old, ...stale]) rmSync(join(this.#backups, f), { force: true });
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+}

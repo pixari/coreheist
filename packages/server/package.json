@@ -15,11 +15,13 @@
   "dependencies": {
     "@colyseus/core": "~0.18.30",
     "@colyseus/ws-transport": "~0.18.5",
-    "@coreheist/rules": "workspace:*"
+    "@coreheist/rules": "workspace:*",
+    "better-sqlite3": "13.2.0"
   },
   "devDependencies": {
     "@colyseus/sdk": "~0.18.10",
     "@coreheist/sim": "workspace:*",
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "^22.20.8"
   }
 }

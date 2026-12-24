@@ -16,14 +16,15 @@ proposal's non-goals.
 
 ## Decisions
 
-### 1. SQLite through `better-sqlite3`, in `/data/accounts.db`
+### 1. SQLite through `better-sqlite3`, in `/data/accounts/accounts.db`
 
 Accounts need unique keys, transactions and queries, which the daily files cannot give. A database
 server (Postgres) would be one more service to run and back up for a single process.
 Node's own `node:sqlite` would avoid a dependency, but it is experimental in the Node 22 we run and a
 release candidate in later versions. `better-sqlite3` 13 ships ready-made binaries for Alpine, so the
 image needs no compiler. All SQL lives in one file (`accounts/store.ts`), so changing driver later
-touches one file. Write-ahead log on; numbered migrations run at start.
+touches one file. Write-ahead log on; numbered migrations run at start, after a copy of
+the file. Each table arrives with the pull request that uses it.
 
 | Table | Holds |
 | --- | --- |
@@ -82,7 +83,8 @@ stops sending those headers.
 
 ### 7. Names are made by the game (owner's choice, 2026-12-24)
 
-Adjective + noun + number from a fixed English list, with a re-roll button. A free nickname
+Adjective + noun + number from a fixed English list, with a re-roll button: the call signs that the online duel
+(`packages/rules/src/callsigns.ts`) already gives to guests, so everybody is named the same way. A free nickname
 would need a filter, reports and someone to handle them. Names may repeat; they never sign anyone
 in. Changing this later to free nicknames is a new field in the same place.
 
@@ -113,11 +115,12 @@ password without the old one; this is the only recovery there is.
 | Wrong password for one ID | 10, then one every 5 minutes |
 
 A wrong password and an unknown ID give the same answer after the same work. Limits live in memory, as
-today's do, and reset with a deploy.
+today's do, and reset with a deploy. An IPv6 address counts as its /64 network, which one customer owns
+whole.
 
 ### 12. Backups and disk
 
-Each day the server writes a consistent copy to `/data/backups/`, keeping seven. It protects from a bad
+Each day the server writes a consistent copy to `/data/accounts/backups/`, keeping seven. It protects from a bad
 migration, not from losing the volume: that is the owner's backup in Coolify. The `MAX_DATA_MB`
 budget keeps limiting notes and recordings only, so a flood of notes cannot block sign-ins.
 

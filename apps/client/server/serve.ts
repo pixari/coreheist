@@ -17,6 +17,9 @@
  * server; `POST /api/matches` takes a match against the bot from the browser, replays it to check it.
  * With the token: `GET /api/matches` lists the days, `GET /api/matches?day=YYYY-MM-DD` downloads one
  * (gzipped NDJSON, one match per line).
+ *
+ * Player accounts (`<NOTES_DIR>/accounts/`): `/api/account` and `/api/session`, answered by `Accounts` in
+ * `@coreheist/server`, which lists the routes.
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -25,7 +28,7 @@ import { createServer, type IncomingMessage, type OutgoingHttpHeaders, type Serv
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { isCatalogMap, isGenerated, replayRecording } from '@coreheist/rules';
 import type { Recording } from '@coreheist/rules';
-import { attachMatches, clientAddress, fileSink, RateLimiter, recordingDays, recordingsOf } from '@coreheist/server';
+import { Accounts, attachMatches, clientAddress, fileSink, RateLimiter, recordingDays, recordingsOf } from '@coreheist/server';
 import type { RecordingSink, StoredMatch } from '@coreheist/server';
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -41,6 +44,8 @@ const TYPES: Readonly<Record<string, string>> = {
 export const MAX_BODY_BYTES = 128 * 1024;
 /** A recorded match against the bot has a few hundred moves; replaying more is refused. */
 export const MAX_RECORDED_MOVES = 3000;
+/** Under the data directory; not part of the notes' and recordings' disk budget. */
+const ACCOUNTS_DIR = 'accounts';
 const DEFAULT_MAX_DATA_BYTES = 1024 * 1024 * 1024;
 
 /** The owner's self-hosted Umami (cookieless page analytics), the only other origin the page uses. */
@@ -69,6 +74,8 @@ export interface ServeOptions {
   readonly maxDataBytes?: number;
   /** Notes and recordings allowed per address; by default 30 at once, then one every 10 seconds. */
   readonly writeLimit?: RateLimiter;
+  /** Player accounts; without them their routes answer 503 and everything else works. */
+  readonly accounts?: Accounts | null;
 }
 
 function send(res: ServerResponse, status: number, body: string, type = 'text/plain; charset=utf-8'): void {
@@ -101,11 +108,12 @@ async function json(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-/** Bytes under `dir`, files of every depth. */
-async function sizeOf(dir: string): Promise<number> {
+/** Bytes under `dir`, files of every depth, without the entries named in `skip`. */
+async function sizeOf(dir: string, skip: readonly string[] = []): Promise<number> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   let total = 0;
   for (const e of entries) {
+    if (skip.includes(e.name)) continue;
     const p = join(dir, e.name);
     total += e.isDirectory() ? await sizeOf(p) : await stat(p).then((s) => s.size, () => 0);
   }
@@ -170,6 +178,16 @@ function verify(recording: Recording): boolean {
   }
 }
 
+/** Opens the accounts. If their file cannot be opened the game still runs, for guests. */
+function openAccounts(dir: string, behindProxy: boolean): Accounts | null {
+  try {
+    return new Accounts({ dir, behindProxy });
+  } catch (e) {
+    console.error('accounts are unavailable:', e);
+    return null;
+  }
+}
+
 export function serve(opts: ServeOptions): Server {
   const notesFile = join(opts.notesDir, 'notes.jsonl');
   const matchesDir = join(opts.notesDir, 'matches');
@@ -178,7 +196,7 @@ export function serve(opts: ServeOptions): Server {
   const maxData = opts.maxDataBytes ?? DEFAULT_MAX_DATA_BYTES;
   const writes = opts.writeLimit ?? new RateLimiter(30, 1 / 10);
   /** Bytes on disk, counted once at start and then for every write (uncompressed: an upper bound). */
-  const used = sizeOf(opts.notesDir).then((n) => ({ n }));
+  const used = sizeOf(opts.notesDir, [ACCOUNTS_DIR]).then((n) => ({ n }));
   const record = (m: StoredMatch): void => {
     void used.then((u) => (u.n += JSON.stringify(m).length));
     sink(m);
@@ -202,6 +220,12 @@ export function serve(opts: ServeOptions): Server {
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://local');
     if (url.pathname === '/api/health') return send(res, 200, 'ok');
+    if (/^\/api\/(account|session)(\/|$)/.test(url.pathname)) {
+      if (!opts.accounts) return send(res, 503, JSON.stringify({ error: 'unavailable' }), 'application/json');
+      const reply = await opts.accounts.handle(req, url);
+      for (const [k, v] of Object.entries(reply?.headers ?? {})) res.setHeader(k, v);
+      return send(res, reply?.status ?? 404, JSON.stringify(reply?.body ?? { error: 'not_found' }), 'application/json');
+    }
     const authorized = (): boolean => {
       const given = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '';
       return !!opts.token && !!given && sameToken(given, opts.token);
@@ -285,7 +309,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const record = fileSink(join(notesDir, 'matches'));
   const behindProxy = process.env['BEHIND_PROXY'] === '1';
   const maxDataBytes = Number(process.env['MAX_DATA_MB'] ?? 1024) * 1024 * 1024;
-  const http = serve({ staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'), notesDir, token: process.env['NOTES_TOKEN'] || undefined, record, behindProxy, maxDataBytes });
+  const http = serve({ staticDir: process.env['STATIC_DIR'] ?? join(here, '..', 'dist'), notesDir, token: process.env['NOTES_TOKEN'] || undefined, record, behindProxy, maxDataBytes, accounts: openAccounts(join(notesDir, ACCOUNTS_DIR), behindProxy) });
   await attachMatches(http, { record, behindProxy });
   http.listen(port);
   console.log(`CoreHeist ${SERVER_BUILD} on :${port} (client, notes, matches)`);

@@ -33,6 +33,20 @@ export class RateLimiter {
     return true;
   }
 
+  /** Takes back a request that should not have counted. */
+  giveBack(key: string): void {
+    const b = this.#buckets.get(key);
+    if (b) b.tokens = Math.min(this.capacity, b.tokens + 1);
+  }
+
+  /** Whole seconds until `key` may make a request again; at least 1. */
+  secondsLeft(key: string): number {
+    const b = this.#buckets.get(key);
+    if (!b) return 1;
+    const tokens = b.tokens + ((this.now() - b.at) / 1000) * this.perSecond;
+    return Math.max(1, Math.ceil((1 - tokens) / this.perSecond - 1e-6));
+  }
+
   #prune(t: number): void {
     for (const [k, b] of this.#buckets) {
       if (b.tokens + ((t - b.at) / 1000) * this.perSecond >= this.capacity) this.#buckets.delete(k);
@@ -52,4 +66,19 @@ export function clientAddress(req: IncomingMessage, behindProxy: boolean): strin
     if (last) return last;
   }
   return req.socket.remoteAddress ?? 'unknown';
+}
+
+/**
+ * What to count an address by. One IPv6 customer holds at least a /64, billions of addresses: its first
+ * four groups stand for all of them. IPv4 stays as it is, also when written as `::ffff:1.2.3.4`.
+ */
+export function limitKey(address: string): string {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+  if (v4) return v4;
+  if (!address.includes(':')) return address;
+  const [head = '', tail] = address.toLowerCase().split('%')[0]?.split('::') ?? [];
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array.from({ length: Math.max(0, 8 - left.length - right.length) }, () => '0'), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
 }

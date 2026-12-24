@@ -15,7 +15,8 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
 1. New resource → Public or Private Repository (GitHub App) → `pixari/coreheist`, branch `main`.
 2. Build pack: **Dockerfile** (the one at the repository root). Port: **3000**.
 3. Storage: a persistent volume mounted at **/data** (notes in `/data/notes.jsonl`, match recordings
-   in `/data/matches/`). Without it, a redeploy loses both.
+   in `/data/matches/`, player accounts in `/data/accounts/`). Without it, a redeploy loses them all.
+   Back this volume up outside the server too: the copies described below live on the same volume.
 4. Environment: `NOTES_TOKEN` = a long random string (needed to read notes). In the application's
    settings, turn on "Include Source Commit in Build" so `SOURCE_COMMIT` reaches the build and the
    running server (the build stamp and recordings then show the commit, not "unknown").
@@ -68,6 +69,20 @@ rules are deterministic, so that is enough to rebuild the whole match (`replayRe
   `...&day=2026-12-19` downloads one day (read with `zcat`).
 - A recording replays with the rules of its `build` (the commit): check that commit out to replay an
   old one.
+
+## Player accounts
+
+`/data/accounts/accounts.db` (SQLite) holds the accounts: ID, password hash, name, date, and hashes of the
+open sessions. No email, no address. `/data/accounts/backups/` holds a copy per day, the last seven, and one from
+before each change of the database's structure (`before-v<n>.db`, kept a week).
+
+To restore a copy: stop the application, delete `accounts.db`, `accounts.db-wal` and `accounts.db-shm`, copy
+the backup to `accounts.db` (owned by the user `node`), start it again. Accounts and passwords go back to that
+day.
+
+If the file cannot be opened the site still works for guests, the account routes answer 503 and the log says
+why. Limits: 5 new accounts per address, then one every 10 minutes; 10 sign-ins per address, then one every 30
+seconds; 10 wrong passwords per ID, then one every 5 minutes. A restart resets them.
 
 ## Counting towards the gate
 

@@ -1,0 +1,333 @@
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import { callsign, CALLSIGN_COUNT } from '@coreheist/rules';
+import { clientAddress, limitKey, RateLimiter } from '../limits.ts';
+import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
+import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
+import { AccountStore } from './store.ts';
+import type { Account } from './store.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A sign-in lasts this long after its last use. */
+export const SESSION_DAYS = 90;
+/** A password and an ID are short; nothing sent here comes near this. */
+const MAX_BODY_BYTES = 4 * 1024;
+
+export interface AccountsOptions {
+  /** Where the database and its copies live. */
+  readonly dir: string;
+  /** Behind the production proxy: the address comes from `x-forwarded-for` and the cookie needs HTTPS. */
+  readonly behindProxy?: boolean;
+  readonly now?: () => number;
+  readonly hasher?: PasswordHasher;
+  readonly limits?: Partial<AccountLimits>;
+}
+
+export interface AccountLimits {
+  /** New accounts, per address: 5 at once, then one every 10 minutes. */
+  readonly create: RateLimiter;
+  /** Sign-ins, per address: 10 at once, then one every 30 seconds. */
+  readonly signIn: RateLimiter;
+  /** Wrong passwords, per ID: 10 at once, then one every 5 minutes. */
+  readonly wrong: RateLimiter;
+}
+
+/** An answer to an HTTP request; the caller adds the headers every response carries. */
+export interface Reply {
+  readonly status: number;
+  readonly body: unknown;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+interface SignedIn {
+  readonly account: Account;
+  readonly tokenHash: Buffer;
+}
+
+/** Ends a request with an error the client can put into words. */
+class Refusal extends Error {
+  readonly reply: Reply;
+  constructor(status: number, error: string, retryAfter?: number) {
+    super(error);
+    this.reply = retryAfter === undefined
+      ? { status, body: { error } }
+      : { status, body: { error, retryAfter }, headers: { 'retry-after': String(retryAfter) } };
+  }
+}
+
+/**
+ * Player accounts: a random ID and a password, nothing else about the person (openspec: accounts).
+ *
+ * Routes, all JSON:
+ * - `GET    /api/account`          `{ account }`, null when signed out
+ * - `POST   /api/account`          `{ password }`: creates one and signs in; the answer holds the ID
+ * - `DELETE /api/account`          `{ password }`: deletes it
+ * - `POST   /api/account/name`     another name made by the game
+ * - `POST   /api/account/password` `{ password, newPassword }`: ends every other session
+ * - `POST   /api/session`          `{ id, password }`: signs in
+ * - `DELETE /api/session`          signs out here, or everywhere with `?all=1`
+ *
+ * Errors: `{ error, retryAfter? }`.
+ */
+export class Accounts {
+  readonly #store: AccountStore;
+  readonly #hasher: PasswordHasher;
+  readonly #limits: AccountLimits;
+  readonly #behindProxy: boolean;
+  readonly #now: () => number;
+  readonly #chores: NodeJS.Timeout;
+
+  constructor(opts: AccountsOptions) {
+    this.#now = opts.now ?? Date.now;
+    this.#behindProxy = opts.behindProxy ?? false;
+    this.#hasher = opts.hasher ?? new PasswordHasher();
+    this.#limits = {
+      create: opts.limits?.create ?? new RateLimiter(5, 1 / 600, this.#now),
+      signIn: opts.limits?.signIn ?? new RateLimiter(10, 1 / 30, this.#now),
+      wrong: opts.limits?.wrong ?? new RateLimiter(10, 1 / 300, this.#now),
+    };
+    this.#store = new AccountStore(opts.dir);
+    this.#chores = setInterval(() => void this.doChores(), DAY_MS / 24);
+    this.#chores.unref();
+    void this.doChores();
+  }
+
+  /** Drops expired sessions and writes the day's copy. Runs every hour; does nothing if it is done. */
+  async doChores(): Promise<void> {
+    try {
+      this.#store.purgeSessions(this.#oldest());
+      await this.#store.backup(this.#now());
+    } catch (e) {
+      console.error('accounts: the daily copy failed:', e);
+    }
+  }
+
+  close(): void {
+    clearInterval(this.#chores);
+    this.#store.close();
+  }
+
+  /** Answers an account request; null when the path is not one of these. */
+  async handle(req: IncomingMessage, url: URL): Promise<Reply | null> {
+    const route = `${req.method ?? ''} ${url.pathname}`;
+    try {
+      switch (route) {
+        case 'GET /api/account': return this.#whoAmI(req);
+        case 'POST /api/account': return await this.#create(req);
+        case 'DELETE /api/account': return await this.#delete(req);
+        case 'POST /api/account/name': return this.#rename(req);
+        case 'POST /api/account/password': return await this.#changePassword(req);
+        case 'POST /api/session': return await this.#signIn(req);
+        case 'DELETE /api/session': return this.#signOut(req, url.searchParams.get('all') === '1');
+        default: return null;
+      }
+    } catch (e) {
+      if (e instanceof Refusal) return e.reply;
+      if (e instanceof BusyError) return new Refusal(503, 'busy', 5).reply;
+      throw e;
+    }
+  }
+
+  #whoAmI(req: IncomingMessage): Reply {
+    const token = this.#token(req);
+    if (!token) return { status: 200, body: { account: null } };
+    const tokenHash = hashToken(token);
+    const s = this.#store.session(tokenHash, this.#oldest());
+    if (!s) return { status: 200, body: { account: null }, headers: this.#cookie(null) };
+    const now = this.#now();
+    if (now - s.lastSeenAt < DAY_MS) return { status: 200, body: { account: shown(s.account) } };
+    // Used again after a day or more: the 90 days start over, here and in the browser.
+    this.#store.touchSession(tokenHash, now);
+    return { status: 200, body: { account: shown(s.account) }, headers: this.#cookie(token) };
+  }
+
+  async #create(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { password } = await readBody(req);
+    const good = acceptable(password);
+    this.#take(this.#limits.create, this.#address(req));
+    const passwordHash = await this.#hasher.hash(good);
+    for (let i = 0; i < 5; i++) {
+      const account = this.#store.create({ loginId: newLoginId(), passwordHash, name: newName(), createdAt: this.#now() });
+      if (account) return this.#open(req, account, 201);
+    }
+    throw new Error('no free account ID');
+  }
+
+  async #signIn(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { id, password } = await readBody(req);
+    this.#take(this.#limits.signIn, this.#address(req));
+    const loginId = parseLoginId(id);
+    // Something that cannot be an ID tells nothing about the ones that exist.
+    if (!loginId || typeof password !== 'string') throw new Refusal(401, 'wrong_credentials');
+    const found = this.#store.byLoginId(loginId);
+    await this.#checkPassword(loginId, found, password);
+    if (!found) throw new Refusal(401, 'wrong_credentials');
+    let account = found;
+    if (this.#hasher.outdated(found.passwordHash)) {
+      const passwordHash = await this.#hasher.hash(password);
+      this.#store.rehash(found.key, found.passwordHash, passwordHash);
+      account = { ...found, passwordHash };
+    }
+    return this.#open(req, account, 200);
+  }
+
+  #signOut(req: IncomingMessage, everywhere: boolean): Reply {
+    this.#checkOrigin(req);
+    const me = this.#signedIn(req);
+    if (me && everywhere) this.#store.closeSessions(me.account.key);
+    else if (me) this.#store.closeSession(me.tokenHash);
+    return { status: 200, body: { account: null }, headers: this.#cookie(null) };
+  }
+
+  #rename(req: IncomingMessage): Reply {
+    this.#checkOrigin(req);
+    const { account } = this.#mustBeSignedIn(req);
+    let name = newName();
+    while (name === account.name) name = newName();
+    this.#store.rename(account.key, name);
+    return { status: 200, body: { account: shown({ ...account, name }) } };
+  }
+
+  async #changePassword(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { account, tokenHash } = this.#mustBeSignedIn(req);
+    const { password, newPassword } = await readBody(req);
+    const good = acceptable(newPassword);
+    await this.#checkPassword(account.loginId, account, password);
+    const hash = await this.#hasher.hash(good);
+    if (!this.#store.changePassword(account.key, account.passwordHash, hash, tokenHash)) throw new Refusal(401, 'wrong_credentials');
+    return { status: 200, body: { account: shown(account) } };
+  }
+
+  async #delete(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { account } = this.#mustBeSignedIn(req);
+    const { password } = await readBody(req);
+    await this.#checkPassword(account.loginId, account, password);
+    this.#store.delete(account.key);
+    return { status: 200, body: { account: null }, headers: this.#cookie(null) };
+  }
+
+  /**
+   * Throws unless `password` is the account's. An unknown ID costs the same work, the same limit and
+   * gets the same answer. The attempt is counted before the check and given back if it was right, so
+   * many at once cannot slip past the limit.
+   */
+  async #checkPassword(loginId: string, account: Account | null, password: unknown): Promise<void> {
+    if (typeof password !== 'string') throw new Refusal(401, 'wrong_credentials');
+    this.#take(this.#limits.wrong, loginId);
+    const right = await this.#hasher.matches(password, account?.passwordHash ?? this.#hasher.impossible()).catch((e: unknown) => {
+      this.#limits.wrong.giveBack(loginId);
+      throw e;
+    });
+    if (!right) throw new Refusal(401, 'wrong_credentials');
+    this.#limits.wrong.giveBack(loginId);
+  }
+
+  /** Signs in on this browser, in place of whoever was signed in. */
+  #open(req: IncomingMessage, account: Account, status: number): Reply {
+    const token = randomBytes(32).toString('base64url');
+    if (!this.#store.openSession(hashToken(token), account, this.#now())) throw new Refusal(401, 'wrong_credentials');
+    const old = this.#token(req);
+    if (old) this.#store.closeSession(hashToken(old));
+    return { status, body: { account: shown(account) }, headers: this.#cookie(token) };
+  }
+
+  #signedIn(req: IncomingMessage): SignedIn | null {
+    const token = this.#token(req);
+    if (!token) return null;
+    const tokenHash = hashToken(token);
+    const s = this.#store.session(tokenHash, this.#oldest());
+    return s && { account: s.account, tokenHash };
+  }
+
+  #mustBeSignedIn(req: IncomingMessage): SignedIn {
+    const me = this.#signedIn(req);
+    if (!me) throw new Refusal(401, 'signed_out');
+    return me;
+  }
+
+  /** The last moment of use that still counts as signed in. */
+  #oldest(): number {
+    return this.#now() - SESSION_DAYS * DAY_MS;
+  }
+
+  #address(req: IncomingMessage): string {
+    return limitKey(clientAddress(req, this.#behindProxy));
+  }
+
+  #take(limit: RateLimiter, key: string): void {
+    if (!limit.take(key)) throw new Refusal(429, 'too_many', limit.secondsLeft(key));
+  }
+
+  /**
+   * Requests that change something come from our own pages. A browser always names the origin of such
+   * a request; another site cannot fake it.
+   */
+  #checkOrigin(req: IncomingMessage): void {
+    const origin = req.headers.origin;
+    if (!origin || !URL.canParse(origin) || new URL(origin).host !== req.headers.host) throw new Refusal(403, 'foreign_origin');
+  }
+
+  /** The `__Host-` prefix makes the browser refuse the cookie without HTTPS or from a subdomain. */
+  get #cookieName(): string {
+    return this.#behindProxy ? '__Host-session' : 'session';
+  }
+
+  #token(req: IncomingMessage): string | null {
+    for (const part of (req.headers.cookie ?? '').split(';')) {
+      const [name, value] = part.trim().split('=');
+      if (name === this.#cookieName && value) return value;
+    }
+    return null;
+  }
+
+  /** Sets the session cookie, or clears it with null. */
+  #cookie(token: string | null): Record<string, string> {
+    const age = token === null ? 0 : SESSION_DAYS * 24 * 60 * 60;
+    return { 'set-cookie': `${this.#cookieName}=${token ?? ''}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${this.#behindProxy ? '; Secure' : ''}` };
+  }
+}
+
+/** What the account's owner gets, and only they: the ID is in it. */
+function shown(a: Account): { id: string; name: string; createdAt: number } {
+  return { id: formatLoginId(a.loginId), name: a.name, createdAt: a.createdAt };
+}
+
+function newName(): string {
+  return callsign(randomInt(CALLSIGN_COUNT));
+}
+
+/** Only this is stored: a copy of the database signs nobody in. */
+function hashToken(token: string): Buffer {
+  return createHash('sha256').update(token).digest();
+}
+
+function acceptable(password: unknown): string {
+  if (typeof password !== 'string') throw new Refusal(400, 'bad_request');
+  const problem = passwordProblem(password);
+  if (problem) throw new Refusal(400, problem);
+  return password;
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new Refusal(415, 'bad_request');
+  if (Number(req.headers['content-length'] ?? 0) > MAX_BODY_BYTES) throw new Refusal(413, 'bad_request');
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_BODY_BYTES) throw new Refusal(413, 'bad_request');
+    chunks.push(c as Buffer);
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    // Answered below like any other body that is not an object.
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Refusal(400, 'bad_request');
+  return parsed as Record<string, unknown>;
+}
