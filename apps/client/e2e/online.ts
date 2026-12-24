@@ -60,6 +60,12 @@ try {
   await guest.goto(link);
   await guest.tap('#start', { timeout: 20_000 });
   await waitFor('both views', async () => !!(await view(host)) && !!(await view(guest)));
+  // Each side's face-off names the other by its call sign.
+  for (const p of [host, guest]) {
+    const text = (await p.locator('#intro').textContent({ timeout: 5000 }).catch(() => null)) ?? fail('no face-off online');
+    if (!/[A-Z][a-z]+ [A-Z][a-z]+ \d\d.*VS.*[A-Z][a-z]+ [A-Z][a-z]+ \d\d/.test(text)) fail(`the face-off lacks the call signs: ${text}`);
+  }
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
   const vh = (await view(host)) ?? fail('no host view');
   const vg = (await view(guest)) ?? fail('no guest view');
   if (vh.side === vg.side) fail('both players got the same side');

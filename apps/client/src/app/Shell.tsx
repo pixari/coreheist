@@ -1,5 +1,5 @@
 import type { Signal } from '@preact/signals';
-import { MAP_POOL, RULES } from '@coreheist/rules';
+import { callsign, CALLSIGN_COUNT, MAP_POOL, RULES } from '@coreheist/rules';
 import { Toast } from '../ui/index.ts';
 import type { Choices } from '../match/choices.ts';
 import { problem } from '../match/choices.ts';
@@ -51,6 +51,8 @@ export interface ShellModel {
   readonly clock: Signal<MatchClock>;
   /** Sound effects and soundtrack on or off, remembered on the device. */
   readonly sound: Signal<SoundSettings>;
+  /** The call sign shown to online opponents, remembered on the device. */
+  readonly callsign: Signal<string>;
 }
 
 /** What the screens ask the controller to do. */
@@ -127,6 +129,8 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onNight={(night) => set({ ...c, night })}
           sound={model.sound.value}
           onSound={(v) => { model.sound.value = v; }}
+          callsign={model.callsign.value}
+          onNewCallsign={() => { model.callsign.value = callsign(Math.floor(Math.random() * CALLSIGN_COUNT)); }}
           onDone={() => router.back()}
         />
       )}

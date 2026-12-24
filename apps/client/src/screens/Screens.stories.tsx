@@ -58,7 +58,7 @@ export const LoadoutDeckUnfinished: Story = { render: () => <LoadoutDemo tab="de
 
 function SettingsDemo({ initial }: { readonly initial: Choices }) {
   const [c, set] = useState(initial);
-  return <MatchSettings choices={c} canGenerate onMap={(map) => set({ ...c, map })} onNewMap={() => set({ ...c, map: 'gen-209' })} onNight={(night) => set({ ...c, night })} sound={{ effects: true, music: false }} onSound={none} onDone={none} />;
+  return <MatchSettings choices={c} canGenerate onMap={(map) => set({ ...c, map })} onNewMap={() => set({ ...c, map: 'gen-209' })} onNight={(night) => set({ ...c, night })} sound={{ effects: true, music: false }} onSound={none} callsign="Silent Fox 27" onNewCallsign={none} onDone={none} />;
 }
 
 export const MatchDay: Story = { render: () => <SettingsDemo initial={CHOICES} /> };
@@ -81,7 +81,10 @@ export const FeedbackThanks: Story = { render: () => <FeedbackDemo state="sent" 
 
 export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onCopy={none} /> };
 export const LobbyWaiting: Story = {
-  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 1, map: 'Map #209', night: false }} onCancel={none} onCopy={none} onShare={none} />,
+  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 1, map: 'Map #209', night: false, you: 'Silent Fox 27', opponent: null, ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
+};
+export const LobbyBothHere: Story = {
+  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 2, map: 'Map #209', night: true, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
 };
 export const LobbyFailed: Story = { render: () => <Lobby state={{ phase: 'failed', joining: true }} onCancel={none} onCopy={none} /> };
 
@@ -125,20 +128,22 @@ function matchView(edit: (s: MatchState) => void = () => undefined): MatchView {
 
 const ACTIONS: MatchActions = {
   unit: none, card: none, action: none, decoyLook: none, endTurn: none, closeSummary: none, rules: none, leave: none,
-  saveNote: () => Promise.resolve(true), layout: none, sound: none,
+  saveNote: () => Promise.resolve(true), layout: none, sound: none, introDone: none,
 };
 const NO_CLOCK: MatchClock = { seconds: null, note: null };
 
-function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, touch = true }: {
-  readonly v: MatchView; readonly input?: InputState; readonly clock?: MatchClock; readonly summary?: HudState['summary']; readonly sheet?: MatchSheet; readonly touch?: boolean;
+function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, touch = true, intro = false }: {
+  readonly v: MatchView; readonly input?: InputState; readonly clock?: MatchClock; readonly summary?: HudState['summary']; readonly sheet?: MatchSheet; readonly touch?: boolean; readonly intro?: boolean;
 }) {
   const allDone = !!v.turn.own && !v.units.some((u) => canAct(v, u));
   const hud: HudState = {
     view: v, input, coach: coach(v, input, touch, allDone), allDone, summary,
     log: ['Your Runner moved.', 'The bot\'s Guardian attacked your Scout: −1.', 'Your Scout marked the enemy Runner.'],
     info: 'Renderer: WebGPU · build story',
+    players: { you: 'Silent Fox 27', them: 'Crimson Mantis 81', where: 'Map #209 · Night' },
+    intro,
   };
-  return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" sound={{ effects: true, music: true }} {...(sheet ? { sheet } : {})} />;
+  return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" sound={{ effects: true, music: true }} still {...(sheet ? { sheet } : {})} />;
 }
 
 const selected = (v: MatchView): InputState => ({ ...IDLE, selected: v.units[0]?.id ?? null });
@@ -147,6 +152,7 @@ const withPreview = (v: MatchView, at: { x: number; y: number }): InputState => 
   return { ...s, preview: previewAt(v, s, at) };
 };
 
+export const MatchFaceOff: Story = { render: () => <MatchDemo v={matchView()} intro /> };
 export const MatchYourTurn: Story = { render: () => <MatchDemo v={matchView()} /> };
 export const MatchUnitSelected: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={selected(v)} />; } };
 export const MatchMovePreview: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={withPreview(v, { x: 4, y: 7 })} />; } };

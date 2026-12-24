@@ -33,6 +33,11 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('http://localhost:4174/');
   await page.click('#start', { timeout: 20_000 });
+  // The face-off: both names, then a click lets the board through.
+  const intro = await page.waitForSelector('#intro', { timeout: 10_000 });
+  if (!/VS/.test((await intro.textContent()) ?? '') || !/Bot/.test((await intro.textContent()) ?? '')) fail('the face-off does not name both sides');
+  await page.locator('#intro').click({ timeout: 1500 }).catch(() => undefined);
+  await page.waitForSelector('#intro', { state: 'detached', timeout: 4000 });
   const view = (): Promise<MatchView> => page.evaluate(() => window.coreheist?.view() as MatchView);
   const waitOwnTurn = async (): Promise<MatchView> => {
     for (let i = 0; i < 200; i++) {
@@ -118,6 +123,8 @@ try {
   phone.on('pageerror', (e) => errors.push(e.message));
   await phone.goto('http://localhost:4174/');
   await phone.tap('#start', { timeout: 20_000 });
+  // Left alone, the face-off goes by itself.
+  await phone.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
   const pview = (): Promise<MatchView> => phone.evaluate(() => window.coreheist?.view() as MatchView);
   // The bot's turn is animated; on a slow CI machine it can take a while.
   for (let i = 0; i < 600 && !(await pview()).turn.own; i++) await phone.waitForTimeout(200);
@@ -199,6 +206,7 @@ try {
     if (crowded.length) fail(`${name} home: ${crowded.join('; ')}`);
     await small.tap('#start', { timeout: 20_000 });
     await small.waitForSelector('#end-turn');
+    await small.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
     const box = small.viewportSize() ?? fail('no viewport');
     const bad = await small.evaluate(({ w, h }) => [...document.querySelectorAll('#hud button')].flatMap((b) => {
       const r = b.getBoundingClientRect();

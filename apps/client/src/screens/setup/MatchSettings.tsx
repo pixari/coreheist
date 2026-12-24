@@ -17,6 +17,9 @@ export interface MatchSettingsProps {
   readonly onNight: (night: boolean) => void;
   readonly sound: SoundSettings;
   readonly onSound: (s: SoundSettings) => void;
+  /** The call sign online opponents see, and a way to draw another. */
+  readonly callsign: string;
+  readonly onNewCallsign: () => void;
   readonly onDone: () => void;
 }
 
@@ -26,7 +29,7 @@ const MAP_TEXT: Readonly<Record<(typeof MAPS)[number], string>> = {
 };
 
 /** Where and when the match is played: the map, and day or night. */
-export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, sound, onSound, onDone }: MatchSettingsProps) {
+export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, sound, onSound, callsign, onNewCallsign, onDone }: MatchSettingsProps) {
   const generated = isGenerated(choices.map);
   return (
     <Frame id="settings-screen" title="Match" onBack={onDone} footer={<Button variant="secondary" icon="confirm" onClick={onDone}>Done</Button>}>
@@ -67,6 +70,18 @@ export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, 
 
       <Label>Sound</Label>
       <SoundToggles value={sound} onChange={onSound} />
+
+      <Label>Call sign online</Label>
+      <div class={s.generated}>
+        <Panel fillClass={s.map}>
+          <Icon name="friend" size={22} />
+          <span class={s.text}>
+            <span class={s.title} id="callsign">{callsign}</span>
+            <span class={s.sub}>What your opponent sees. Drawn from a list, so nobody can type a rude one.</span>
+          </span>
+        </Panel>
+        <IconButton icon="random" label="Draw another call sign" onClick={onNewCallsign} />
+      </div>
     </Frame>
   );
 }

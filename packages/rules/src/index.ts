@@ -20,4 +20,5 @@ export { lineOfSight, seenTiles } from './sight.ts';
 export { isCatalogMap, MAP_POOL, MAPS } from './maps.ts';
 export { GENERATED_PREFIX, generateMap, isGenerated } from './mapgen.ts';
 export { CARD_IDS, CLASS_IDS, CLASSES, RULES } from './ruleset.ts';
+export { callsign, CALLSIGN_COUNT, isCallsign } from './callsigns.ts';
 export * from './types.ts';

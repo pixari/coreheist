@@ -1,6 +1,7 @@
 import 'virtual:tokens.css';
 import '../ui/fonts.ts';
 import { h, render } from 'preact';
+import { callsign, CALLSIGN_COUNT, isCallsign } from '@coreheist/rules';
 import type { Intent, MatchView, Pos } from '@coreheist/rules';
 import { Random } from '@coreheist/sim';
 import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, previewAt } from '../match/input.ts';
@@ -36,6 +37,7 @@ import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchS
 const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
 const SOUND_KEY = 'coreheist.sound';
+const CALLSIGN_KEY = 'coreheist.callsign';
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const canvas = $('board') as HTMLCanvasElement;
@@ -80,9 +82,16 @@ const model: ShellModel = {
   hud: signal<HudState | null>(null),
   clock: signal<MatchClock>({ seconds: null, note: null }),
   sound: signal<SoundSettings>(parseSound(readJson(SOUND_KEY))),
+  callsign: signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY))),
 };
 const { router } = model;
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
+effect(() => writeJson(CALLSIGN_KEY, model.callsign.value));
+
+/** A fresh call sign, from the shared list. */
+function newCallsign(): string {
+  return callsign(Math.floor(Math.random() * CALLSIGN_COUNT));
+}
 
 // ---------------------------------------------------------------- sound
 
@@ -103,6 +112,11 @@ document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('#app button')) audio.play('tap');
 }, { capture: true });
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+/** Whether this match's face-off has been shown; a match resumed after a reload skips it. */
+let introSeen = false;
+/** Where the current match is played, in words, for the face-off. */
+let matchWhere = '';
+
 /** How many of the view's events have been heard. */
 let heard = 0;
 
@@ -290,6 +304,7 @@ function closeSummary(): void {
 
 function refresh(): void {
   if (!session) return;
+  if (session instanceof OnlineSession) setOpponent(true, session.opponentName);
   if (session instanceof OnlineSession && !session.started) return drawLobby(session);
   if (session instanceof OnlineSession && !boardReady) {
     boardReady = true;
@@ -310,6 +325,12 @@ function refresh(): void {
     summary: summary(v),
     log: v.events.map((e) => describe(v, e, names)).filter((x): x is string => x !== null).slice(-60),
     info: `Renderer: ${scene.backend} · build ${BUILD}`,
+    players: {
+      you: model.callsign.value,
+      them: session instanceof OnlineSession ? (session.opponentName ?? 'Opponent') : 'Bot',
+      where: session instanceof OnlineSession && session.map ? `${mapName(session.map)} · ${session.modifier === 'night' ? 'Night' : 'Day'}` : matchWhere,
+    },
+    intro: !introSeen && !v.result && Math.max(...v.turn.number) <= 1,
   };
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
@@ -346,6 +367,11 @@ function matchActions(): MatchActions {
     },
     layout,
     sound: (next) => { model.sound.value = next; },
+    introDone: () => {
+      if (introSeen) return;
+      introSeen = true;
+      refresh();
+    },
   };
 }
 
@@ -429,6 +455,8 @@ function start(c: Choices): void {
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   session = new Session(toConfig(c, rng));
+  matchWhere = `${mapName(c.map)} · ${c.night ? 'Night' : 'Day'}`;
+  introSeen = false;
   input = IDLE;
   names = new Names();
   heard = 0;
@@ -474,12 +502,13 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   names = new Names();
   heard = 0;
   boardReady = false;
+  introSeen = false;
   model.lobby.value = { phase: 'connecting', joining: !!roomId };
   const to: Route = { name: 'lobby' };
   if (router.route.value.name === 'home') router.go(to);
   else router.replace(to);
   try {
-    const loadout = { squad: c.squad, deck: c.deck };
+    const loadout = { squad: c.squad, deck: c.deck, name: model.callsign.value };
     session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
     history.replaceState(null, '', `?match=${session.roomId}`);
     refresh();
@@ -490,7 +519,16 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
 
 function drawLobby(s: OnlineSession): void {
   const link = `${location.origin}${location.pathname}?match=${s.roomId}`;
-  model.lobby.value = { phase: 'waiting', link, seats: s.lobby.seats, map: s.map ? mapName(s.map) : null, night: s.modifier === 'night' };
+  model.lobby.value = {
+    phase: 'waiting',
+    link,
+    seats: s.lobby.seats,
+    map: s.map ? mapName(s.map) : null,
+    night: s.modifier === 'night',
+    you: model.callsign.value,
+    opponent: s.opponentName,
+    ready: { you: s.side !== null && s.lobby.ready[s.side], them: s.side !== null && s.lobby.ready[1 - s.side] === true },
+  };
   if (router.route.value.name !== 'lobby') router.go({ name: 'lobby' });
 }
 
@@ -634,6 +672,7 @@ effect(() => {
 const resumed = await OnlineSession.resume(onlineEvents).catch(() => null);
 if (resumed) {
   setOpponent(true);
+  introSeen = true;
   session = resumed;
   refresh();
 }

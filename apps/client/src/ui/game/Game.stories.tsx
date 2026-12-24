@@ -10,6 +10,7 @@ import { Coach } from './Coach.tsx';
 import { IntelStrip } from './IntelStrip.tsx';
 import { HandRow } from './HandRow.tsx';
 import { ActionBar } from './ActionBar.tsx';
+import { Versus } from './Versus.tsx';
 import { CARDS } from '../catalog/cards.ts';
 
 const meta: Meta = { title: 'Design system/Game' };
@@ -108,6 +109,17 @@ export const EndTurn: Story = {
       <EndTurnButton ready />
       <EndTurnButton ready={false} seconds={24} />
       <EndTurnButton ready seconds={7} />
+    </div>
+  ),
+};
+
+export const VersusPlates: Story = {
+  render: () => (
+    <div style={col}>
+      <Versus you={{ name: 'Silent Fox 27', note: 'Ready' }} them={{ name: null, presence: 'waiting', note: 'Link not opened yet' }} />
+      <Versus you={{ name: 'Silent Fox 27', note: 'Ready' }} them={{ name: 'Crimson Mantis 81', note: 'Choosing a squad' }} />
+      <Versus you={{ name: 'Midnight Cobra 44' }} them={{ name: 'Velvet Heron 10', presence: 'away', note: 'Away · 1:42 to come back' }} />
+      <Versus size="hero" you={{ name: 'Silent Fox 27', note: 'Moves first' }} them={{ name: 'Crimson Mantis 81' }} />
     </div>
   ),
 };

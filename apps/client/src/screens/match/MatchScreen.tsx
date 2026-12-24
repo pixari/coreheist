@@ -11,6 +11,8 @@ import { EMPTY_NOTE, NoteForm } from '../note/NoteForm.tsx';
 import type { NoteDraft } from '../note/NoteForm.tsx';
 import type { SoundSettings } from '../../platform/audio.ts';
 import { SoundToggles } from '../sound/SoundToggles.tsx';
+import { MatchIntro, TurnBanner } from './Overture.tsx';
+import type { Players } from './Overture.tsx';
 import s from './MatchScreen.module.css';
 
 export type MatchSheet = 'none' | 'menu' | 'log' | 'note';
@@ -27,6 +29,10 @@ export interface HudState {
   readonly log: readonly string[];
   /** Renderer and build, for the menu. */
   readonly info: string;
+  /** Who plays, for the face-off and the top bar. */
+  readonly players: Players;
+  /** Show the face-off: the match has just started and the person has not seen it yet. */
+  readonly intro: boolean;
 }
 
 /** The turn clock (online): seconds left on the person's turn, or a line about the opponent's. */
@@ -48,6 +54,8 @@ export interface MatchActions {
   /** Saves a note about this moment; resolves to whether it was saved. */
   saveNote(note: NoteDraft): Promise<boolean>;
   sound(s: SoundSettings): void;
+  /** The face-off has gone. */
+  introDone(): void;
   /** Where the top bar ends and the dock starts, in pixels from the top: the board is framed between. */
   layout(top: number, dock: number): void;
 }
@@ -61,6 +69,8 @@ export interface MatchScreenProps {
   readonly sound: SoundSettings;
   /** For stories: a sheet already open. */
   readonly sheet?: MatchSheet;
+  /** For stories: overlays hold still. */
+  readonly still?: boolean;
 }
 
 /** Room for one coach line above the squad: the board ends there (the unit's buttons may cover it). */
@@ -99,7 +109,7 @@ function useWide(): boolean {
 }
 
 /** The match on a phone: status on top, the board in the middle, everything you touch under the thumb. */
-export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial = 'none' }: MatchScreenProps) {
+export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial = 'none', still = false }: MatchScreenProps) {
   const { view: v, input } = hud;
   const [sheet, setSheet] = useState<MatchSheet>(initial);
   const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE);
@@ -240,6 +250,9 @@ export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial 
         </Sheet>
       )}
       </div>
+      {/* Held while the face-off is up; the first turn is announced as it goes. */}
+      <TurnBanner turnKey={own && !v.result && !hud.intro ? `${v.turn.number[v.side]}` : null} text="Your turn" />
+      {hud.intro && <MatchIntro players={hud.players} youFirst={!!own} onDone={actions.introDone} still={still} />}
     </div>
   );
 }

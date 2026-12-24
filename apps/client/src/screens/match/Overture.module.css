@@ -1,0 +1,36 @@
+.intro {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: var(--space-4);
+  padding-top: calc(var(--space-4) + env(safe-area-inset-top)); pointer-events: auto; cursor: pointer;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--colour-background) 86%, transparent), var(--colour-background) 80%);
+  backdrop-filter: blur(3px);
+  animation: introFade var(--intro-ms, 2600ms) var(--ease-in-out) forwards;
+}
+.introBody { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(560px, 100%); }
+.introBody > :nth-child(2) { animation: slam 480ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.kicker, .goal { font-family: var(--font-display); font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; font-size: 12px; color: var(--colour-text-dim); }
+.goal { color: var(--colour-warn); letter-spacing: 0.12em; animation: rise 500ms 350ms var(--ease-out, ease-out) both; }
+@keyframes introFade { 0% { opacity: 0; } 8% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes slam { from { transform: scale(1.35); opacity: 0; filter: blur(6px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+
+.banner {
+  position: fixed; left: 0; right: 0; top: 34%; z-index: 25; pointer-events: none; display: grid; place-items: center; height: 64px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--colour-own) 32%, transparent) 30%, color-mix(in srgb, var(--colour-own) 32%, transparent) 70%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--colour-own-light) 50%, transparent);
+  animation: sweep var(--banner-ms, 1300ms) var(--ease-in-out) forwards;
+}
+.bannerText {
+  font-family: var(--font-display); font-weight: 800; font-size: 26px; letter-spacing: 0.3em; text-transform: uppercase;
+  color: var(--colour-text); text-shadow: 0 0 18px var(--colour-own);
+  animation: track var(--banner-ms, 1300ms) var(--ease-out, ease-out) forwards;
+}
+@keyframes sweep { 0% { clip-path: inset(0 100% 0 0); } 18% { clip-path: inset(0 0 0 0); } 78% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 100%); opacity: 0; } }
+@keyframes track { from { letter-spacing: 0.6em; opacity: 0; } 25% { opacity: 1; } to { letter-spacing: 0.3em; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .introBody > :nth-child(2), .goal, .bannerText { animation: none; }
+  .banner { animation: fadeOnly var(--banner-ms, 1300ms) linear forwards; }
+}
+@keyframes fadeOnly { 80% { opacity: 1; } 100% { opacity: 0; } }
+
+.still, .still * { animation: none !important; }

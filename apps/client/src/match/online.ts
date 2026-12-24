@@ -5,6 +5,8 @@ import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side } from 
 export interface Loadout {
   readonly squad: readonly ClassId[];
   readonly deck: readonly CardId[];
+  /** The player's call sign; the server ignores anything not made by `callsign()`. */
+  readonly name?: string;
 }
 
 export interface OnlineEvents {
@@ -37,6 +39,8 @@ export class OnlineSession {
   #events: OnlineEvents;
   lobby: { seats: number; ready: [boolean, boolean] } = { seats: 1, ready: [false, false] };
   opponentConnected = true;
+  /** Call signs by side, as the server has them. */
+  names: [string | null, string | null] = [null, null];
   /** While the opponent is disconnected: when (local time) it loses if it has not come back. */
   opponentAwayUntil: number | null = null;
   /** Whose turn the clock counts, and when (local time) it runs out; `paused` while its player is away. */
@@ -106,6 +110,11 @@ export class OnlineSession {
     return { ok: true };
   }
 
+  /** The other seat's call sign, once it has sent one. */
+  get opponentName(): string | null {
+    return this.side === null ? null : this.names[1 - this.side] ?? null;
+  }
+
   turns(): number {
     return this.#view ? Math.max(...this.#view.turn.number) : 0;
   }
@@ -121,6 +130,7 @@ export class OnlineSession {
 
   #listen(room: Room): void {
     room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier }) => { this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
+    room.onMessage('players', (m: { names: [string | null, string | null] }) => { this.names = m.names; this.#events.change(); });
     room.onMessage('lobby', (m: { seats: number; ready: [boolean, boolean] }) => { this.lobby = m; this.#events.change(); });
     room.onMessage('view', (v: MatchView) => {
       this.#view = v;

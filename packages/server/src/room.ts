@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Room } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
-import { isCatalogMap, isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
+import { isCallsign, isCatalogMap, isGenerated, MAP_POOL, MAPS } from '@coreheist/rules';
 import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
@@ -38,6 +38,7 @@ export const TURN_SECONDS = 30;
  * - `opponent` `{ connected, awayMs? }` when the other seat drops, comes back or leaves; `awayMs` is
  *              how long it has left to come back before it loses
  * - `clock`    `{ side, ms, paused? }` when a turn starts, stops or resumes: the time that turn has left
+ * - `players`  `{ names }` the call signs by side (null until that seat has sent a valid one)
  */
 export class MatchRoom extends Room {
   override maxClients = 2;
@@ -63,6 +64,8 @@ export class MatchRoom extends Room {
   #turnEndsAt = 0;
   readonly #seats = new Map<string, Side>();
   readonly #present: [boolean, boolean] = [false, false];
+  /** Call signs by side: only ones the shared list makes, never free text. */
+  readonly #names: [string | null, string | null] = [null, null];
 
   override onCreate(options: { map?: string; modifier?: string } = {}): void {
     if (openRooms >= MAX_ROOMS) throw new Error('the server is full, try again in a few minutes');
@@ -76,9 +79,13 @@ export class MatchRoom extends Room {
     this.#awayLeft = [this.disconnectSeconds * 1000, this.disconnectSeconds * 1000];
     this.setMetadata({ map, modifier });
 
-    this.onMessage('setup', (client: Client, loadout: Loadout) => {
+    this.onMessage('setup', (client: Client, loadout: Loadout & { name?: unknown }) => {
       const side = this.#seats.get(client.sessionId);
       if (side === undefined) return;
+      if (loadout && isCallsign(loadout.name) && this.#names[side] !== loadout.name) {
+        this.#names[side] = loadout.name;
+        this.broadcast('players', { names: this.#names });
+      }
       const r = this.#host.setup(side, loadout);
       if (!r.ok) client.send('refused', { error: r.error });
       this.#publish();
@@ -101,6 +108,7 @@ export class MatchRoom extends Room {
     this.#seats.set(client.sessionId, side);
     this.#present[side] = true;
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+    client.send('players', { names: this.#names });
     this.#publish();
   }
 
@@ -123,6 +131,7 @@ export class MatchRoom extends Room {
     this.#comeBack(side);
     this.#tellOther(side, true);
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+    client.send('players', { names: this.#names });
     this.#sendTo(client, side);
     const turn = this.#host.turn;
     if (turn !== null) client.send('clock', this.#clockMessage(turn));
