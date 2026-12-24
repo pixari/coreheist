@@ -7,10 +7,8 @@
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .stack { display: flex; flex-direction: column; gap: var(--space-2); }
 .row { display: flex; align-items: center; gap: var(--space-2); }
-/* The body is a column that may shrink its children; a panel would lose its bottom edge. */
-.whole { flex: none; }
 .grow { flex: 1; min-width: 0; }
-.card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
+.card { box-sizing: border-box; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
 .card > :first-child { flex: none; color: var(--colour-own-light); }
 .cardText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .name { font-family: var(--font-display); font-weight: 700; font-size: 16px; letter-spacing: 0.04em; }

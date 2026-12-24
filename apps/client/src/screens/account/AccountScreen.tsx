@@ -147,7 +147,7 @@ function SaveId({ fresh, actions }: { readonly fresh: FreshAccount; readonly act
         <input class={s.unseen} type="password" name="password" autoComplete="new-password" readOnly tabIndex={-1} aria-hidden="true" value={fresh.password} />
       </Form>
       <SaveButtons id={fresh.id} actions={actions} />
-      <Panel class={s.whole} tone="warn">
+      <Panel tone="warn">
         <p class={s.warning}><Icon name="alert" size={20} /><span><b>We can't recover it for you.</b> We don't know who you are, so if you lose the ID or the password, the account is lost.</span></p>
       </Panel>
       <p class={s.small}>The ID is private: other players see only your call sign.</p>
@@ -185,7 +185,7 @@ function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
       </div>
 
       <Label>Your ID</Label>
-      <Panel class={s.whole} fillClass={s.card}>
+      <Panel fillClass={s.card}>
         <Icon name="key" size={22} />
         <span class={s.cardText}>
           <span class={s.id} id="account-id">{account.id}</span>
