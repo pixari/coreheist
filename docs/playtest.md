@@ -33,7 +33,10 @@ play again (see [roadmap](roadmap.md)). This page says how matches are played an
   optional. The note is saved when the person leaves the screen; **Rematch** (or **New match**)
   records "play again: yes", **Menu** records "no".
 - **Menu > Leave a note** saves a remark at any moment of a match.
-- Every note carries the match record: build, map, both squads and decks, seed, result, turns, and
+- **Home > Give feedback** sends feedback without a match (kind `feedback`): a mood from 1 to 5,
+  `about` (bug, idea, confusing, praise), a message, the build and the person's screen and browser. It
+  asks for no contact data. It counts as sent only when the server took it.
+- Every note from a match carries the match record: build, map, both squads and decks, seed, result, turns, and
   the person's intents. `Session.replay(config, intents)` plays the same match again, bot included.
 
 ## Where notes are kept

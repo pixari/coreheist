@@ -3,6 +3,7 @@
  * never a Lucide component, so the set stays small, consistent and easy to swap.
  */
 import {
+  Angry, Bug, CircleQuestionMark, FlaskConical, Frown, Heart, Laugh, Lightbulb, Meh, Send, Smile,
   ArrowLeftRight, BookOpen, Bomb, Bot, ChevronRight, LogOut, Map as MapIcon, RadioTower, EyeOff, BrickWall, Check, ChevronLeft, Copy, Crosshair, Eye, Footprints,
   Gem, Ghost, Hand, Hourglass, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Play, Radar,
   RotateCcw, Route, ScanEye, Settings, Share2, Shield, ShieldPlus, Shuffle, Sun, Swords, Trophy, User,
@@ -58,6 +59,18 @@ export const ICONS = {
   leave: LogOut,
   map: MapIcon,
   waiting: RadioTower,
+  // the site: beta and feedback
+  beta: FlaskConical,
+  send: Send,
+  bug: Bug,
+  idea: Lightbulb,
+  confusing: CircleQuestionMark,
+  praise: Heart,
+  mood1: Angry,
+  mood2: Frown,
+  mood3: Meh,
+  mood4: Smile,
+  mood5: Laugh,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

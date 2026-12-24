@@ -10,6 +10,11 @@ import { MatchSettings } from './setup/MatchSettings.tsx';
 import { Rules } from './rules/Rules.tsx';
 import { Lobby } from './lobby/Lobby.tsx';
 import { Result } from './result/Result.tsx';
+import { About } from './about/About.tsx';
+import { FeedbackScreen } from './feedback/FeedbackScreen.tsx';
+import type { SendState } from './feedback/FeedbackScreen.tsx';
+import { EMPTY_FEEDBACK } from '../match/notes.ts';
+import type { FeedbackDraft } from '../match/notes.ts';
 import { createMatch, view } from '@coreheist/rules';
 import type { MatchState, MatchView } from '@coreheist/rules';
 import { canAct, IDLE, previewAt } from '../match/input.ts';
@@ -33,7 +38,7 @@ const none = (): void => undefined;
 
 function HomeDemo({ initial = CHOICES, invited = false, mode: startMode = 'bot' }: { readonly initial?: Choices; readonly invited?: boolean; readonly mode?: Mode }) {
   const [mode, setMode] = useState<Mode>(startMode);
-  return <Home choices={initial} mode={mode} invited={invited} problem={problem(initial)} onMode={setMode} onEdit={none} onSettings={none} onPlay={none} onTab={none} />;
+  return <Home choices={initial} mode={mode} invited={invited} problem={problem(initial)} onMode={setMode} onEdit={none} onSettings={none} onPlay={none} onTab={none} onAbout={none} onFeedback={none} />;
 }
 
 export const HomeVsBot: Story = { render: () => <HomeDemo /> };
@@ -60,6 +65,19 @@ export const MatchDay: Story = { render: () => <SettingsDemo initial={CHOICES} /
 export const MatchGeneratedAtNight: Story = { render: () => <SettingsDemo initial={{ ...CHOICES, map: 'gen-209', night: true }} /> };
 
 export const HowToPlay: Story = { render: () => <Rules onBack={none} onTab={none} /> };
+
+export const AboutTheBeta: Story = { render: () => <About build="a1b2c3d 2026-12-24" onBack={none} onFeedback={none} /> };
+
+function FeedbackDemo({ initial = EMPTY_FEEDBACK, state }: { readonly initial?: FeedbackDraft; readonly state?: SendState }) {
+  const [draft, setDraft] = useState(initial);
+  return <FeedbackScreen value={draft} onChange={setDraft} onSend={() => Promise.resolve(true)} onBack={none} {...(state ? { state } : {})} />;
+}
+const WRITTEN: FeedbackDraft = { mood: 4, about: 'idea', text: 'A replay of the last turn would be great.' };
+
+export const FeedbackEmpty: Story = { render: () => <FeedbackDemo /> };
+export const FeedbackWritten: Story = { render: () => <FeedbackDemo initial={WRITTEN} /> };
+export const FeedbackNotSent: Story = { render: () => <FeedbackDemo initial={WRITTEN} state="failed" /> };
+export const FeedbackThanks: Story = { render: () => <FeedbackDemo state="sent" /> };
 
 export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onCopy={none} /> };
 export const LobbyWaiting: Story = {

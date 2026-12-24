@@ -1,0 +1,22 @@
+.badge {
+  display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--touch); min-height: var(--touch); margin-left: auto; padding: 0;
+  border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tag {
+  padding: 4px 10px; font-family: var(--font-display); font-weight: 700; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--colour-background); background: var(--colour-warn);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.badge:focus-visible, .feedback:focus-visible { outline: 2px solid var(--colour-own-light); outline-offset: 2px; }
+.feedback {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch); margin-left: auto; padding: 0;
+  border: 0; background: none; cursor: pointer; color: var(--colour-warn);
+  font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em; -webkit-tap-highlight-color: transparent;
+}
+/* Pulled up against the logo and down against the next section: the tall button is only a tap area. */
+.under { display: flex; align-items: center; gap: var(--space-3); margin-block: calc(-1 * var(--space-4)) calc(-1 * var(--space-2)); min-height: var(--touch); }
+.under > p { margin: 0; }
+@media (max-width: 359px) {
+  .badge { margin-left: -8px; }
+  .tag { padding: 3px 7px; font-size: 11px; letter-spacing: 0.08em; }
+}

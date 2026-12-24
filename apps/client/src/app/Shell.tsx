@@ -17,6 +17,9 @@ import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import type { MainTab } from '../screens/frame/Frame.tsx';
 import { MatchScreen } from '../screens/match/MatchScreen.tsx';
 import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchScreen.tsx';
+import { About } from '../screens/about/About.tsx';
+import { FeedbackScreen } from '../screens/feedback/FeedbackScreen.tsx';
+import type { FeedbackDraft } from '../match/notes.ts';
 import type { Route, Router } from './router.ts';
 
 export interface Ending {
@@ -38,6 +41,8 @@ export interface ShellModel {
   readonly toast: Signal<string | null>;
   /** Where notes are kept, in words. */
   readonly where: Signal<string>;
+  /** The feedback being written: it survives leaving the form. */
+  readonly feedback: Signal<FeedbackDraft>;
   /** A match is running behind the screen. */
   readonly inMatch: Signal<boolean>;
   /** What the match screen shows, while a match runs. */
@@ -54,6 +59,9 @@ export interface ShellActions {
   copyLink(): void;
   readonly share: (() => void) | undefined;
   finish(again: boolean, note: NoteDraft): void;
+  /** Sends the feedback being written; false when it did not reach the server. */
+  sendFeedback(): Promise<boolean>;
+  readonly build: string;
   readonly match: MatchActions;
 }
 
@@ -91,6 +99,8 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           onSettings={() => router.go({ name: 'setup' })}
           onPlay={actions.play}
           onTab={tab}
+          onAbout={() => router.go({ name: 'about' })}
+          onFeedback={() => router.go({ name: 'feedback' })}
         />
       )}
       {route.name === 'match' && hud && <MatchScreen hud={hud} clock={model.clock.value} actions={actions.match} where={model.where.value} />}
@@ -119,6 +129,15 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
       {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onShare={actions.share} />}
       {route.name === 'result' && model.ending.value && (
         <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} />
+      )}
+      {route.name === 'about' && <About build={actions.build} onBack={() => router.back()} onFeedback={() => router.go({ name: 'feedback' })} />}
+      {route.name === 'feedback' && (
+        <FeedbackScreen
+          value={model.feedback.value}
+          onChange={(d) => { model.feedback.value = d; }}
+          onSend={actions.sendFeedback}
+          onBack={() => router.back()}
+        />
       )}
       {toast && <Toast text={toast} />}
     </>

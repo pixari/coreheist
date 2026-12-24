@@ -17,8 +17,8 @@ import type { Choices } from '../match/choices.ts';
 import { describe, Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
-import { localStore, pageStore, serverStore } from '../match/notes.ts';
-import type { MatchRecord, Note, NoteStore } from '../match/notes.ts';
+import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
+import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes.ts';
 import { readJson, writeJson } from '../platform/storage.ts';
 import type { Mode } from '../screens/home/Home.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
@@ -71,6 +71,7 @@ const model: ShellModel = {
   ending: signal<Ending | null>(null),
   toast: signal<string | null>(null),
   where: signal(store.where),
+  feedback: signal<FeedbackDraft>(EMPTY_FEEDBACK),
   inMatch: signal(false),
   hud: signal<HudState | null>(null),
   clock: signal<MatchClock>({ seconds: null, note: null }),
@@ -145,6 +146,8 @@ const actions: ShellActions = {
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
+  sendFeedback,
+  build: BUILD,
   match: matchActions(),
 };
 
@@ -178,6 +181,21 @@ async function saveNote(note: Omit<Note, 'record' | 'at'>): Promise<boolean> {
     toast('Could not save the note.');
     return false;
   }
+}
+
+/** Feedback counts as sent only when it left this device; a server missed at start-up is tried again. */
+async function sendFeedback(): Promise<boolean> {
+  const draft = model.feedback.value;
+  if (!store.delivers) useStore(await serverStore(window.fetch.bind(window)));
+  if (!store.delivers) return false;
+  const device = { width: window.innerWidth, height: window.innerHeight, touch: window.matchMedia('(pointer: coarse)').matches, browser: navigator.userAgent };
+  try {
+    await store.save(toFeedback(draft, new Date().toISOString(), BUILD, device));
+  } catch {
+    return false;
+  }
+  model.feedback.value = EMPTY_FEEDBACK;
+  return true;
 }
 
 function resize(): void {

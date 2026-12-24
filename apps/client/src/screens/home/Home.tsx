@@ -7,6 +7,8 @@ import { CARD_NAMES } from '../../match/text.ts';
 import { Frame, Label, LinkButton } from '../frame/Frame.tsx';
 import type { MainTab } from '../frame/Frame.tsx';
 import type { LoadoutTab } from '../loadout/Loadout.tsx';
+import { BetaBadge, FeedbackButton } from './Beta.tsx';
+import beta from './Beta.module.css';
 import s from './Home.module.css';
 
 export type Mode = 'bot' | 'friend';
@@ -30,10 +32,12 @@ export interface HomeProps {
   readonly onSettings: () => void;
   readonly onPlay: () => void;
   readonly onTab: (tab: MainTab) => void;
+  readonly onAbout: () => void;
+  readonly onFeedback: () => void;
 }
 
 /** The first screen: your squad and deck at a glance, how to play, and one big button. */
-export function Home({ choices, mode, invited = false, problem, onMode, onEdit, onSettings, onPlay, onTab }: HomeProps) {
+export function Home({ choices, mode, invited = false, problem, onMode, onEdit, onSettings, onPlay, onTab, onAbout, onFeedback }: HomeProps) {
   const slots = Array.from({ length: RULES.deckSize }, (_, i) => choices.deck[i]);
   const where = `${mapName(choices.map)} · ${choices.night ? 'night' : 'day'}`;
   const sub = problem ?? (invited ? 'Pick your squad, then join · 30 s turns' : mode === 'bot' ? `${where} · no clock` : `${where} · 30 s turns`);
@@ -60,8 +64,12 @@ export function Home({ choices, mode, invited = false, problem, onMode, onEdit, 
       <header class={s.brand}>
         <span class={s.logo} aria-hidden="true"><Icon name="core" size={22} /></span>
         <h1 class={s.word}>Core<span>Heist</span></h1>
+        <BetaBadge onClick={onAbout} />
       </header>
-      <p class={s.tagline}>Steal their core. Bring it home.</p>
+      <div class={beta.under}>
+        <p class={s.tagline}>Steal their core. Bring it home.</p>
+        {!invited && <FeedbackButton onClick={onFeedback} />}
+      </div>
 
       {invited && (
         <Panel tone="target" glow>
