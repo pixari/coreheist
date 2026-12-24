@@ -9,6 +9,7 @@ import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
 import { cuesFor, intensityOf } from '../match/sounds.ts';
 import { Audio } from '../platform/audio.ts';
+import { buzz } from '../platform/haptics.ts';
 import type { SoundSettings } from '../platform/audio.ts';
 import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
@@ -72,11 +73,14 @@ let store: NoteStore = localStore(browserStorage());
 // ---------------------------------------------------------------- screens
 
 const joinParam = new URLSearchParams(location.search).get('match');
+/** Who sent the invite: shown only if it is a call sign the shared list makes. */
+const fromParam = new URLSearchParams(location.search).get('from');
 const model: ShellModel = {
   router: createRouter(window.history, window),
   choices: signal<Choices>(parseChoices(readJson(CHOICES_KEY)) ?? randomChoices(rng)),
   mode: signal<Mode>('bot'),
   invite: signal<string | null>(joinParam),
+  inviter: signal<string | null>(joinParam && isCallsign(fromParam) ? fromParam : null),
   lobby: signal<LobbyState>({ phase: 'connecting', joining: false }),
   ending: signal<Ending | null>(null),
   toast: signal<string | null>(null),
@@ -131,7 +135,10 @@ function signals(): HudState['signals'] {
   const live = !!sig && Date.now() - sig.at < SIGNAL_MS && (mine || !signalsMuted);
   if (sig && live && sig.at !== signalHeard) {
     signalHeard = sig.at;
-    if (!mine) audio.play('signal');
+    if (!mine) {
+      audio.play('signal');
+      buzz('signal', model.sound.value.effects);
+    }
     if (signalTimer !== null) clearTimeout(signalTimer);
     signalTimer = window.setTimeout(() => { signalTimer = null; refresh(); }, SIGNAL_MS + 50);
   }
@@ -146,13 +153,28 @@ let introSeen = false;
 /** Where the current match is played, in words, for the face-off. */
 let matchWhere = '';
 
+/** Which moment buzzes when several happen at once: the first of these present. */
+const BUZZ_ORDER = ['win', 'lose', 'alarm', 'mine', 'down', 'critical', 'pickup', 'turn'] as const;
+
+/** The tab's own title; while the page is hidden it can call the person back ("Your turn"). */
+const TITLE = document.title;
+function callBack(what: string): void {
+  document.title = `● ${what} · ${TITLE}`;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
+
 /** How many of the view's events have been heard. */
 let heard = 0;
 
 /** Plays what happened since the last look at the view, and sets the soundtrack's tension. */
 function listen(v: MatchView): void {
   if (heard > v.events.length) heard = 0;
-  for (const c of cuesFor(v, v.events.slice(heard))) audio.play(c.sound, c.delay);
+  const cues = cuesFor(v, v.events.slice(heard));
+  for (const c of cues) audio.play(c.sound, c.delay);
+  // One buzz per batch, for its strongest moment, and only for what happened now (not a whole log on resume).
+  const strongest = BUZZ_ORDER.find((s) => cues.some((c) => c.sound === s));
+  if (strongest && heard > 0) buzz(strongest, model.sound.value.effects);
+  if (cues.some((c) => c.sound === 'turn') && document.hidden) callBack('Your turn');
   heard = v.events.length;
   audio.intensity = intensityOf(v);
 }
@@ -220,7 +242,7 @@ const actions: ShellActions = {
   share: typeof navigator.share === 'function'
     ? () => {
       const l = model.lobby.value;
-      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: 'Play a match of CoreHeist with me', url: l.link }).catch(() => undefined);
+      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: `${l.you} challenges you to CoreHeist: steal their core, bring it home.`, url: l.link }).catch(() => undefined);
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
@@ -587,7 +609,9 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
 }
 
 function drawLobby(s: OnlineSession): void {
-  const link = `${location.origin}${location.pathname}?match=${s.roomId}`;
+  const was = model.lobby.value;
+  if (was.phase === 'waiting' && was.seats < 2 && s.lobby.seats >= 2 && document.hidden) callBack('Opponent joined');
+  const link = `${location.origin}${location.pathname}?match=${s.roomId}&from=${encodeURIComponent(model.callsign.value)}`;
   model.lobby.value = {
     phase: 'waiting',
     link,

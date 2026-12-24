@@ -28,6 +28,12 @@
 - [x] 5.1 Away banner with the time left to come back (presence stays in the lobby and result)
 - [x] 5.2 The person's own reconnecting state
 
-## 6. Owner
+## 6. Calling the player back
 
-- [ ] 6.1 Owner plays a match with a second phone and says how it feels
+- [x] 6.1 Invite link carries the sender's call sign; the invited home says who challenges them
+- [x] 6.2 While the tab is hidden, its title says "Your turn" or "Opponent joined"
+- [x] 6.3 Short vibrations for the big moments on phones that have them, with the effects switch
+
+## 7. Owner
+
+- [ ] 7.1 Owner plays a match with a second phone and says how it feels

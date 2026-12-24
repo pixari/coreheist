@@ -34,3 +34,10 @@ During an online match, when the opponent's connection drops the person SHALL se
 #### Scenario: The guest's network drops and returns
 - **WHEN** one player's network goes away for a few seconds and comes back
 - **THEN** the other player sees the countdown, the player sees "reconnecting", and the match carries on afterwards
+
+### Requirement: The game calls the player back
+An invite link SHALL carry the sender's call sign, and the invited player's home SHALL name who challenges them when the call sign is valid. While the page is in the background, its title SHALL say when the person's turn starts or the opponent joins the lobby. On phones that vibrate, the big moments (own turn, a core taken, a unit down, the end) SHALL buzz briefly, only while sound effects are on.
+
+#### Scenario: Waiting in another tab
+- **WHEN** the person waits for the opponent's turn in another tab and their turn starts
+- **THEN** the game's tab title starts with "● Your turn" until the person comes back

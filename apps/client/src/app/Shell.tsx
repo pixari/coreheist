@@ -38,6 +38,8 @@ export interface ShellModel {
   readonly mode: Signal<Mode>;
   /** The match id of an invite link, until the person joins or leaves it. */
   readonly invite: Signal<string | null>;
+  /** The call sign of whoever sent the invite, when the link carries a valid one. */
+  readonly inviter: Signal<string | null>;
   readonly lobby: Signal<LobbyState>;
   readonly ending: Signal<Ending | null>;
   readonly toast: Signal<string | null>;
@@ -103,6 +105,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           choices={c}
           mode={model.mode.value}
           invited={model.invite.value !== null}
+          inviter={model.inviter.value}
           problem={problem(c)}
           onMode={(m) => { model.mode.value = m; }}
           onEdit={(t) => router.go({ name: 'loadout', tab: t })}

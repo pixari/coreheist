@@ -58,6 +58,7 @@ try {
   if (!link.includes('?match=')) fail(`bad link ${link}`);
 
   await guest.goto(link);
+  await guest.waitForSelector('text=challenges you to a match', { timeout: 20_000 });
   await guest.tap('#start', { timeout: 20_000 });
   await waitFor('both views', async () => !!(await view(host)) && !!(await view(guest)));
   // Each side's face-off names the other by its call sign.
