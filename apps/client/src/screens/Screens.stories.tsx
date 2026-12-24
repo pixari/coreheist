@@ -175,6 +175,9 @@ export const MatchCoreStolen: Story = {
 export const MatchTheirTurnOnline: Story = {
   render: () => <MatchDemo v={matchView((s) => { s.turn = { ...s.turn, side: 1 }; })} clock={{ seconds: null, note: 'Opponent: 21s' }} />,
 };
+export const MatchOpponentLostConnection: Story = {
+  render: () => <MatchDemo v={matchView((s) => { s.turn = { ...s.turn, side: 1 }; })} clock={{ seconds: null, note: 'Crimson Mantis 81 lost connection · 1:42 to come back, or you win', alert: true }} />,
+};
 export const MatchLastSeconds: Story = { render: () => <MatchDemo v={matchView()} clock={{ seconds: 7, note: null }} /> };
 export const MatchOpponentSummary: Story = {
   render: () => <MatchDemo v={matchView()} summary={{ title: "Bot's turn", lines: ['Its Guardian moved out of sight.', 'Its Runner attacked your Scout: −1.'] }} />,

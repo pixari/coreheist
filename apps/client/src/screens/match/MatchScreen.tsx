@@ -46,6 +46,8 @@ export interface SignalsState {
 export interface MatchClock {
   readonly seconds: number | null;
   readonly note: string | null;
+  /** The note is about a lost connection, the person's or the opponent's: it stands out. */
+  readonly alert?: boolean;
 }
 
 export interface MatchActions {
@@ -167,7 +169,12 @@ export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial 
       </header>
       <div class={s.under}>
         {v.modifier === 'night' && <span class={s.tag}><Icon name="night" size={12} />Night: sight −1</span>}
-        {clock.note && <span class={`${s.tag} ${s.warn}`} id="clock" role="status">{clock.note}</span>}
+        {clock.note && (
+          <span class={`${s.tag} ${clock.alert ? s.alert : s.warn}`} id="clock" role="status">
+            {clock.alert && <i class={s.pulse} aria-hidden="true" />}
+            {clock.note}
+          </span>
+        )}
       </div>
       {hud.signals?.shown && (
         <div class={s.signalRow} aria-live="polite">

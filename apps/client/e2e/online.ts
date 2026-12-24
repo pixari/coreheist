@@ -92,6 +92,14 @@ try {
   const bubble = (await guest.locator('#signal-shown').textContent({ timeout: 5000 }).catch(() => null)) ?? fail('the quick signal did not arrive');
   if (!/[A-Z][a-z]+ [A-Z][a-z]+ \d\d:\s*Good luck/.test(bubble)) fail(`the quick signal reads wrong: ${bubble}`);
 
+  // The guest's network drops: the host is told how long it has to come back; the guest sees it is
+  // reconnecting; when the network returns, both go back to normal.
+  await guest.context().setOffline(true);
+  await waitFor('the host to see the guest away', async () => /lost connection/.test((await host.textContent('#clock').catch(() => '')) ?? ''), 15_000);
+  await waitFor('the guest to see it is reconnecting', async () => /reconnecting/.test((await guest.textContent('#clock').catch(() => '')) ?? ''), 15_000);
+  await guest.context().setOffline(false);
+  await waitFor('both back to normal', async () => !/lost connection/.test((await host.textContent('#clock').catch(() => '')) ?? '') && !/reconnecting/.test((await guest.textContent('#clock').catch(() => '')) ?? ''), 30_000);
+
   // The match ends; both ask for a rematch on the result screen and play again in the same room, sides swapped.
   await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
   for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });

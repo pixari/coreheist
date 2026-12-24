@@ -603,10 +603,12 @@ function drawLobby(s: OnlineSession): void {
 
 /** The turn clock, online: the seconds go on the End turn button; anything else is a line under the top bar. */
 function clock(): MatchClock {
-  if (!(session instanceof OnlineSession) || !session.clock || session.result) return { seconds: null, note: null };
+  if (!(session instanceof OnlineSession) || session.result) return { seconds: null, note: null };
+  if (!session.connected) return { seconds: null, note: 'Connection lost · reconnecting… your clock is paused', alert: true };
+  if (!session.clock) return { seconds: null, note: null };
   if (session.opponentAwayUntil !== null) {
     const s = Math.max(0, Math.ceil((session.opponentAwayUntil - Date.now()) / 1000));
-    return { seconds: null, note: `${opponent.name} away: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win` };
+    return { seconds: null, note: `${opponent.name} lost connection · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to come back, or you win`, alert: true };
   }
   if (session.clock.paused) return { seconds: null, note: `Paused · ${Math.ceil(session.clock.paused.ms / 1000)}s left` };
   const left = Math.max(0, Math.ceil((session.clock.endsAt - Date.now()) / 1000));
@@ -616,7 +618,7 @@ function clock(): MatchClock {
 window.setInterval(() => {
   const next = clock();
   const was = model.clock.value;
-  if (next.seconds !== was.seconds || next.note !== was.note) model.clock.value = next;
+  if (next.seconds !== was.seconds || next.note !== was.note || next.alert !== was.alert) model.clock.value = next;
   // The last seconds of the person's own turn tick.
   if (next.seconds !== null && next.seconds !== was.seconds && next.seconds <= 5 && next.seconds > 0) audio.play('tick');
 }, 250);

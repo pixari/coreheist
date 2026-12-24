@@ -25,8 +25,8 @@
 
 ## 5. Connection
 
-- [ ] 5.1 Opponent presence in the top bar, away banner with time left
-- [ ] 5.2 The person's own reconnecting state
+- [x] 5.1 Away banner with the time left to come back (presence stays in the lobby and result)
+- [x] 5.2 The person's own reconnecting state
 
 ## 6. Owner
 

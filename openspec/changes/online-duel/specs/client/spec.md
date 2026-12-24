@@ -27,3 +27,10 @@ Online, a player SHALL be able to send one of a fixed list of phrases from the m
 #### Scenario: Muted
 - **WHEN** the person has muted signals and the opponent sends one
 - **THEN** nothing is shown or heard on the person's screen
+
+### Requirement: A lost connection is visible
+During an online match, when the opponent's connection drops the person SHALL see a red notice with the time the opponent has left to come back; when the person's own connection drops they SHALL see that it is reconnecting and that their turn clock is paused. Both notices SHALL go when the connection is back.
+
+#### Scenario: The guest's network drops and returns
+- **WHEN** one player's network goes away for a few seconds and comes back
+- **THEN** the other player sees the countdown, the player sees "reconnecting", and the match carries on afterwards

@@ -41,6 +41,8 @@ export class OnlineSession {
   #events: OnlineEvents;
   lobby: { seats: number; ready: [boolean, boolean] } = { seats: 1, ready: [false, false] };
   opponentConnected = true;
+  /** This player's own link to the server: false while the SDK is reconnecting after a drop. */
+  connected = true;
   /** Call signs by side, as the server has them. */
   names: [string | null, string | null] = [null, null];
   /** After the end: which sides have asked to play again. */
@@ -179,7 +181,8 @@ export class OnlineSession {
       this.clock = m.paused ? { side: m.side, endsAt: Infinity, paused: { ms: m.ms } } : { side: m.side, endsAt: Date.now() + m.ms };
       this.#events.change();
     });
-    room.onReconnect(() => this.#remember());
+    room.onDrop(() => { this.connected = false; this.#events.change(); });
+    room.onReconnect(() => { this.connected = true; this.#remember(); this.#events.change(); });
     room.onLeave(() => this.#events.closed());
   }
 }

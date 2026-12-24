@@ -10,6 +10,12 @@
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px var(--space-2); font-size: 11px; font-family: var(--font-display); letter-spacing: 0.08em;
   background: rgba(9, 11, 15, 0.8); border: 1px solid var(--colour-edge); color: var(--colour-text-dim); }
 .warn { color: var(--colour-warn); border-color: var(--colour-warn); }
+/* A lost connection: bigger, red, with a beating dot, so nobody wonders why nothing happens. */
+.alert { padding: 6px var(--space-3); font-size: 12px; color: var(--colour-text); border-color: var(--colour-danger);
+  background: color-mix(in srgb, var(--colour-danger) 22%, rgba(9, 11, 15, 0.9)); }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--colour-danger); box-shadow: 0 0 8px var(--colour-danger); animation: beat 1s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 /* A quick signal, under the top bar for a few seconds: theirs in orange, yours in blue. */
 .signalRow { display: flex; justify-content: center; margin-top: var(--space-1); pointer-events: none; }
 .bubble {
