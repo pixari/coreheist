@@ -7,12 +7,31 @@
   color: var(--colour-text); font-family: var(--font-text);
 }
 .over { background: rgba(7, 8, 11, 0.72); }
+.stage { display: none; }
 .column {
   display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100%;
   padding-top: env(safe-area-inset-top);
 }
+/*
+ * A wide screen (--wide-from): the screen is a panel on the left, like a game's main menu, and the
+ * board fills the rest. The main tabs move to the top of the panel.
+ */
 @media (min-width: 900px) {
-  .column { background: rgba(7, 8, 11, 0.7); backdrop-filter: blur(6px); border-inline: 1px solid var(--colour-edge); }
+  .frame {
+    justify-content: flex-start; padding: var(--wide-edge) 0 var(--wide-edge) var(--wide-edge);
+    background: linear-gradient(90deg, rgba(7, 8, 11, 0.85), rgba(7, 8, 11, 0.55) calc(var(--wide-panel) + 2 * var(--wide-edge)), rgba(7, 8, 11, 0) 70%);
+  }
+  .over { background: linear-gradient(90deg, rgba(7, 8, 11, 0.9), rgba(7, 8, 11, 0.6) 60%, rgba(7, 8, 11, 0.35)); }
+  .column {
+    max-width: var(--wide-panel); padding-top: 0;
+    background: linear-gradient(180deg, rgba(14, 18, 25, 0.94), rgba(8, 10, 14, 0.94));
+    border: 1px solid var(--colour-edge); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    clip-path: polygon(0 0, calc(100% - var(--cut-large)) 0, 100% var(--cut-large), 100% 100%, var(--cut-large) 100%, 0 calc(100% - var(--cut-large)));
+  }
+  .column > :global(nav) { order: -1; border-top: 0; border-bottom: 1px solid var(--colour-edge); }
+  .header { padding-top: var(--space-5); }
+  .stage { display: block; flex: 1; min-width: 0; padding: 0 var(--wide-edge); pointer-events: none; }
+  .footer { padding-bottom: var(--space-4); }
 }
 .header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2); }
 .title {

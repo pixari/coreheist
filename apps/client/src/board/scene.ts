@@ -100,14 +100,15 @@ export class BoardScene {
   }
 
   /** Screen space the HUD covers at the top and the bottom (CSS pixels): the board is framed between. */
-  #insets = { top: 0, bottom: 0 };
+  #insets = { top: 0, bottom: 0, left: 0, right: 0 };
   #size = { w: 1, h: 1 };
 
-  setInsets(top: number, bottom: number): void {
-    const t = Math.round(top);
-    const b = Math.round(bottom);
-    if (t === this.#insets.top && b === this.#insets.bottom) return;
-    this.#insets = { top: t, bottom: b };
+  setInsets(top: number, bottom: number, left = 0, right = 0): void {
+    const next = { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left), right: Math.round(right) };
+    const was = this.#insets;
+    if (next.top === was.top && next.bottom === was.bottom && next.left === was.left && next.right === was.right) return;
+    this.#insets = next;
+    this.#dirty = true;
     this.#fit();
   }
 
@@ -168,11 +169,14 @@ export class BoardScene {
 
   #fit(): void {
     if (!this.#data) return;
-    // Frame the board in the free band between the HUD's bars, and centre the picture on that band.
+    // Frame the board in the free box between the HUD's bars (or beside a screen's panel), and centre
+    // the picture on that box.
     const { w, h } = this.#size;
-    const free = Math.max(h * 0.4, h - this.#insets.top - this.#insets.bottom);
-    this.#camera.setViewOffset(w, h, 0, (this.#insets.bottom - this.#insets.top) / 2, w, h);
-    const aspect = w / free;
+    const { top, bottom, left, right } = this.#insets;
+    const free = Math.max(h * 0.4, h - top - bottom);
+    const freeW = Math.max(w * 0.4, w - left - right);
+    this.#camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
+    const aspect = freeW / free;
     const tall = this.#camera.aspect < 1;
     const across = tall ? this.#height : this.#width;
     const depth = tall ? this.#width : this.#height;
@@ -401,6 +405,10 @@ export class BoardScene {
    * While a screen covers the board (the menu), the board is a still backdrop: it is drawn only after
    * it changes, not every frame, so a phone's battery and a slow machine's main thread are spared.
    */
+  get backdrop(): boolean {
+    return this.#behindScreen;
+  }
+
   set backdrop(on: boolean) {
     this.#behindScreen = on;
     this.#dirty = true;

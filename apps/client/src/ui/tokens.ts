@@ -62,6 +62,11 @@ export const TOKENS = {
   /** Durations in ms. */
   motion: { fast: 120, base: 200, slow: 360 },
   ease: { out: 'cubic-bezier(0.2, 0.8, 0.2, 1)', inOut: 'cubic-bezier(0.6, 0, 0.4, 1)' },
+  /**
+   * A wide screen (a computer): from `from` px the screens become a panel of `panel` px on the left,
+   * `edge` px from the side, and the board is framed in the rest. CSS media queries repeat `from`.
+   */
+  wide: { from: 900, panel: 440, edge: 32 },
   /** Stacking order of the screen's layers. */
   layer: { board: 0, hud: 10, sheet: 20, toast: 30, modal: 40 },
 } as const;
@@ -92,5 +97,6 @@ export function tokensCss(): string {
   add('motion', TOKENS.motion, 'ms');
   add('ease', TOKENS.ease);
   add('layer', TOKENS.layer);
+  add('wide', TOKENS.wide, 'px');
   return `:root {\n${lines.join('\n')}\n}\n`;
 }

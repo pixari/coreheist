@@ -35,3 +35,31 @@
 @media (max-height: 520px) and (orientation: landscape) {
   .bottom { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'lead lead end' 'squad hand end'; }
 }
+.feed { display: none; }
+
+/*
+ * A wide window (a computer, --wide-from): the bars run across the screen. The squad stands at the
+ * bottom left, the coach line and the hand in the middle, End turn at the right; the latest events
+ * are listed at the top right, over the board.
+ */
+@media (min-width: 900px) and (min-height: 560px) {
+  .screen { padding: var(--space-4) var(--space-5); }
+  .top { gap: var(--space-3); }
+  .track { flex: 0 1 520px; margin-right: auto; }
+  .bottom {
+    max-width: none; align-self: stretch; column-gap: var(--space-5);
+    grid-template-columns: 250px minmax(0, 1fr) auto; grid-template-areas: 'squad lead end' 'squad hand end';
+  }
+  .squad { grid-template-columns: 1fr; align-self: end; }
+  .lead { align-items: center; }
+  .lead > * { max-width: 640px; width: 100%; }
+  .coachRow { justify-content: center; }
+  .bottom > :last-child { justify-self: center; width: min(640px, 100%); }
+  .bottom > button { align-self: end; transform: scale(1.15); transform-origin: bottom right; }
+  .feed {
+    display: flex; flex-direction: column; gap: 3px; position: fixed; top: 84px; right: var(--space-5); width: 300px; margin: 0; padding: 0;
+    list-style: none; font-size: 12px; line-height: 1.4; color: var(--colour-text-dim); text-align: right;
+  }
+  .feed li { padding: 3px 8px; background: rgba(9, 11, 15, 0.62); border-right: 2px solid var(--colour-edge); }
+  .feed li:last-child { color: var(--colour-text); border-right-color: var(--colour-own); }
+}

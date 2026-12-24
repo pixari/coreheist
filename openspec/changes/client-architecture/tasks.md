@@ -40,3 +40,11 @@
 - [x] 4.5 The old HUD is gone (`hud.ts`, `panels.ts`, `dom.ts`, its markup in `index.html` and its CSS); `style.css` keeps only the page under the screens
 - [x] 4.6 Stories for each match state (your turn, unit selected, move and attack previews, card target, core stolen, their turn online, last seconds, the opponent's summary, menu, note); unit tests for the previews and the coach; the phone e2e checks that one tap only previews and the second moves
 - [ ] 4.7 The owner plays a match on a phone and says if it is comfortable
+
+## 5. Wide screens (PR 5)
+
+- [x] 5.1 Outside the match, on a wide window, the screen is a panel on the left with the main tabs at its top, and the board is framed beside it (`scene.setInsets` takes left and right); the home screen names the map over the board (owner, 2026-12-24: the tall narrow column looked like a cut-off modal)
+- [x] 5.2 The match on a wide window: turn track and cores (with words) on top, the squad stacked at the bottom left, the coach line and hand in the middle, End turn at the bottom right, the latest events at the top right; sheets become a panel at the bottom right
+- [x] 5.3 The size where the layout switches is a design token (`wide`), shared by the CSS and the board's framing
+- [ ] 5.4 The owner plays on a computer and says if it looks like a real game
+
