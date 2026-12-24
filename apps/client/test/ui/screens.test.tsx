@@ -6,6 +6,9 @@ import { problem } from '../../src/match/choices.ts';
 import { Home } from '../../src/screens/home/Home.tsx';
 import { Loadout } from '../../src/screens/loadout/Loadout.tsx';
 import { Lobby } from '../../src/screens/lobby/Lobby.tsx';
+import { useState } from 'preact/hooks';
+import { EMPTY_FEEDBACK } from '../../src/match/notes.ts';
+import { FeedbackScreen } from '../../src/screens/feedback/FeedbackScreen.tsx';
 import { Result } from '../../src/screens/result/Result.tsx';
 
 afterEach(cleanup);
@@ -14,7 +17,7 @@ const CHOICES: Choices = { map: 'alpha', night: false, squad: ['runner', 'runner
 const none = (): void => undefined;
 
 function home(over: Partial<Parameters<typeof Home>[0]> = {}) {
-  const props = { choices: CHOICES, mode: 'bot' as const, problem: null, onMode: vi.fn(), onEdit: vi.fn(), onSettings: vi.fn(), onPlay: vi.fn(), onTab: vi.fn(), ...over };
+  const props = { choices: CHOICES, mode: 'bot' as const, problem: null, onMode: vi.fn(), onEdit: vi.fn(), onSettings: vi.fn(), onPlay: vi.fn(), onTab: vi.fn(), onAbout: vi.fn(), onFeedback: vi.fn(), ...over };
   render(<Home {...props} />);
   return props;
 }
@@ -90,5 +93,36 @@ describe('screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'great moment' }));
     fireEvent.click(screen.getByRole('button', { name: /Rematch/ }));
     expect(onDone).toHaveBeenCalledWith(true, { fun: 4, tags: ['great moment'] });
+  });
+
+  it('home: says it is a beta and asks for feedback, but not from an invited player', () => {
+    const p = home();
+    fireEvent.click(screen.getByRole('button', { name: /^Beta/ }));
+    expect(p.onAbout).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Give feedback/ }));
+    expect(p.onFeedback).toHaveBeenCalled();
+    cleanup();
+    home({ invited: true });
+    expect(screen.queryByRole('button', { name: /^Beta/ })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /Give feedback/ })).toBeNull();
+  });
+
+  it('feedback: keeps the text when sending fails, and thanks when it works', async () => {
+    const onSend = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const Form = () => {
+      const [d, set] = useState(EMPTY_FEEDBACK);
+      return <FeedbackScreen value={d} onChange={set} onSend={onSend} onBack={none} />;
+    };
+    render(<Form />);
+    const send = (): HTMLButtonElement => document.getElementById('feedback-send') as HTMLButtonElement;
+    expect(send().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'A bug' }));
+    expect(send().disabled).toBe(true);
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'The core vanished' } });
+    fireEvent.click(send());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not sent/);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('The core vanished');
+    fireEvent.click(send());
+    expect((await screen.findByRole('status')).textContent).toMatch(/Thank you/);
   });
 });

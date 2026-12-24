@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localStore, pageStore, serverStore } from '../src/match/notes.ts';
+import { canSend, FEEDBACK_MAX, localStore, pageStore, serverStore, toFeedback } from '../src/match/notes.ts';
 import type { Note } from '../src/match/notes.ts';
 
 const NOTE: Note = {
@@ -53,5 +53,27 @@ describe('server notes', () => {
   it('are skipped when there is no server', async () => {
     expect(await serverStore((async () => new Response('<html>', { status: 200 })) as typeof fetch)).toBeNull();
     expect(await serverStore((async () => { throw new Error('offline'); }) as typeof fetch)).toBeNull();
+  });
+});
+
+describe('feedback', () => {
+  const device = { width: 390, height: 844, touch: true, browser: 'test' };
+
+  it('needs a mood or a message', () => {
+    expect(canSend({ text: '  ' })).toBe(false);
+    expect(canSend({ text: '', about: 'bug' })).toBe(false);
+    expect(canSend({ text: '', mood: 1 })).toBe(true);
+    expect(canSend({ text: 'hi' })).toBe(true);
+  });
+
+  it('holds only what the person gave, trimmed and bounded', () => {
+    expect(toFeedback({ text: ' hi ', mood: 5 }, 'now', 'b', device)).toEqual({ kind: 'feedback', at: 'now', mood: 5, text: 'hi', build: 'b', device });
+    expect(toFeedback({ text: '', mood: 2 }, 'now', 'b', device)).not.toHaveProperty('text');
+    expect(toFeedback({ text: 'x'.repeat(FEEDBACK_MAX + 9) }, 'now', 'b', device).text).toHaveLength(FEEDBACK_MAX);
+  });
+
+  it('is delivered by a server, not by the browser storage', async () => {
+    expect(localStore(null).delivers).toBe(false);
+    expect((await serverStore((async () => new Response('ok')) as typeof fetch))!.delivers).toBe(true);
   });
 });
