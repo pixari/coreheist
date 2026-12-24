@@ -7,6 +7,7 @@ import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, pre
 import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
 import { cuesFor, intensityOf } from '../match/sounds.ts';
+import { IMPACT_MS, STEP_MS } from '../board/moments.ts';
 import { Audio } from '../platform/audio.ts';
 import type { SoundSettings } from '../platform/audio.ts';
 import { TOKENS } from '../ui/index.ts';
@@ -109,7 +110,7 @@ let heard = 0;
 /** Plays what happened since the last look at the view, and sets the soundtrack's tension. */
 function listen(v: MatchView): void {
   if (heard > v.events.length) heard = 0;
-  for (const c of cuesFor(v, v.events.slice(heard))) audio.play(c.sound, c.delay);
+  for (const c of cuesFor(v, v.events.slice(heard), { step: STEP_MS / 1000, impact: IMPACT_MS / 1000 })) audio.play(c.sound, c.delay);
   heard = v.events.length;
   audio.intensity = intensityOf(v);
 }

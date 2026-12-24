@@ -11,13 +11,19 @@ export interface Cue {
   readonly delay: number;
 }
 
-/** The board's move animation: ms per tile, as in `board/scene.ts` (220 ms × 0.6 per tile). */
-const STEP_S = 0.132;
+/** When the board's animations land, in seconds; `app` passes the board's own numbers (`board/moments.ts`). */
+export interface Timing {
+  /** One tile of a walk. */
+  readonly step: number;
+  /** From the start of a strike to the blow. */
+  readonly impact: number;
+}
+const DEFAULT_TIMING: Timing = { step: 0.132, impact: 0.176 };
 /** Steps heard at most per move, so a long run does not rattle. */
 const MAX_STEPS = 6;
 
 /** The sounds of `events`, the events the person has not heard yet. */
-export function cuesFor(v: MatchView, events: readonly GameEvent[]): Cue[] {
+export function cuesFor(v: MatchView, events: readonly GameEvent[], timing: Timing = DEFAULT_TIMING): Cue[] {
   const cues: Cue[] = [];
   let at = 0;
   const own = new Set(v.units.map((u) => u.id));
@@ -26,13 +32,14 @@ export function cuesFor(v: MatchView, events: readonly GameEvent[]): Cue[] {
     switch (e.type) {
       case 'moved': {
         const n = Math.min(MAX_STEPS, Math.max(1, e.path.length));
-        for (let i = 0; i < n; i++) add('step', i * STEP_S);
-        at += n * STEP_S;
+        for (let i = 0; i < n; i++) add('step', i * timing.step);
+        at += n * timing.step;
         break;
       }
       case 'attacked':
-        add(e.surprise || e.damage > 1 ? 'critical' : 'hit');
-        at += 0.12;
+        // On the blow, not the wind-up.
+        add(e.surprise || e.damage > 1 ? 'critical' : 'hit', timing.impact);
+        at += timing.impact + 0.12;
         break;
       case 'downed':
         add('down', 0.1);
