@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { callsign, CALLSIGN_COUNT } from '@coreheist/rules';
+import { callsign, CALLSIGN_COUNT, isCallsign } from '@coreheist/rules';
 import { clientAddress, limitKey, RateLimiter } from '../limits.ts';
 import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
 import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
@@ -60,7 +60,8 @@ class Refusal extends Error {
  *
  * Routes, all JSON:
  * - `GET    /api/account`          `{ account }`, null when signed out
- * - `POST   /api/account`          `{ password }`: creates one and signs in; the answer holds the ID
+ * - `POST   /api/account`          `{ password, name? }`: creates one and signs in; the answer holds the ID. `name`
+ *                                  is the call sign the player had as a guest; anything not made by the game is ignored
  * - `DELETE /api/account`          `{ password }`: deletes it
  * - `POST   /api/account/name`     another name made by the game
  * - `POST   /api/account/password` `{ password, newPassword }`: ends every other session
@@ -143,12 +144,12 @@ export class Accounts {
 
   async #create(req: IncomingMessage): Promise<Reply> {
     this.#checkOrigin(req);
-    const { password } = await readBody(req);
+    const { password, name } = await readBody(req);
     const good = acceptable(password);
     this.#take(this.#limits.create, this.#address(req));
     const passwordHash = await this.#hasher.hash(good);
     for (let i = 0; i < 5; i++) {
-      const account = this.#store.create({ loginId: newLoginId(), passwordHash, name: newName(), createdAt: this.#now() });
+      const account = this.#store.create({ loginId: newLoginId(), passwordHash, name: isCallsign(name) ? name : newName(), createdAt: this.#now() });
       if (account) return this.#open(req, account, 201);
     }
     throw new Error('no free account ID');

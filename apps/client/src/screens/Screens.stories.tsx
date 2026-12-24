@@ -13,6 +13,8 @@ import { Result } from './result/Result.tsx';
 import { About } from './about/About.tsx';
 import { FeedbackScreen } from './feedback/FeedbackScreen.tsx';
 import type { SendState } from './feedback/FeedbackScreen.tsx';
+import { AccountScreen } from './account/AccountScreen.tsx';
+import type { AccountActions, AccountScreenProps } from './account/AccountScreen.tsx';
 import { EMPTY_FEEDBACK } from '../match/notes.ts';
 import type { FeedbackDraft } from '../match/notes.ts';
 import { createMatch, view } from '@coreheist/rules';
@@ -78,6 +80,22 @@ export const FeedbackEmpty: Story = { render: () => <FeedbackDemo /> };
 export const FeedbackWritten: Story = { render: () => <FeedbackDemo initial={WRITTEN} /> };
 export const FeedbackNotSent: Story = { render: () => <FeedbackDemo initial={WRITTEN} state="failed" /> };
 export const FeedbackThanks: Story = { render: () => <FeedbackDemo state="sent" /> };
+
+const ok = (): Promise<null> => Promise.resolve(null);
+const ACCOUNT_ACTIONS: AccountActions = { create: ok, signIn: ok, signOut: () => Promise.resolve(), changePassword: ok, remove: ok, copyId: none, downloadId: none, saved: none };
+const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24) };
+function AccountDemo(p: Partial<AccountScreenProps>) {
+  return <AccountScreen account={null} fresh={null} callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onBack={none} onTab={none} {...p} />;
+}
+
+export const AccountNew: Story = { render: () => <AccountDemo /> };
+export const AccountWeakPassword: Story = { render: () => <AccountDemo failure={{ error: 'password_common' }} /> };
+export const AccountSignIn: Story = { render: () => <AccountDemo signedOut="signIn" /> };
+export const AccountTooManyTries: Story = { render: () => <AccountDemo signedOut="signIn" failure={{ error: 'too_many', retryAfter: 300 }} /> };
+export const AccountSaveId: Story = { render: () => <AccountDemo fresh={{ id: ACCOUNT.id, password: 'a fox in the fog' }} /> };
+export const AccountSignedIn: Story = { render: () => <AccountDemo account={ACCOUNT} /> };
+export const AccountChangePassword: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="password" /> };
+export const AccountDelete: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="delete" /> };
 
 export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onCopy={none} /> };
 export const LobbyWaiting: Story = {

@@ -16,10 +16,10 @@
 
 ## 2. Account screens (PR 2)
 
-- [ ] 2.1 `platform/account.ts` (API calls) and the signed-in state in `app/`
-- [ ] 2.2 Screens: sign up, save your ID, sign in, account; stories, accessibility checks, snapshots
-- [ ] 2.3 Entry on the home screen; for guests, one quiet line on the result screen
-- [ ] 2.4 End-to-end on a phone: sign up, copy the ID, sign out, sign in, delete; no CSP violation
+- [x] 2.1 `platform/account.ts` (API calls) and the signed-in state in `app/`
+- [x] 2.2 Screens: sign up, save your ID, sign in, account; stories, accessibility checks, snapshots
+- [x] 2.3 An Account tab on the top-level screens; signed in, the account's call sign is the one online opponents see
+- [x] 2.4 End-to-end on a phone: sign up, copy the ID, sign out, sign in, delete; no CSP violation
 
 ## 3. Names in matches and history (PR 3)
 
@@ -27,8 +27,9 @@
 - [ ] 3.1 Seats read the session; foreign origins are guests; CORS headers of matchmaking removed; tests
 - [ ] 3.2 Opponent's name in the lobby and the match; a test that no message contains an ID
 - [ ] 3.3 Finished online matches and verified bot matches are stored; tests for guest, forfeit, altered match, deleted account
-- [ ] 3.4 History screen in pages, with empty state; stories and snapshots
-- [ ] 3.5 Emulated players with accounts: 100 matches at once, every history correct
+- [ ] 3.4 For guests, one quiet line on the result screen: an account keeps their matches (moved here from step 2: it is true only now)
+- [ ] 3.5 History screen in pages, with empty state; stories and snapshots
+- [ ] 3.6 Emulated players with accounts: 100 matches at once, every history correct
 
 ## 4. Passkeys (PR 4)
 
