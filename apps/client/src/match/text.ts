@@ -112,7 +112,7 @@ export function describe(v: MatchView, e: GameEvent, names: Names): string | nul
 export function resultText(v: MatchView, r: Result): string {
   if (r.winner === null) return 'Draw: the turns ran out.';
   const who = r.winner === v.side ? 'You win' : `${opponent.name} wins`;
-  if (r.reason === 'forfeit') return r.winner === v.side ? `You win: ${opponent.inLine} left the match.` : 'You lose: you left the match.';
+  if (r.reason === 'forfeit') return r.winner === v.side ? `You win: ${opponent.inLine} gave up the match.` : 'You lose: you gave up the match.';
   const how = r.reason === 'capture' ? 'by capture' : r.reason === 'elimination' ? 'by elimination' : `(${r.reason})`;
   return `${who} ${how}.`;
 }

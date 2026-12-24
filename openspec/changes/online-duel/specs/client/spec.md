@@ -13,3 +13,10 @@ Every match SHALL open with a face-off naming both sides, the map and who moves 
 #### Scenario: First turn
 - **WHEN** a match starts and the person moves first
 - **THEN** the face-off shows, then the "Your turn" banner, and the board takes taps as soon as the face-off is gone
+
+### Requirement: Rematch in the same room
+At the end of an online match, while both players are still in the room, each SHALL be able to ask for a rematch from the result screen; the other SHALL see the ask. When both have asked, a new match SHALL start in the same room on the same map with sides swapped, each player keeping squad, deck and call sign. Once the opponent has left, the result SHALL offer a new match instead.
+
+#### Scenario: Both say yes
+- **WHEN** one player asks for a rematch and the other accepts
+- **THEN** both see the face-off of a new match, without a new link, each on the other side of the board

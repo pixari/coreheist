@@ -39,6 +39,8 @@ export const TURN_SECONDS = 30;
  *              how long it has left to come back before it loses
  * - `clock`    `{ side, ms, paused? }` when a turn starts, stops or resumes: the time that turn has left
  * - `players`  `{ names }` the call signs by side (null until that seat has sent a valid one)
+ * - `rematch`  `{ asked, started? }` after the end: which sides asked to play again; `started` when both
+ *              did and a new match began in this room, sides swapped (a `seat` and a `view` follow)
  */
 export class MatchRoom extends Room {
   override maxClients = 2;
@@ -64,6 +66,8 @@ export class MatchRoom extends Room {
   #turnEndsAt = 0;
   readonly #seats = new Map<string, Side>();
   readonly #present: [boolean, boolean] = [false, false];
+  /** After the end: which sides asked to play again. */
+  #rematch: [boolean, boolean] = [false, false];
   /** Call signs by side: only ones the shared list makes, never free text. */
   readonly #names: [string | null, string | null] = [null, null];
 
@@ -91,6 +95,18 @@ export class MatchRoom extends Room {
       this.#publish();
     });
 
+    this.onMessage('rematch', (client: Client, want: unknown) => {
+      const side = this.#seats.get(client.sessionId);
+      if (side === undefined || !this.#host.result) return;
+      if (!this.#present[1 - side]) {
+        client.send('refused', { error: 'opponent_left' });
+        return;
+      }
+      this.#rematch[side] = want !== false;
+      this.broadcast('rematch', { asked: this.#rematch });
+      if (this.#rematch[0] && this.#rematch[1]) this.#restart();
+    });
+
     this.onMessage('intent', (client: Client, intent: Intent) => {
       const side = this.#seats.get(client.sessionId);
       if (side === undefined) return;
@@ -116,6 +132,7 @@ export class MatchRoom extends Room {
     const side = this.#seats.get(client.sessionId);
     if (side === undefined) return;
     this.#present[side] = false;
+    this.#cancelRematch();
     if (this.#running()) {
       this.#goAway(side);
       // Colyseus keeps the seat a little longer than the budget; the budget decides.
@@ -143,6 +160,40 @@ export class MatchRoom extends Room {
     this.#turnTimer?.clear();
     for (const t of this.#awayTimer) t?.clear();
     this.#saveRecording();
+  }
+
+  /**
+   * Both asked for a rematch: a new match in this room, same map and modifier, sides swapped. Each
+   * player keeps its squad, deck and call sign.
+   */
+  #restart(): void {
+    const old = this.#host;
+    const loadouts = [old.loadout(0), old.loadout(1)] as const;
+    this.#host = new MatchHost(old.map, randomInt(2 ** 31), old.modifier);
+    for (const [id, side] of this.#seats) this.#seats.set(id, (1 - side) as Side);
+    this.#names.reverse();
+    this.#present.reverse();
+    this.#turnTimer?.clear();
+    this.#turnTimer = null;
+    for (const [i, t] of this.#awayTimer.entries()) { t?.clear(); this.#awayTimer[i] = null; }
+    this.#awaySince[0] = null;
+    this.#awaySince[1] = null;
+    this.#awayLeft = [this.disconnectSeconds * 1000, this.disconnectSeconds * 1000];
+    this.#pausedMs = null;
+    this.#turnKey = null;
+    this.#startedAt = null;
+    this.#recorded = false;
+    this.#rematch = [false, false];
+    const [l0, l1] = loadouts;
+    if (l1) this.#host.setup(0, l1);
+    if (l0) this.#host.setup(1, l0);
+    this.broadcast('rematch', { asked: this.#rematch, started: true });
+    for (const client of this.clients) {
+      const side = this.#seats.get(client.sessionId);
+      if (side !== undefined) client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+    }
+    this.broadcast('players', { names: this.#names });
+    this.#publish();
   }
 
   /** The match has started and not ended. */
@@ -184,6 +235,13 @@ export class MatchRoom extends Room {
     }
   }
 
+  /** A player went away after the end: nobody is waiting on a rematch any more. */
+  #cancelRematch(): void {
+    if (!this.#host.result || (!this.#rematch[0] && !this.#rematch[1])) return;
+    this.#rematch = [false, false];
+    this.broadcast('rematch', { asked: this.#rematch });
+  }
+
   #clockMessage(side: Side): { side: Side; ms: number; paused?: boolean } {
     if (this.#pausedMs !== null && this.#host.turn === side) return { side, ms: this.#pausedMs, paused: true };
     return { side, ms: Math.max(0, this.#turnEndsAt - Date.now()) };
@@ -213,6 +271,7 @@ export class MatchRoom extends Room {
     const side = this.#seats.get(client.sessionId);
     if (side === undefined) return;
     this.#present[side] = false;
+    this.#cancelRematch();
     // Leaving a running match on purpose, or not coming back in time, gives it up.
     if (this.#running()) {
       this.#host.submit(side, { type: 'concede' });

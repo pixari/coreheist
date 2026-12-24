@@ -32,6 +32,7 @@ import { createRouter } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
 import type { Ending, ShellActions, ShellModel } from './Shell.tsx';
+import type { Duel } from '../screens/result/Result.tsx';
 import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchScreen.tsx';
 
 const BOT_STEP_MS = 380;
@@ -82,6 +83,7 @@ const model: ShellModel = {
   hud: signal<HudState | null>(null),
   clock: signal<MatchClock>({ seconds: null, note: null }),
   sound: signal<SoundSettings>(parseSound(readJson(SOUND_KEY))),
+  duel: signal<Duel | null>(null),
   callsign: signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY))),
 };
 const { router } = model;
@@ -195,6 +197,7 @@ const actions: ShellActions = {
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
+  rematch: (note) => void rematch(note),
   sendFeedback,
   build: BUILD,
   match: matchActions(),
@@ -304,7 +307,17 @@ function closeSummary(): void {
 
 function refresh(): void {
   if (!session) return;
-  if (session instanceof OnlineSession) setOpponent(true, session.opponentName);
+  if (session instanceof OnlineSession) {
+    setOpponent(true, session.opponentName);
+    model.duel.value = session.result && session.side !== null
+      ? {
+          you: model.callsign.value,
+          them: session.opponentName ?? 'Opponent',
+          open: session.opponentConnected,
+          asked: { you: session.rematch[session.side], them: session.rematch[1 - session.side] === true },
+        }
+      : null;
+  }
   if (session instanceof OnlineSession && !session.started) return drawLobby(session);
   if (session instanceof OnlineSession && !boardReady) {
     boardReady = true;
@@ -434,6 +447,15 @@ function showResult(v: MatchView): void {
 }
 
 /** Leaves the result screen: saves the note if there is one, then a new match or the menu. */
+/** Online: saves the note, then asks the opponent for a rematch in the same room. */
+async function rematch(note: NoteDraft): Promise<void> {
+  if (!(session instanceof OnlineSession)) return;
+  const s = session;
+  const text = note.text?.trim();
+  await saveNote({ kind: 'match', again: true, ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
+  if (session === s) s.askRematch();
+}
+
 async function finish(again: boolean, note: NoteDraft): Promise<void> {
   // Always saved: even an empty note records the match and whether the person played again.
   const text = note.text?.trim();
@@ -474,6 +496,19 @@ const onlineEvents = {
   refused: (error: string) => { toast(ERRORS[error] ?? error); refresh(); },
   closed: () => {
     if (session instanceof OnlineSession && !session.result) toast('The connection to the match was lost.');
+  },
+  restarted: () => {
+    // Same room, same opponent: everything that belonged to the last match starts over.
+    summarySeen = -1;
+    summaryShown = -1;
+    model.ending.value = null;
+    model.duel.value = null;
+    model.hud.value = null;
+    input = IDLE;
+    names = new Names();
+    heard = 0;
+    introSeen = false;
+    boardReady = false;
   },
 };
 
@@ -635,6 +670,8 @@ declare global {
       view: () => MatchView | null;
       click: (x: number, y: number) => void;
       endTurn: () => void;
+      /** Gives the match up without leaving the room (tests: the result and the rematch). */
+      concede: () => void;
       backend: () => string;
       /** The camera's distance from the board (smaller: zoomed in). */
       distance: () => number;
@@ -646,6 +683,7 @@ window.coreheist = {
   view: () => (!session || (session instanceof OnlineSession && !session.started) ? null : session.view()),
   click: (x, y) => { if (session) handle(clickTile(session.view(), input, { x, y })); },
   endTurn: () => send({ type: 'endTurn' }),
+  concede: () => send({ type: 'concede' }),
   backend: () => scene.backend,
   distance: () => scene.distance,
   screenOf: (x, y) => scene.screenOf({ x, y }),

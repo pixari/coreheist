@@ -13,6 +13,7 @@ import { Rules } from '../screens/rules/Rules.tsx';
 import { Lobby } from '../screens/lobby/Lobby.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import { Result } from '../screens/result/Result.tsx';
+import type { Duel } from '../screens/result/Result.tsx';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import type { MainTab } from '../screens/frame/Frame.tsx';
 import { MatchScreen } from '../screens/match/MatchScreen.tsx';
@@ -53,6 +54,8 @@ export interface ShellModel {
   readonly sound: Signal<SoundSettings>;
   /** The call sign shown to online opponents, remembered on the device. */
   readonly callsign: Signal<string>;
+  /** Online, after the end: the two players and who asked for a rematch. */
+  readonly duel: Signal<Duel | null>;
 }
 
 /** What the screens ask the controller to do. */
@@ -64,6 +67,8 @@ export interface ShellActions {
   copyLink(): void;
   readonly share: (() => void) | undefined;
   finish(again: boolean, note: NoteDraft): void;
+  /** Online: ask for a rematch in the same room, after saving the note. */
+  rematch(note: NoteDraft): void;
   /** Sends the feedback being written; false when it did not reach the server. */
   sendFeedback(): Promise<boolean>;
   readonly build: string;
@@ -137,7 +142,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
       {route.name === 'rules' && <Rules inMatch={model.inMatch.value} onBack={() => router.back()} onTab={tab} />}
       {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onShare={actions.share} />}
       {route.name === 'result' && model.ending.value && (
-        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} />
+        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} onRematch={actions.rematch} />
       )}
       {route.name === 'about' && <About build={actions.build} onBack={() => router.back()} onFeedback={() => router.go({ name: 'feedback' })} />}
       {route.name === 'feedback' && (

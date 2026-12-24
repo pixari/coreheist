@@ -14,9 +14,9 @@
 
 ## 3. Rematch
 
-- [ ] 3.1 Server: rematch requests, new match in the same room with sides swapped
-- [ ] 3.2 Result: Rematch online, the opponent's request shown, cancelled when one leaves
-- [ ] 3.3 e2e: two players rematch without a new link
+- [x] 3.1 Server: rematch requests, new match in the same room with sides swapped
+- [x] 3.2 Result: Rematch online, the opponent's request shown, cancelled when one leaves
+- [x] 3.3 e2e: two players rematch without a new link
 
 ## 4. Quick signals
 

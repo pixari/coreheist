@@ -13,7 +13,11 @@ export interface NoteDraft {
 export const EMPTY_NOTE: NoteDraft = { tags: [] };
 
 /** Fun 1–5, tags and a sentence: the parts of a note after a match or during one. */
-export function NoteForm({ value, onChange }: { readonly value: NoteDraft; readonly onChange: (n: NoteDraft) => void }) {
+export function NoteForm({ value, onChange, online = false }: {
+  readonly value: NoteDraft; readonly onChange: (n: NoteDraft) => void;
+  /** Against a person: the tags about the bot are left out. */
+  readonly online?: boolean;
+}) {
   const toggle = (t: Tag): void => onChange({ ...value, tags: value.tags.includes(t) ? value.tags.filter((x) => x !== t) : [...value.tags, t] });
   return (
     <div class={s.form}>
@@ -34,7 +38,7 @@ export function NoteForm({ value, onChange }: { readonly value: NoteDraft; reado
       </div>
       <Label>Anything stood out?</Label>
       <div class={s.tags}>
-        {TAGS.map((t) => (
+        {TAGS.filter((t) => !online || !t.startsWith('bot ')).map((t) => (
           <Chip key={t} on={value.tags.includes(t)} onClick={() => toggle(t)}>{t}</Chip>
         ))}
       </div>

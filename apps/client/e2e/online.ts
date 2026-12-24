@@ -85,7 +85,20 @@ try {
 
   // Nobody plays now: the 4-second test clock hands the turn back.
   await waitFor('the clock to end the turn', async () => !!(await view(first))?.turn.own, 12_000);
+
+  // The match ends; both ask for a rematch on the result screen and play again in the same room, sides swapped.
+  await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
+  for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });
+  await host.click('#result #again');
+  await guest.waitForSelector('#result >> text=wants a rematch', { timeout: 5000 });
+  await guest.tap('#result #again');
+  await waitFor('the rematch to start', async () => {
+    const [a, b] = [await view(host), await view(guest)];
+    return !!a && !!b && !a.result && !b.result && a.side !== vh.side && b.side !== vg.side;
+  }, 10_000);
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { timeout: 5000 });
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
+  console.log('online ok: both asked for a rematch and a new match began in the same room, sides swapped');
   console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);
 } finally {
   await browser.close();

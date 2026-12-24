@@ -16,6 +16,8 @@ export interface OnlineEvents {
   refused(error: string): void;
   /** The connection is gone for good. */
   closed(): void;
+  /** Both players asked for a rematch and its first view has arrived: a new match, same room. */
+  restarted(): void;
 }
 
 /** Where the match server is: the same host as the page, unless the build says otherwise. */
@@ -41,6 +43,10 @@ export class OnlineSession {
   opponentConnected = true;
   /** Call signs by side, as the server has them. */
   names: [string | null, string | null] = [null, null];
+  /** After the end: which sides have asked to play again. */
+  rematch: [boolean, boolean] = [false, false];
+  /** A rematch began: the next view is the new match's first. */
+  #restarting = false;
   /** While the opponent is disconnected: when (local time) it loses if it has not come back. */
   opponentAwayUntil: number | null = null;
   /** Whose turn the clock counts, and when (local time) it runs out; `paused` while its player is away. */
@@ -115,6 +121,11 @@ export class OnlineSession {
     return this.side === null ? null : this.names[1 - this.side] ?? null;
   }
 
+  /** Asks to play again in this room (or takes the ask back). */
+  askRematch(want = true): void {
+    this.#room.send('rematch', want);
+  }
+
   turns(): number {
     return this.#view ? Math.max(...this.#view.turn.number) : 0;
   }
@@ -135,6 +146,16 @@ export class OnlineSession {
     room.onMessage('view', (v: MatchView) => {
       this.#view = v;
       if (v.result) sessionStorage.removeItem('coreheist.reconnect');
+      if (this.#restarting) {
+        this.#restarting = false;
+        this.#remember();
+        this.#events.restarted();
+      }
+      this.#events.change();
+    });
+    room.onMessage('rematch', (m: { asked: [boolean, boolean]; started?: boolean }) => {
+      this.rematch = m.asked;
+      if (m.started) this.#restarting = true;
       this.#events.change();
     });
     room.onMessage('refused', (m: { error: string }) => this.#events.refused(m.error));

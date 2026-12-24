@@ -14,6 +14,7 @@ declare global {
       view: () => MatchView | null;
       click: (x: number, y: number) => void;
       endTurn: () => void;
+      concede: () => void;
       backend: () => string;
       distance: () => number;
       screenOf: (x: number, y: number) => { x: number; y: number };
