@@ -114,6 +114,9 @@ desktop sizes.
   state, the coach line (`match/coach.ts`, pure and tested) and the opponent's summary. Its
   `MatchActions` are the only way back to the controller; `layout` reports where the top bar ends and
   the squad starts, so the controller frames the board between them.
+- The account lives in `app/account.ts`: who is signed in, and the actions of the account screen, over the
+  requests in `platform/account.ts`. The session is a cookie that scripts cannot read, so the page learns who
+  is signed in by asking the server. `model.callsign` is the account's name, or the device's for a guest.
 - Input is pure (`match/input.ts`): `clickTile(view, state, tile, { confirm })` returns the next state
   and the intent to send. With `confirm` (touch) a first tap returns a `preview` instead of acting.
 - Behind a screen the board shows the chosen map as a still backdrop (`scene.backdrop`): it is drawn
