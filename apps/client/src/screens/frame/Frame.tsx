@@ -27,6 +27,8 @@ export interface FrameProps {
   /** The app's main tabs, on the top-level screens. */
   readonly tab?: MainTab;
   readonly onTab?: (tab: MainTab) => void;
+  /** Over the board beside the panel, on a wide screen only (the map's name on the home screen). */
+  readonly stage?: ComponentChildren;
   /** Lets the board show through more (screens over a running match). */
   readonly over?: boolean;
   readonly children: ComponentChildren;
@@ -34,10 +36,10 @@ export interface FrameProps {
 
 /**
  * The layout of every screen outside the match: a header, a body that scrolls, the buttons in the
- * thumb zone and, on top-level screens, the tab bar. On a wide screen it becomes a column in the
- * middle, with the board visible on both sides.
+ * thumb zone and, on top-level screens, the tab bar. On a wide screen it becomes a panel on the left,
+ * with the board beside it.
  */
-export function Frame({ id, title, onBack, aside, top, footer, tab, onTab, over = false, children }: FrameProps) {
+export function Frame({ id, title, onBack, aside, top, footer, tab, onTab, stage, over = false, children }: FrameProps) {
   return (
     <div id={id} class={`${s.frame} ${over ? s.over : ''}`}>
       <div class={s.column}>
@@ -54,6 +56,7 @@ export function Frame({ id, title, onBack, aside, top, footer, tab, onTab, over 
         {footer && <footer class={s.footer}>{footer}</footer>}
         {tab && onTab && <TabBar tabs={MAIN_TABS} value={tab} onChange={onTab} />}
       </div>
+      {stage && <div class={s.stage}>{stage}</div>}
     </div>
   );
 }

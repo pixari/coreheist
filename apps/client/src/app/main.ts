@@ -6,6 +6,7 @@ import { Random } from '@coreheist/sim';
 import { canAct, clickCard, clickSquad, clickTile, ERRORS, highlights, IDLE, previewAt } from '../match/input.ts';
 import type { InputState, Outcome } from '../match/input.ts';
 import { coach } from '../match/coach.ts';
+import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
 import { Session } from '../match/session.ts';
 import { OnlineSession } from '../match/online.ts';
@@ -44,6 +45,8 @@ let input: InputState = IDLE;
 let names = new Names();
 let botTimer: number | null = null;
 let toastTimer: number | null = null;
+/** The board's last framing around the match screen's bars, so it is set only when it changes. */
+let insets = '';
 /** The last pointer was a finger (or a pen): a tap on the board previews, a second tap acts. */
 let touch = window.matchMedia('(pointer: coarse)').matches;
 
@@ -82,7 +85,15 @@ router.guard = (from) => {
 };
 effect(() => {
   scene.backdrop = router.route.value.name !== 'match';
+  if (scene.backdrop) frameBehindScreen();
 });
+
+/** Behind a screen on a wide window the board is framed beside the screen's panel, not under it. */
+function frameBehindScreen(): void {
+  insets = '';
+  const wide = window.innerWidth >= TOKENS.wide.from;
+  scene.setInsets(0, 0, wide ? TOKENS.wide.panel + 2 * TOKENS.wide.edge : 0, 0);
+}
 
 /** Opens the match screen: on top of the menu, or in place of a lobby, result or another match. */
 function toMatch(): void {
@@ -171,10 +182,10 @@ async function saveNote(note: Omit<Note, 'record' | 'at'>): Promise<boolean> {
 
 function resize(): void {
   scene.resize(window.innerWidth, window.innerHeight);
+  if (scene.backdrop) frameBehindScreen();
   refresh();
 }
 
-let insets = '';
 /** The board is framed between the top bar and the dock (plus room for the coach line), so the bars never hide it. */
 function layout(top: number, dock: number): void {
   const key = `${Math.round(top)}|${Math.round(dock)}|${window.innerHeight}`;

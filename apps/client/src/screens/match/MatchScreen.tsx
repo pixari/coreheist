@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CLASS_IDS, CLASSES, RULES } from '@coreheist/rules';
 import type { ClassId, MatchView, OwnUnitView } from '@coreheist/rules';
-import { ActionBar, Button, CardFace, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TurnTrack, UnitDock } from '../../ui/index.ts';
+import { ActionBar, Button, CardFace, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TOKENS, TurnTrack, UnitDock } from '../../ui/index.ts';
 import type { Action, CorePlace, IconName } from '../../ui/index.ts';
 import { canAct, CLASS_NAMES, specialTargets } from '../../match/input.ts';
 import type { InputState } from '../../match/input.ts';
@@ -81,6 +81,19 @@ function unitState(v: MatchView, u: OwnUnitView): string | undefined {
   return !own.activated.includes(u.id) && own.active !== u.id ? 'Next turn' : 'Done';
 }
 
+/** Whether the window is wide (a computer): the match is laid out across the screen. */
+function useWide(): boolean {
+  const query = `(min-width: ${TOKENS.wide.from}px) and (min-height: 560px)`;
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = (): void => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return wide;
+}
+
 /** The match on a phone: status on top, the board in the middle, everything you touch under the thumb. */
 export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none' }: MatchScreenProps) {
   const { view: v, input } = hud;
@@ -88,12 +101,20 @@ export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none
   const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE);
   const top = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLElement>(null);
+  const wide = useWide();
   /** The End turn button stands above the squad: the board ends above it. */
   useLayoutEffect(() => {
     const t = top.current?.getBoundingClientRect().bottom ?? 0;
-    const d = (dock.current?.getBoundingClientRect().top ?? window.innerHeight) - END_TURN_ROW;
+    // Wide, the squad stands on the left of the bottom bar and sets its height; narrow, the End turn
+    // button stands above the squad.
+    const d = wide
+      ? (bottom.current?.getBoundingClientRect().top ?? window.innerHeight)
+      : (dock.current?.getBoundingClientRect().top ?? window.innerHeight) - END_TURN_ROW;
     actions.layout(t, d);
   });
+  // The latest events, without the turn headings of the log.
+  const feed = wide ? hud.log.filter((l) => !l.startsWith('—')).slice(-5) : [];
   const own = v.turn.own;
   const theirs = v.side === 0 ? 1 : 0;
   const turn = v.turn.number[own ? v.side : theirs];
@@ -113,7 +134,7 @@ export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none
         <div class={s.track}>
           <TurnTrack turn={turn} limit={RULES.turnLimit} mine={!!own} {...(v.variant === 'B' ? { alarm: RULES.alarmRevealTurn } : {})} />
         </div>
-        <CoreStatus own={place(v.cores[v.side])} enemy={place(v.cores[theirs])} />
+        <CoreStatus own={place(v.cores[v.side])} enemy={place(v.cores[theirs])} wide={wide} />
         <IconButton id="menu-btn" icon="menu" label="Menu" on={sheet === 'menu'} onClick={() => setSheet(sheet === 'menu' ? 'none' : 'menu')} />
       </header>
       <div class={s.under}>
@@ -126,7 +147,13 @@ export function MatchScreen({ hud, clock, actions, where, sheet: initial = 'none
         </div>
       )}
 
-      <footer class={s.bottom}>
+      {wide && feed.length > 0 && (
+        <ol class={s.feed} aria-label="Latest events">
+          {feed.map((line, i) => <li key={`${hud.log.length}-${i}`}>{line}</li>)}
+        </ol>
+      )}
+
+      <footer class={s.bottom} ref={bottom}>
         <div class={s.lead}>
         {input.card ? (
           <CardPrompt input={input} text={hud.coach.text} onCancel={() => actions.action('cancel')} onDecoyLook={actions.decoyLook} />

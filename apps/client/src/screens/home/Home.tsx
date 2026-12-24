@@ -42,6 +42,15 @@ export function Home({ choices, mode, invited = false, problem, onMode, onEdit, 
       id="home"
       tab="play"
       onTab={onTab}
+      {...(invited ? {} : {
+        stage: (
+          <div class={s.stage}>
+            <span class={s.stageLabel}>{choices.night ? 'Night match on' : 'Match on'}</span>
+            <span class={s.stageMap}>{mapName(choices.map)}</span>
+            <span class={s.stageHint}><i class={s.ownDot} />Your squad starts at the blue base</span>
+          </div>
+        ),
+      })}
       footer={
         <Button id="start" variant="primary" size="large" icon="play" sub={sub} block disabled={problem !== null} onClick={onPlay}>
           {invited ? 'Join' : 'Play'}

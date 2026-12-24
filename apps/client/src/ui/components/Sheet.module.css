@@ -12,3 +12,8 @@
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .scrim { animation: none; } }
+/* A wide window: a panel at the bottom right instead of a sheet across the screen. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .sheet { left: auto; right: var(--space-5); bottom: var(--space-5); width: 420px; border: 1px solid var(--colour-edge); border-top-color: var(--tone); border-radius: 0; padding-bottom: var(--space-4); }
+  .grab { display: none; }
+}
