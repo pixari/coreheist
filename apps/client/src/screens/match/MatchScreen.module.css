@@ -10,6 +10,21 @@
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px var(--space-2); font-size: 11px; font-family: var(--font-display); letter-spacing: 0.08em;
   background: rgba(9, 11, 15, 0.8); border: 1px solid var(--colour-edge); color: var(--colour-text-dim); }
 .warn { color: var(--colour-warn); border-color: var(--colour-warn); }
+/* A quick signal, under the top bar for a few seconds: theirs in orange, yours in blue. */
+.signalRow { display: flex; justify-content: center; margin-top: var(--space-1); pointer-events: none; }
+.bubble {
+  max-width: 90%; padding: 6px 12px; font-size: 13px; color: var(--colour-text); background: var(--colour-surface-raised);
+  border: 1px solid var(--bubble); box-shadow: 0 0 16px color-mix(in srgb, var(--bubble) 35%, transparent);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  animation: bubble 3.5s var(--ease-in-out) forwards;
+}
+.bubble b { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.04em; color: var(--bubble); }
+.theirs { --bubble: var(--colour-enemy); }
+.mine { --bubble: var(--colour-own-light); }
+@keyframes bubble { 0% { opacity: 0; transform: translateY(-6px) scale(0.96); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+.still .bubble { animation: none; }
+.signals { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3); }
 /* A card waits for its target: the board's edge glows in the card colour. */
 .targeting::before { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--colour-target), inset 0 0 40px color-mix(in srgb, var(--colour-target) 30%, transparent); }
 .summary { margin-top: var(--space-2); display: flex; justify-content: center; }

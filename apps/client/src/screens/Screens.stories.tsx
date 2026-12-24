@@ -138,12 +138,12 @@ function matchView(edit: (s: MatchState) => void = () => undefined): MatchView {
 
 const ACTIONS: MatchActions = {
   unit: none, card: none, action: none, decoyLook: none, endTurn: none, closeSummary: none, rules: none, leave: none,
-  saveNote: () => Promise.resolve(true), layout: none, sound: none, introDone: none,
+  saveNote: () => Promise.resolve(true), layout: none, sound: none, introDone: none, signal: none, muteSignals: none,
 };
 const NO_CLOCK: MatchClock = { seconds: null, note: null };
 
-function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, touch = true, intro = false }: {
-  readonly v: MatchView; readonly input?: InputState; readonly clock?: MatchClock; readonly summary?: HudState['summary']; readonly sheet?: MatchSheet; readonly touch?: boolean; readonly intro?: boolean;
+function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, touch = true, intro = false, signals = null }: {
+  readonly v: MatchView; readonly input?: InputState; readonly clock?: MatchClock; readonly summary?: HudState['summary']; readonly sheet?: MatchSheet; readonly touch?: boolean; readonly intro?: boolean; readonly signals?: HudState['signals'];
 }) {
   const allDone = !!v.turn.own && !v.units.some((u) => canAct(v, u));
   const hud: HudState = {
@@ -152,6 +152,7 @@ function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, t
     info: 'Renderer: WebGPU · build story',
     players: { you: 'Silent Fox 27', them: 'Crimson Mantis 81', where: 'Map #209 · Night' },
     intro,
+    signals,
   };
   return <MatchScreen hud={hud} clock={clock} actions={ACTIONS} where="in this browser" sound={{ effects: true, music: true }} still {...(sheet ? { sheet } : {})} />;
 }
@@ -178,5 +179,9 @@ export const MatchLastSeconds: Story = { render: () => <MatchDemo v={matchView()
 export const MatchOpponentSummary: Story = {
   render: () => <MatchDemo v={matchView()} summary={{ title: "Bot's turn", lines: ['Its Guardian moved out of sight.', 'Its Runner attacked your Scout: −1.'] }} />,
 };
+export const MatchSignalReceived: Story = {
+  render: () => <MatchDemo v={matchView()} signals={{ shown: { mine: false, from: 'Crimson Mantis 81:', text: 'Nice move', key: 1 }, muted: false }} />,
+};
+export const MatchSignals: Story = { render: () => <MatchDemo v={matchView()} sheet="signals" signals={{ shown: null, muted: false }} /> };
 export const MatchMenu: Story = { render: () => <MatchDemo v={matchView()} sheet="menu" /> };
 export const MatchNote: Story = { render: () => <MatchDemo v={matchView()} sheet="note" /> };

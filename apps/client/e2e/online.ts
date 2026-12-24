@@ -86,6 +86,12 @@ try {
   // Nobody plays now: the 4-second test clock hands the turn back.
   await waitFor('the clock to end the turn', async () => !!(await view(first))?.turn.own, 12_000);
 
+  // A quick signal from one player shows on the other's screen with the sender's call sign.
+  await host.click('#signal-btn');
+  await host.click('#signals >> text=Good luck');
+  const bubble = (await guest.locator('#signal-shown').textContent({ timeout: 5000 }).catch(() => null)) ?? fail('the quick signal did not arrive');
+  if (!/[A-Z][a-z]+ [A-Z][a-z]+ \d\d:\s*Good luck/.test(bubble)) fail(`the quick signal reads wrong: ${bubble}`);
+
   // The match ends; both ask for a rematch on the result screen and play again in the same room, sides swapped.
   await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
   for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });

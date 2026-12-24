@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { CLASS_IDS, CLASSES, RULES } from '@coreheist/rules';
-import type { ClassId, MatchView, OwnUnitView } from '@coreheist/rules';
-import { ActionBar, Button, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TOKENS, TurnTrack, UnitDock } from '../../ui/index.ts';
+import { CLASS_IDS, CLASSES, RULES, SIGNAL_IDS } from '@coreheist/rules';
+import type { ClassId, MatchView, OwnUnitView, SignalId } from '@coreheist/rules';
+import { ActionBar, Button, Chip, Coach, CoreStatus, EndTurnButton, HandRow, Icon, IconButton, IntelStrip, Panel, Segmented, Sheet, TOKENS, TurnTrack, UnitDock } from '../../ui/index.ts';
 import type { Action, CorePlace, IconName } from '../../ui/index.ts';
 import { canAct, CLASS_NAMES, specialTargets } from '../../match/input.ts';
 import type { InputState } from '../../match/input.ts';
 import type { CoachLine, CoachTone } from '../../match/coach.ts';
-import { CARD_NAMES } from '../../match/text.ts';
+import { CARD_NAMES, SIGNAL_TEXT } from '../../match/text.ts';
 import { EMPTY_NOTE, NoteForm } from '../note/NoteForm.tsx';
 import type { NoteDraft } from '../note/NoteForm.tsx';
 import type { SoundSettings } from '../../platform/audio.ts';
@@ -15,7 +15,7 @@ import { MatchIntro, TurnBanner } from './Overture.tsx';
 import type { Players } from './Overture.tsx';
 import s from './MatchScreen.module.css';
 
-export type MatchSheet = 'none' | 'menu' | 'log' | 'note';
+export type MatchSheet = 'none' | 'menu' | 'log' | 'note' | 'signals';
 
 /** What the match screen shows: the view, the person's picks and the words around them. */
 export interface HudState {
@@ -33,6 +33,13 @@ export interface HudState {
   readonly players: Players;
   /** Show the face-off: the match has just started and the person has not seen it yet. */
   readonly intro: boolean;
+  /** Online only: the quick signal on screen now, and whether the opponent's are muted. */
+  readonly signals: SignalsState | null;
+}
+
+export interface SignalsState {
+  readonly shown: { readonly mine: boolean; readonly from: string; readonly text: string; readonly key: number } | null;
+  readonly muted: boolean;
 }
 
 /** The turn clock (online): seconds left on the person's turn, or a line about the opponent's. */
@@ -56,6 +63,9 @@ export interface MatchActions {
   sound(s: SoundSettings): void;
   /** The face-off has gone. */
   introDone(): void;
+  /** Online: send a quick signal, or mute the opponent's. */
+  signal(id: SignalId): void;
+  muteSignals(muted: boolean): void;
   /** Where the top bar ends and the dock starts, in pixels from the top: the board is framed between. */
   layout(top: number, dock: number): void;
 }
@@ -144,18 +154,28 @@ export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial 
     });
   };
   return (
-    <div class={`${s.screen} ${input.card ? s.targeting : ''}`} id="hud">
+    <div class={`${s.screen} ${input.card ? s.targeting : ''} ${still ? s.still : ''}`} id="hud">
       <header class={s.top} id="top" ref={top}>
         <div class={s.track}>
           <TurnTrack turn={turn} limit={RULES.turnLimit} mine={!!own} {...(v.variant === 'B' ? { alarm: RULES.alarmRevealTurn } : {})} />
         </div>
         <CoreStatus own={place(v.cores[v.side])} enemy={place(v.cores[theirs])} wide={wide} />
+        {hud.signals && (
+          <IconButton id="signal-btn" icon={hud.signals.muted ? 'signalOff' : 'signal'} label="Quick signals" on={sheet === 'signals'} onClick={() => setSheet(sheet === 'signals' ? 'none' : 'signals')} />
+        )}
         <IconButton id="menu-btn" icon="menu" label="Menu" on={sheet === 'menu'} onClick={() => setSheet(sheet === 'menu' ? 'none' : 'menu')} />
       </header>
       <div class={s.under}>
         {v.modifier === 'night' && <span class={s.tag}><Icon name="night" size={12} />Night: sight −1</span>}
         {clock.note && <span class={`${s.tag} ${s.warn}`} id="clock" role="status">{clock.note}</span>}
       </div>
+      {hud.signals?.shown && (
+        <div class={s.signalRow} aria-live="polite">
+          <span class={`${s.bubble} ${hud.signals.shown.mine ? s.mine : s.theirs}`} key={hud.signals.shown.key} id="signal-shown">
+            <b>{hud.signals.shown.from}</b> {hud.signals.shown.text}
+          </span>
+        </div>
+      )}
       {hud.summary && (
         <div class={s.summary}>
           <IntelStrip title={hud.summary.title} lines={hud.summary.lines} onClose={actions.closeSummary} />
@@ -231,6 +251,18 @@ export function MatchScreen({ hud, clock, actions, where, sound, sheet: initial 
             <Button id="leave-btn" icon="leave" variant="danger" block onClick={() => { close(); actions.leave(); }}>Leave match</Button>
             <p class={s.info} id="menu-info">{hud.info}</p>
           </nav>
+        </Sheet>
+      )}
+      {sheet === 'signals' && hud.signals && (
+        <Sheet title="Quick signals" onClose={close}>
+          <div class={s.signals} id="signals">
+            {SIGNAL_IDS.map((id) => (
+              <Button key={id} variant="secondary" onClick={() => { actions.signal(id); close(); }}>{SIGNAL_TEXT[id]}</Button>
+            ))}
+          </div>
+          <Chip icon={hud.signals.muted ? 'signalOff' : 'signal'} on={!hud.signals.muted} onClick={() => actions.muteSignals(!hud.signals?.muted)}>
+            {hud.signals.muted ? "Opponent's signals off" : "Opponent's signals on"}
+          </Chip>
         </Sheet>
       )}
       {sheet === 'log' && (

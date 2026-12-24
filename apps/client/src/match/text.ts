@@ -1,4 +1,4 @@
-import type { CardId, ClassId, GameEvent, MatchView, Result } from '@coreheist/rules';
+import type { CardId, ClassId, GameEvent, MatchView, Result, SignalId } from '@coreheist/rules';
 import { CLASS_NAMES } from './input.ts';
 
 export const CARD_NAMES: Readonly<Record<CardId, string>> = {
@@ -41,6 +41,16 @@ export class Names {
 }
 
 /** Who the other side is: the bot, or a person online. */
+/** The quick signals' words. */
+export const SIGNAL_TEXT: Readonly<Record<SignalId, string>> = {
+  hello: 'Hi!',
+  luck: 'Good luck',
+  nice: 'Nice move',
+  oops: 'Oops',
+  think: 'Thinking…',
+  gg: 'Well played',
+};
+
 /** Who the person plays against, as the log and the result name them: the bot, or a call sign online. */
 export const opponent = { name: 'The bot', possessive: "Bot's", inLine: 'the bot' };
 export function setOpponent(online: boolean, callsign: string | null = null): void {

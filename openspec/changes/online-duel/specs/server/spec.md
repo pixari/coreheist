@@ -13,3 +13,10 @@ After a match has ended, the server SHALL record each seat's rematch ask and tel
 #### Scenario: One leaves
 - **WHEN** one seat has asked and the other leaves the room
 - **THEN** the ask is cancelled and a new ask is refused with `opponent_left`
+
+### Requirement: Quick signals relayed
+The server SHALL relay a quick signal to both seats only if its id is on the shared list and the match has started, and SHALL drop a seat's signal sent less than three seconds after its previous one.
+
+#### Scenario: Flood
+- **WHEN** a seat sends three signals within a second
+- **THEN** only the first reaches the seats

@@ -18,7 +18,7 @@ import { effect, signal } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
-import { describe, Names, opponent, outcome, resultText, setOpponent, summarizeOpponentTurn } from '../match/text.ts';
+import { describe, Names, opponent, outcome, resultText, setOpponent, SIGNAL_TEXT, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
@@ -39,6 +39,9 @@ const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
 const SOUND_KEY = 'coreheist.sound';
 const CALLSIGN_KEY = 'coreheist.callsign';
+const SIGNALS_MUTED_KEY = 'coreheist.signalsMuted';
+/** How long a quick signal stays under the top bar, in ms. */
+const SIGNAL_MS = 3500;
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const canvas = $('board') as HTMLCanvasElement;
@@ -114,6 +117,30 @@ document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('#app button')) audio.play('tap');
 }, { capture: true });
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+/** The opponent's quick signals are muted on this device. */
+let signalsMuted = readJson(SIGNALS_MUTED_KEY) === true;
+/** When the last quick signal that was heard came. */
+let signalHeard = 0;
+let signalTimer: number | null = null;
+
+/** The quick signal to show now, if any; plays the opponent's once and redraws when it should go. */
+function signals(): HudState['signals'] {
+  if (!(session instanceof OnlineSession) || session.side === null) return null;
+  const sig = session.signal;
+  const mine = !!sig && sig.side === session.side;
+  const live = !!sig && Date.now() - sig.at < SIGNAL_MS && (mine || !signalsMuted);
+  if (sig && live && sig.at !== signalHeard) {
+    signalHeard = sig.at;
+    if (!mine) audio.play('signal');
+    if (signalTimer !== null) clearTimeout(signalTimer);
+    signalTimer = window.setTimeout(() => { signalTimer = null; refresh(); }, SIGNAL_MS + 50);
+  }
+  return {
+    shown: sig && live ? { mine, from: mine ? 'You:' : `${opponent.name}:`, text: SIGNAL_TEXT[sig.id], key: sig.at } : null,
+    muted: signalsMuted,
+  };
+}
+
 /** Whether this match's face-off has been shown; a match resumed after a reload skips it. */
 let introSeen = false;
 /** Where the current match is played, in words, for the face-off. */
@@ -344,6 +371,7 @@ function refresh(): void {
       where: session instanceof OnlineSession && session.map ? `${mapName(session.map)} · ${session.modifier === 'night' ? 'Night' : 'Day'}` : matchWhere,
     },
     intro: !introSeen && !v.result && Math.max(...v.turn.number) <= 1,
+    signals: signals(),
   };
   const carrying = v.units.some((u) => u.carrying && u.pos);
   scene.update(v, highlights(v, input), input.selected, carrying && !v.result ? v.board.bases[v.side] : []);
@@ -380,6 +408,12 @@ function matchActions(): MatchActions {
     },
     layout,
     sound: (next) => { model.sound.value = next; },
+    signal: (id) => { if (session instanceof OnlineSession) session.sendSignal(id); },
+    muteSignals: (muted) => {
+      signalsMuted = muted;
+      writeJson(SIGNALS_MUTED_KEY, muted);
+      refresh();
+    },
     introDone: () => {
       if (introSeen) return;
       introSeen = true;

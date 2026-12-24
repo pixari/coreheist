@@ -194,3 +194,32 @@ describe('rematch', () => {
     }
   }, 20_000);
 });
+
+describe('quick signals', () => {
+  it('relays listed signals to both seats, at most one per seat every few seconds', async () => {
+    const port = PORT + 10;
+    const server = matchServer();
+    await server.listen(port);
+    try {
+      const { Client } = await import('@colyseus/sdk');
+      const setup = { squad: ['runner', 'scout', 'guard'], deck: ['sprint', 'sprint', 'aim', 'aim', 'shield', 'shield', 'medkit', 'medkit'] };
+      const r0 = await new Client(`ws://127.0.0.1:${port}`).create('match', { map: 'alpha' });
+      const r1 = await new Client(`ws://127.0.0.1:${port}`).joinById(r0.roomId);
+      const got: unknown[] = [];
+      for (const r of [r0, r1]) for (const t of ['seat', 'lobby', 'opponent', 'refused', 'view', 'clock', 'players']) r.onMessage(t, () => {});
+      r0.onMessage('signal', () => {});
+      r1.onMessage('signal', (m: unknown) => got.push(m));
+      r0.send('setup', setup);
+      r1.send('setup', setup);
+      await new Promise((r) => setTimeout(r, 300));
+      r0.send('signal', 'luck');
+      r0.send('signal', 'nice');
+      r0.send('signal', 'you are bad');
+      await new Promise((r) => setTimeout(r, 300));
+      expect(got).toEqual([{ side: 0, id: 'luck' }]);
+      await Promise.all([r0.leave(), r1.leave()]);
+    } finally {
+      await server.gracefullyShutdown(false);
+    }
+  }, 20_000);
+});

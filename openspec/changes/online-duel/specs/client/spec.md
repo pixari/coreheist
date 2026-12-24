@@ -20,3 +20,10 @@ At the end of an online match, while both players are still in the room, each SH
 #### Scenario: Both say yes
 - **WHEN** one player asks for a rematch and the other accepts
 - **THEN** both see the face-off of a new match, without a new link, each on the other side of the board
+
+### Requirement: Quick signals
+Online, a player SHALL be able to send one of a fixed list of phrases from the match screen; both players SHALL see it for a few seconds under the top bar with the sender's call sign, and the receiver SHALL hear a short cue. A player SHALL be able to mute the opponent's signals; the choice SHALL be remembered on the device. There SHALL be no free text.
+
+#### Scenario: Muted
+- **WHEN** the person has muted signals and the opponent sends one
+- **THEN** nothing is shown or heard on the person's screen

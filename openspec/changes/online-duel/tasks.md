@@ -20,8 +20,8 @@
 
 ## 4. Quick signals
 
-- [ ] 4.1 Fixed list, server relay with a rate limit
-- [ ] 4.2 Match screen: send from the menu bar, show by the opponent's name, mute
+- [x] 4.1 Fixed list, server relay with a rate limit
+- [x] 4.2 Match screen: send from the menu bar, show by the opponent's name, mute
 
 ## 5. Connection
 

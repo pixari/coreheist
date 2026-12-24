@@ -33,7 +33,7 @@ export function CardFace({ card, name, text, variant = 'full', selected = false,
       <Panel cut="small" tone={selected ? 'target' : 'neutral'} glow={selected} fillClass={s.compact}>
         <Icon name={look.icon} size={20} class={s.glyph} />
         <span class={s.hidden}>{look.kind}: </span>
-        <span class={s.name}>{name}</span>
+        <span class={s.name}>{breakable(name)}</span>
       </Panel>
     ) : (
       <Panel cut="small" tone={selected ? 'target' : 'neutral'} glow={selected} fillClass={s.full}>
@@ -64,4 +64,12 @@ export function CardFace({ card, name, text, variant = 'full', selected = false,
 /** An empty place in the deck strip. */
 export function EmptySlot() {
   return <div class={s.emptySlot} role="img" aria-label="Empty slot" />;
+}
+
+/**
+ * Soft hyphens between the syllables of long words, so a narrow card breaks "Barri-cade" and never
+ * "Barric-ade" or mid-letter; browsers without a hyphenation dictionary use them too.
+ */
+export function breakable(name: string): string {
+  return name.replace(/[A-Za-z]{7,}/g, (w) => w.replace(/([aeiouy][^aeiouy\s])(?=[^aeiouy][aeiouy][a-z]{2,})/gi, '$1\u00AD'));
 }

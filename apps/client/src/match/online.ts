@@ -1,6 +1,6 @@
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side } from '@coreheist/rules';
+import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side, SignalId } from '@coreheist/rules';
 
 export interface Loadout {
   readonly squad: readonly ClassId[];
@@ -45,6 +45,8 @@ export class OnlineSession {
   names: [string | null, string | null] = [null, null];
   /** After the end: which sides have asked to play again. */
   rematch: [boolean, boolean] = [false, false];
+  /** The latest quick signal, from either side, and when it came (local time). */
+  signal: { side: Side; id: SignalId; at: number } | null = null;
   /** A rematch began: the next view is the new match's first. */
   #restarting = false;
   /** While the opponent is disconnected: when (local time) it loses if it has not come back. */
@@ -121,6 +123,11 @@ export class OnlineSession {
     return this.side === null ? null : this.names[1 - this.side] ?? null;
   }
 
+  /** Sends a quick signal; the server drops it if the last one was too recent. */
+  sendSignal(id: SignalId): void {
+    this.#room.send('signal', id);
+  }
+
   /** Asks to play again in this room (or takes the ask back). */
   askRematch(want = true): void {
     this.#room.send('rematch', want);
@@ -151,6 +158,10 @@ export class OnlineSession {
         this.#remember();
         this.#events.restarted();
       }
+      this.#events.change();
+    });
+    room.onMessage('signal', (m: { side: Side; id: SignalId }) => {
+      this.signal = { side: m.side, id: m.id, at: Date.now() };
       this.#events.change();
     });
     room.onMessage('rematch', (m: { asked: [boolean, boolean]; started?: boolean }) => {
