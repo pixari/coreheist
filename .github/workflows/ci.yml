@@ -46,5 +46,14 @@ jobs:
         run: pnpm --filter @coreheist/client build-storybook
       - name: The production image builds
         run: docker build --build-arg SOURCE_COMMIT=${{ github.sha }} -t coreheist .
+      # The database driver is native code: only the real image shows that it loads there.
+      - name: The production image starts and keeps an account
+        run: |
+          docker run -d --name coreheist -p 3000:3000 coreheist
+          trap 'docker logs coreheist' EXIT
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/api/health
+          curl -fsS http://127.0.0.1:3000/api/account -H 'origin: http://127.0.0.1:3000' \
+            -H 'content-type: application/json' -d '{"password":"a fox in the fog"}'
+          docker exec coreheist ls -l /data/accounts
       - name: OpenSpec specs are valid
         run: npx -y @fission-ai/openspec@2.4.1 validate --all --strict --no-interactive
