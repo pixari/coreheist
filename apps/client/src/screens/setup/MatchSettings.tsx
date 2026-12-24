@@ -3,6 +3,8 @@ import { Button, Icon, IconButton, Panel, Segmented } from '../../ui/index.ts';
 import type { Choices } from '../../match/choices.ts';
 import { MAPS, mapName } from '../../match/choices.ts';
 import { Frame, Label } from '../frame/Frame.tsx';
+import type { SoundSettings } from '../../platform/audio.ts';
+import { SoundToggles } from '../sound/SoundToggles.tsx';
 import s from './MatchSettings.module.css';
 
 export interface MatchSettingsProps {
@@ -13,6 +15,8 @@ export interface MatchSettingsProps {
   /** Draws another generated map. */
   readonly onNewMap: () => void;
   readonly onNight: (night: boolean) => void;
+  readonly sound: SoundSettings;
+  readonly onSound: (s: SoundSettings) => void;
   readonly onDone: () => void;
 }
 
@@ -22,7 +26,7 @@ const MAP_TEXT: Readonly<Record<(typeof MAPS)[number], string>> = {
 };
 
 /** Where and when the match is played: the map, and day or night. */
-export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, onDone }: MatchSettingsProps) {
+export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, sound, onSound, onDone }: MatchSettingsProps) {
   const generated = isGenerated(choices.map);
   return (
     <Frame id="settings-screen" title="Match" onBack={onDone} footer={<Button variant="secondary" icon="confirm" onClick={onDone}>Done</Button>}>
@@ -60,6 +64,9 @@ export function MatchSettings({ choices, canGenerate, onMap, onNewMap, onNight, 
           ? 'Every unit sees 1 tile less. A unit that attacks gives itself away until its next turn.'
           : 'Normal sight.'}
       </p>
+
+      <Label>Sound</Label>
+      <SoundToggles value={sound} onChange={onSound} />
     </Frame>
   );
 }
