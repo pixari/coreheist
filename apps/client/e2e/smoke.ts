@@ -15,6 +15,7 @@ declare global {
       click: (x: number, y: number) => void;
       endTurn: () => void;
       backend: () => string;
+      distance: () => number;
       screenOf: (x: number, y: number) => { x: number; y: number };
     };
   }
@@ -153,6 +154,21 @@ try {
     await tapTile(at.x, at.y);
   }
   if (!tapped) fail('could not move a unit by tapping');
+  // Two fingers spread apart zoom the board in.
+  const cdp = await phone.context().newCDPSession(phone);
+  const distance = (): Promise<number> => phone.evaluate(() => window.coreheist?.distance() ?? 0);
+  const before = await distance();
+  const cx = size.width / 2;
+  const cy = size.height * 0.4;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', d: number) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }],
+  });
+  await touch('touchStart', 20);
+  for (let d = 30; d <= 120; d += 10) await touch('touchMove', d);
+  await touch('touchEnd', 0);
+  await phone.waitForTimeout(600);
+  const after = await distance();
+  if (!(after < before - 0.5)) fail(`a pinch did not zoom the board on a phone (${before.toFixed(1)} -> ${after.toFixed(1)})`);
   await phone.tap('#end-turn');
   for (let i = 0; i < 200 && !(await pview()).turn.own && !(await pview()).result; i++) await phone.waitForTimeout(200);
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);

@@ -530,6 +530,8 @@ declare global {
       click: (x: number, y: number) => void;
       endTurn: () => void;
       backend: () => string;
+      /** The camera's distance from the board (smaller: zoomed in). */
+      distance: () => number;
       screenOf: (x: number, y: number) => { x: number; y: number };
     };
   }
@@ -539,6 +541,7 @@ window.coreheist = {
   click: (x, y) => { if (session) handle(clickTile(session.view(), input, { x, y })); },
   endTurn: () => send({ type: 'endTurn' }),
   backend: () => scene.backend,
+  distance: () => scene.distance,
   screenOf: (x, y) => scene.screenOf({ x, y }),
 };
 
