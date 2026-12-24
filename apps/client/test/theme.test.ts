@@ -1,5 +1,6 @@
 import type * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { generateMap, MAPS, parseBoard } from '@coreheist/rules';
 import { vaultTheme } from '../src/board/themes/vault.ts';
 import type { Theme } from '../src/board/theme.ts';
 
@@ -20,8 +21,9 @@ function gpuObjects(objs: readonly THREE.Object3D[]): Set<unknown> {
 function redraw(t: Theme): THREE.Object3D[] {
   return [
     t.mark('move'), t.mark('attack'), t.mark('goal'), t.mark('target'), t.ring('reach'), t.ring('exposed'), t.ring('selected'),
-    t.ring('lastKnown'), t.fog('wall'), t.fog('open'), t.mine(), t.smoke(), t.barricade(), t.core('own'), t.core('enemy'),
-    t.piece('runner', 'own', false), t.piece('guard', 'enemy', false), t.piece('scout', 'own', true), t.pip(true), t.pip(false),
+    t.ring('lastKnown'), t.mine(), t.smoke(), t.barricade(), t.core('own').object, t.core('enemy').object,
+    t.figure('runner', 'own', false).object, t.figure('guard', 'enemy', false).object, t.figure('scout', 'own', true).object,
+    t.foot('own', false), t.foot('enemy', true), t.health(3, 'own'), t.health(5, 'enemy'),
   ];
 }
 
@@ -30,8 +32,22 @@ describe('vault theme', () => {
     const first = gpuObjects(redraw(vaultTheme));
     const many = gpuObjects(Array.from({ length: 100 }, () => redraw(vaultTheme)).flat());
     expect(many.size).toBe(first.size);
-    const tiles = (['open', 'slow', 'wall', 'high', 'terminal'] as const).map((k) => vaultTheme.tile(k, null).node);
-    expect(gpuObjects([...tiles, ...tiles.map(() => vaultTheme.tile('open', 'own').node)]).size).toBe(gpuObjects([...tiles, vaultTheme.tile('open', 'own').node]).size);
+  });
+
+  it('builds any map as a few meshes, within a phone\'s budget', () => {
+    for (const map of ['alpha', 'bravo', 23, 301]) {
+      const board = parseBoard(typeof map === 'number' ? generateMap(map) : (MAPS[map] as readonly string[]));
+      let meshes = 0;
+      let triangles = 0;
+      vaultTheme.board(board, 0).traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        meshes++;
+        triangles += m.geometry.getAttribute('position').count / 3;
+      });
+      expect(meshes).toBeLessThanOrEqual(6);
+      expect(triangles).toBeLessThan(70_000);
+    }
   });
 
   it('tells walls, crates and ground apart by height', () => {
@@ -39,5 +55,12 @@ describe('vault theme', () => {
     expect(vaultTheme.topOf('high')).toBeGreaterThan(vaultTheme.topOf('open'));
     expect(vaultTheme.liftOf('high')).toBe(vaultTheme.topOf('high'));
     expect(vaultTheme.liftOf('open')).toBe(0);
+  });
+
+  it('gives every class its own body, and each figure its own bones', () => {
+    const [a, b] = [vaultTheme.figure('runner', 'own', false), vaultTheme.figure('runner', 'own', false)];
+    const bodies = (['runner', 'scout', 'guard'] as const).map((c) => (vaultTheme.figure(c, 'own', false).object as THREE.Mesh).geometry);
+    expect(new Set(bodies).size).toBe(3);
+    expect((a.object as THREE.SkinnedMesh).skeleton).not.toBe((b.object as THREE.SkinnedMesh).skeleton);
   });
 });

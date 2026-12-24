@@ -79,6 +79,7 @@ export function openness(board: Board, x: number, y: number): number {
 export function bakeLight(board: Board, lamps: readonly Lamp[]): LightMap {
   const size = SPAN * DENSITY;
   const data = new Float32Array(size * size * 4);
+  for (let i = 3; i < data.length; i += 4) data[i] = 1;
   const mx = margin(board.width);
   const my = margin(board.height);
   // Two tiles around the map get light too: the hall's floor.

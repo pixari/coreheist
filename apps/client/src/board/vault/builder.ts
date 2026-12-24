@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 
 /** What the board material does with a surface, beside its colour. */
-export const KIND = { plain: 0, water: 1, screen: 2, lamp: 3 } as const;
+export const KIND = { plain: 0, screen: 2, lamp: 3 } as const;
 
 export interface Surface {
   /** sRGB colour. */

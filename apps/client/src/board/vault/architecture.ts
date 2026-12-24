@@ -44,6 +44,8 @@ const SIDES = [
 
 export interface Vault {
   readonly board: THREE.BufferGeometry;
+  /** The flooded tiles' surface; null on a dry map. */
+  readonly water: THREE.BufferGeometry | null;
   /** One hall side each: +x, -x, +z, -z. */
   readonly hall: readonly THREE.BufferGeometry[];
   readonly lamps: readonly Lamp[];
@@ -166,13 +168,13 @@ function crate(b: Builder, x: number, y: number, cx: number, cz: number): void {
   }
 }
 
-function water(b: Builder, board: Board, x: number, y: number, cx: number, cz: number): void {
+function water(b: Builder, pool: Builder, board: Board, x: number, y: number, cx: number, cz: number): void {
   const slow = (dx: number, dy: number): boolean => {
     const nx = x + dx;
     const ny = y + dy;
     return nx >= 0 && ny >= 0 && nx < board.width && ny < board.height && board.tiles[ny * board.width + nx] === 'slow';
   };
-  b.at(cx, 0, cz).slab(1, 0.08, 1, { color: 0x0e3d4d, rough: 0.1, metal: 0.3, kind: KIND.water }, 0, -0.11);
+  pool.at(cx, 0, cz).quad([-0.5, -0.03, 0.5], [0.5, -0.03, 0.5], [0.5, -0.03, -0.5], [-0.5, -0.03, -0.5], { color: 0x0e3d4d, rough: 0.1, metal: 0.3 });
   // A stone rim where the water ends, and broken plates sticking out.
   SIDES.forEach((s) => {
     if (!slow(s.dx, s.dy)) b.at(cx + s.dx * 0.47, 0, cz + s.dy * 0.47, s.ry).slab(1, 0.12, 0.06, { color: 0x5d6470, rough: 0.7, metal: 0.3 }, 0.015, -0.12);
@@ -277,6 +279,7 @@ export function buildVault(board: Board, side: Side): Vault {
   const wx = (x: number): number => x - (w - 1) / 2;
   const wz = (y: number): number => y - (h - 1) / 2;
   const b = new Builder();
+  const pool = new Builder();
   const baseOf = (x: number, y: number): boolean | null => {
     const i = board.bases.findIndex((t) => t.some((p) => p.x === x && p.y === y));
     return i === -1 ? null : i === side;
@@ -288,7 +291,7 @@ export function buildVault(board: Board, side: Side): Vault {
       const cz = wz(y);
       if (t === 'wall') wall(b, board, x, y, cx, cz);
       else if (t === 'high') crate(b, x, y, cx, cz);
-      else if (t === 'slow') water(b, board, x, y, cx, cz);
+      else if (t === 'slow') water(b, pool, board, x, y, cx, cz);
       else {
         floor(b, x, y, cx, cz, baseOf(x, y));
         if (t === 'terminal') terminal(b, cx, cz);
@@ -308,7 +311,11 @@ export function buildVault(board: Board, side: Side): Vault {
     b.at(s.dx * far, 0, s.dy * far, s.ry).quad([-long / 2, -0.28, 0], [long / 2, -0.28, 0], [long / 2, -0.23, 0], [-long / 2, -0.23, 0], { color: 0x9fc4ff, glow: 1.1, kind: KIND.lamp });
   }
   for (let x = -Math.ceil(w / 4) - 5; x <= Math.ceil(w / 4) + 5; x++) {
-    for (let y = -Math.ceil(h / 4) - 4; y <= Math.ceil(h / 4) + 4; y++) b.at(x * 2, 0, y * 2).slab(1.97, 0.1, 1.97, { color: 0x3b4049, rough: 0.35, metal: 0.5 }, 0.02, -0.7);
+    for (let y = -Math.ceil(h / 4) - 4; y <= Math.ceil(h / 4) + 4; y++) {
+      // Nobody sees the floor under the platform.
+      if (Math.abs(x * 2) + 1 < w / 2 && Math.abs(y * 2) + 1 < h / 2) continue;
+      b.at(x * 2, 0, y * 2).slab(1.97, 0.1, 1.97, { color: 0x3b4049, rough: 0.35, metal: 0.5 }, 0.02, -0.7);
+    }
   }
   // Bases sit at the left and right ends of a map: the doors are there.
   const left = (board.bases[side][0]?.x ?? 0) < w / 2;
@@ -318,5 +325,5 @@ export function buildVault(board: Board, side: Side): Vault {
     hallSide(hb, i, long, far, i === 0 ? !left : i === 1 ? left : null);
     return hb.build();
   });
-  return { board: b.build(), hall: halls, lamps: lampsOf(board, side) };
+  return { board: b.build(), water: pool.triangles ? pool.build() : null, hall: halls, lamps: lampsOf(board, side) };
 }

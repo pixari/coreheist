@@ -11,7 +11,7 @@ import { BONES } from '../poses.ts';
 import type { Bone, Pose } from '../poses.ts';
 import { Builder } from './builder.ts';
 import type { Surface } from './builder.ts';
-import { boardUv, flashLight, keyed, lampPower, lightTex, noise, rgb, VAULT } from './shared.ts';
+import { boardUv, flashLight, keyed, lampPower, lightTex, noise, reflection, rgb, shine, VAULT } from './shared.ts';
 
 /** Where each bone starts, standing at rest, and which bone carries it. */
 const REST: Readonly<Record<Bone, { readonly at: readonly [number, number, number]; readonly on: Bone | null }>> = {
@@ -154,7 +154,7 @@ const material = keyed((spec: string) => {
   m.roughnessNode = surf.x;
   m.metalnessNode = surf.y;
   const lit = texture(lightTex(), boardUv(0.1)).rgb;
-  m.emissiveNode = tint.mul(lit).mul(lampPower).mul(0.55).add(tint.mul(0.1)).add(tint.mul(surf.z)).add(tint.mul(flashLight()));
+  m.emissiveNode = tint.mul(lit).mul(lampPower).mul(0.55).add(tint.mul(0.1)).add(tint.mul(surf.z)).add(tint.mul(flashLight())).add(reflection(normalWorld, surf.x).mul(mix(vec3(0.045), tint, surf.y)).mul(shine));
   // Dissolving: grains go out one by one, from the feet up, with a hot edge.
   const grain = texture(noise(), positionWorld.xy.add(positionWorld.zy).mul(0.9)).g.mul(0.55).add(positionWorld.y.mul(0.3)).add(0.02);
   m.maskNode = grain.greaterThan(gone.mul(1.1));

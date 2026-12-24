@@ -1,14 +1,14 @@
 ## 1. Rounds
 
-- [ ] 1.1 The vault: merged static board, baked light, readable fog, hall and vault doors
-- [ ] 1.2 Operatives: articulated figures, one silhouette per class
-- [ ] 1.3 Animation: idle, run, climb, strike, stagger, fall, return
+- [x] 1.1 The vault: merged static board, baked light, readable fog, hall and vault doors
+- [x] 1.2 Operatives: articulated figures, one silhouette per class
+- [x] 1.3 Animation: idle, run, climb, strike, stagger, fall, return
 - [ ] 1.4 Effects for hits, takedowns, cards and mines
 - [ ] 1.5 The core's theft: beam, trail, alarm
 - [ ] 1.6 Camera: entrance, impact, push on the deciding moments; reduced motion respected
 - [ ] 1.7 Holographic marks and health readable at phone size
 - [ ] 1.8 Night
-- [ ] 1.9 Frame rate on phones: draw calls, adaptive quality, calm when idle
+- [x] 1.9 Frame rate on phones: draw calls, adaptive quality, calm when idle
 - [ ] 1.10 Critical look on phone and computer, and the fixes that come out of it
 
 ## 2. Checks

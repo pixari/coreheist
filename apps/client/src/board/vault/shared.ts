@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
-  abs, attribute, cameraViewMatrix, clamp, dot, float, Fn, fract, mix, normalGeometry, normalWorld, normalWorldGeometry, output, positionWorld, pow, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4,
+  abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dot, float, Fn, fract, mix, normalGeometry, normalWorld, normalWorldGeometry, output, positionWorld, pow, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Board, Pos } from '@coreheist/rules';
 import { colour } from '../../ui/tokens.ts';
@@ -76,7 +76,7 @@ function noiseTexture(): THREE.DataTexture {
   };
   const [a, b, c, d] = [layer(6), layer(14), layer(40), layer(110)] as [Float32Array, Float32Array, Float32Array, Float32Array];
   const broad = a.map((v, i) => v * 0.55 + (b[i] as number) * 0.3 + (c[i] as number) * 0.15);
-  const fine = c.map((v, i) => v * 0.4 + (d[i] as number) * 0.6);
+  const fine = c.map((v, i) => v * 0.65 + (d[i] as number) * 0.35);
   const data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -133,7 +133,7 @@ export const alarmColour = uniform(new THREE.Vector3(1, 0.05, 0.1));
 /** Strength of the painted light: lower at night. */
 export const lampPower = uniform(1);
 /** How dark the unseen part is drawn. */
-export const veil = uniform(0.3);
+export const veil = uniform(0.4);
 /** Two moving lights without real lights: explosions, the core. xyz place, w reach. */
 export const flashes = [0, 1].map(() => ({ at: uniform(new THREE.Vector4(0, 0, 0, 1)), colour: uniform(new THREE.Vector3()) }));
 
@@ -209,15 +209,32 @@ export const flashLight = Fn(() => {
   return sum;
 });
 
-const luma = (c: ReturnType<typeof vec3>) => dot(c, vec3(0.3, 0.55, 0.15));
+const luma = (c: Node<'vec3'>) => dot(c, vec3(0.3, 0.55, 0.15));
 
-/** The static board: walls, floor, crates, consoles, the hall. */
-export const boardMaterial = once(() => {
+/**
+ * What steel and water reflect: a dark room with two long lamps overhead, blue light from one end and
+ * orange from the other. Computed instead of sampled, because a reflection map costs a phone more than
+ * everything else on the board.
+ */
+export const reflection = Fn(([n, rough]: [Node<'vec3'>, Node<'float'>]) => {
+  const r = positionWorld.sub(cameraPosition).normalize().reflect(n);
+  const blur = rough.mul(0.75).add(0.06);
+  const lamp = (at: number) => smoothstep(blur.add(0.08), 0, abs(r.z.sub(at))).mul(smoothstep(0.25, 0.7, r.y));
+  const lamps = vec3(1, 0.86, 0.7).mul(lamp(0.42)).add(vec3(0.8, 0.9, 1).mul(lamp(-0.3))).mul(float(1.15).sub(rough));
+  const ends = vec3(0.1, 0.32, 0.75).mul(smoothstep(0.25, 1, r.x.negate())).add(vec3(0.75, 0.27, 0.08).mul(smoothstep(0.25, 1, r.x)));
+  const room = vec3(0.05, 0.065, 0.09).add(vec3(0.16, 0.19, 0.25).mul(smoothstep(-0.3, 1, r.y)));
+  return room.add(lamps.mul(1.5)).add(ends.mul(0.55));
+});
+/** How strongly the reflections shine: lower at night. */
+export const shine = uniform(1);
+
+/** The static board. `solid`: walls, floor, crates, consoles, the hall; `water`: the flooded floor. */
+export const boardMaterial = keyed((what: 'solid' | 'water') => {
   const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'board';
   const tint = attribute<'vec3'>('tint', 'vec3').xyz;
   const surf = attribute<'vec4'>('surf', 'vec4');
   const kind = surf.w;
-  const isWater = step(0.5, kind).mul(step(kind, 1.5));
   const isScreen = step(1.5, kind).mul(step(kind, 2.5));
   const isLamp = step(2.5, kind);
 
@@ -225,18 +242,18 @@ export const boardMaterial = once(() => {
   const side = step(0.5, abs(normalGeometry.x));
   const p = positionWorld;
   const flat = mix(mix(p.xy, p.zy, side), p.xz, up);
-  const stains = texture(noise(), flat.mul(0.17));
-  const ripple = texture(noise(), p.xz.mul(0.35).add(vec2(time.mul(0.02), time.mul(0.013))));
-  const ripple2 = texture(noise(), p.xz.mul(0.22).sub(vec2(time.mul(0.016), time.mul(-0.011))));
+  const stains = texture(noise(), flat.mul(0.29));
 
-  const wear = stains.r.mul(0.5).add(stains.g.mul(0.42)).add(texture(noise(), flat.mul(0.61)).g.mul(0.36)).add(0.36);
-  const albedo = tint.mul(mix(wear, float(1), clamp(isWater.add(isScreen).add(isLamp), 0, 1)));
+  const wear = stains.r.mul(0.5).add(stains.g.mul(0.78)).add(0.36);
+  const albedo = tint.mul(mix(wear, float(1), clamp(isScreen.add(isLamp), 0, 1)));
   m.colorNode = albedo;
-  m.roughnessNode = clamp(surf.x.add(stains.r.sub(0.5).mul(0.55)), 0.08, 1);
+  const rough = clamp(surf.x.add(stains.r.sub(0.5).mul(0.55)), 0.08, 1);
+  m.roughnessNode = rough;
   m.metalnessNode = surf.y;
 
   // The surface's small bumps, along the two axes of the face.
-  const slope = mix(stains.zw.sub(0.5).mul(0.35), ripple.zw.add(ripple2.zw).sub(1).mul(0.42), isWater);
+  const wave = (scale: number, x: number, y: number) => texture(noise(), p.xz.mul(scale).add(vec2(time.mul(x), time.mul(y)))).zw;
+  const slope = what === 'water' ? wave(0.35, 0.02, 0.013).add(wave(0.22, -0.016, 0.011)).sub(1).mul(0.42) : stains.zw.sub(0.5).mul(0.35);
   const onWall: Node<'vec3'> = mix(vec3(slope.x, slope.y, 0), vec3(0, slope.y, slope.x), side);
   const bump = onWall.mul(up.oneMinus()).add( vec3(slope.x, 0, slope.y).mul(up));
   const n = normalWorldGeometry.add(bump).normalize();
@@ -248,7 +265,9 @@ export const boardMaterial = once(() => {
   const scan = sin(p.y.mul(90).sub(time.mul(5))).mul(0.25).add(0.8);
   const pulse = sin(time.mul(7)).mul(0.5).add(0.5);
   const glowColour = mix(tint, alarmColour.mul(pulse.mul(1.6).add(0.2)), alarm.mul(isLamp));
+  const mirror = reflection(n, rough).mul(mix(vec3(0.045), albedo, surf.y)).mul(shine);
   m.emissiveNode = albedo.mul(lit.rgb).mul(lampPower)
+    .add(mirror)
     .add(albedo.mul(flashLight()).mul(seen))
     .add(glowColour.mul(surf.z).mul(mix(float(1), scan, isScreen)));
 
@@ -265,7 +284,12 @@ export const boardMaterial = once(() => {
     const danger = smoothstep(0.4, 0.6, tiles.g).mul(up);
     const stripes = smoothstep(0.55, 0.75, abs(fract(p.x.add(p.z).mul(2.2)).sub(0.5)).mul(2));
     const rim = smoothstep(0.35, 0.5, tiles.g).mul(float(1).sub(smoothstep(0.5, 0.65, tiles.g))).mul(up);
+    // The alarm: beams of the warning lamps sweep the whole vault, seen or not.
+    const turn = atan(p.z, p.x).add(time.mul(2.4));
+    const sweep = pow(abs(sin(turn)), 14).mul(p.xz.length().mul(0.12).clamp(0, 1)).mul(smoothstep(16, 7, p.xz.length())).mul(normalWorldGeometry.y.mul(0.5).add(0.5));
+    const warning = alarmColour.mul(sweep.mul(0.2).add(pulse.mul(0.025))).mul(alarm);
     const out = mix(cold, lightOut, seen)
+      .add(warning)
       .add(vec3(0.1, 0.42, 0.8).mul(edge).mul(0.7))
       .add(vec3(1, 0.06, 0.12).mul(danger.mul(stripes.mul(0.085).add(0.025)).add(rim.mul(0.4))));
     return vec4(out, 1);

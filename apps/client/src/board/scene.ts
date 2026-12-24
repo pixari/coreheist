@@ -132,7 +132,6 @@ export class BoardScene {
 
   async init(): Promise<void> {
     await this.renderer.init();
-    this.#stage.start();
     this.renderer.setAnimationLoop((t) => this.#frame(t));
   }
 
@@ -229,11 +228,10 @@ export class BoardScene {
     const free = Math.max(h * 0.4, h - top - bottom);
     const freeW = Math.max(w * 0.4, w - left - right);
     const tall = w < h;
-    // Seen from higher up on a phone, tiles are taller and easier to hit.
-    const elevation = tall ? 1.02 : 0.92;
     const side = this.#ownBaseX < 0 ? -1 : 1;
     const target = this.#controls.target.set(0, 0, 0);
     const tan = Math.tan(THREE.MathUtils.degToRad(this.#camera.fov / 2));
+    let elevation = 0.92;
     const place = (d: number): void => {
       const back = Math.cos(elevation) * d;
       this.#camera.position.set(tall ? side * back : 0, Math.sin(elevation) * d, tall ? 0 : back);
@@ -255,14 +253,27 @@ export class BoardScene {
       }
       return out;
     };
-    let near: number = this.#controls.minDistance;
-    let far: number = this.#controls.maxDistance;
-    for (let i = 0; i < 24; i++) {
-      const d = (near + far) / 2;
-      const s = box(d);
-      if (s.r - s.l <= freeW * (tall ? 0.98 : 0.94) && s.t - s.b <= free * 0.97) far = d;
-      else near = d;
+    const closest = (): number => {
+      let near: number = this.#controls.minDistance;
+      let far: number = this.#controls.maxDistance;
+      for (let i = 0; i < 20; i++) {
+        const d = (near + far) / 2;
+        const s = box(d);
+        if (s.r - s.l <= freeW * (tall ? 0.98 : 0.94) && s.t - s.b <= free * 0.97) far = d;
+        else near = d;
+      }
+      return far;
+    };
+    // The tilt that makes the tiles largest: steep where the board can use the height, lower where it can't.
+    let best = { far: Infinity, elevation };
+    for (const e of [0.8, 0.88, 0.96, 1.03]) {
+      elevation = e;
+      const far = closest();
+      // A steeper view shows more of each tile, so it wins unless it needs a clearly longer way back.
+      if (far < best.far * 1.03) best = { far, elevation: e };
     }
+    elevation = best.elevation;
+    const { far } = best;
     const s = box(far);
     this.#camera.setViewOffset(w, h, (right - left) / 2 + (s.l + s.r) / 2, (bottom - top) / 2 - (s.t + s.b) / 2, w, h);
     this.#controls.update();
@@ -429,7 +440,7 @@ export class BoardScene {
       }
       // A stolen core sets the vault's lamps off, in the colour of the side that lost it.
       const lost = v.result ? undefined : ([v.side, v.side === 0 ? 1 : 0] as const).find((s) => v.cores[s].at === 'unit' || v.cores[s].at === 'carried');
-      this.#effects.alarm(lost === undefined ? null : lost === v.side ? 'blood' : 'gold');
+      this.#effects.alarm(lost === undefined ? null : lost === v.side ? 'blood' : 'enemy');
       this.#theme.setTiles(v.seen, this.#threat);
     };
     if (moments.length === 0) {
@@ -713,7 +724,7 @@ export class BoardScene {
     // Own mines, hidden from the enemy.
     for (const p of v.mines) this.#mark(t.mine(), p, 0);
     for (const p of Object.values(v.lastKnown)) this.#mark(t.ring('lastKnown'), p, 0.06);
-    for (const p of v.smoke) this.#mark(t.smoke(), p, 0, 'stand');
+    for (const p of v.smoke) if (tileAt(v.board, p) !== 'wall') this.#mark(t.smoke(), p, 0, 'stand');
     for (const p of v.barricades) this.#mark(t.barricade(), p, 0);
   }
 

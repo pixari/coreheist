@@ -167,7 +167,7 @@ export class Actor {
     this.figure.set('shield', this.#shield);
     this.#health.userData['hurt'] = this.#hurt;
     this.#health.quaternion.copy(camera.quaternion);
-    this.#health.visible = this.#gone < 0.5;
+    this.#health.visible = this.#gone < 0.5 && (this.hp > 0 || this.#hurt > 0.3);
     this.#foot.visible = this.#gone < 0.5;
   }
 

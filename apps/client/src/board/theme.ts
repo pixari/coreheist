@@ -22,8 +22,6 @@ export type Hue = 'own' | 'enemy' | 'hit' | 'blood' | 'heal' | 'scan' | 'trick' 
 
 /** What the board needs to draw a match after `Theme.stage` set the scene up. */
 export interface Stage {
-  /** Called once, when the renderer is ready. */
-  start(): void;
   /** Night dims and cools the table; day restores it. */
   setNight(on: boolean): void;
   /** The glow around bright things: off on slow devices. */

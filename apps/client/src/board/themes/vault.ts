@@ -21,8 +21,8 @@ export { VAULT };
 const teamColor = (team: Team): number => (team === 'own' ? VAULT.own : VAULT.enemy);
 const field = once(() => new TileField());
 
-const solid = (geo: THREE.BufferGeometry, shadow = true): THREE.Mesh => {
-  const m = new THREE.Mesh(geo, boardMaterial());
+const solid = (geo: THREE.BufferGeometry, shadow = true, what: 'solid' | 'water' = 'solid'): THREE.Mesh => {
+  const m = new THREE.Mesh(geo, boardMaterial(what));
   m.castShadow = shadow;
   m.receiveShadow = true;
   return m;
@@ -112,6 +112,7 @@ export const vaultTheme: Theme = {
     const g = new THREE.Group();
     const main = solid(built.board);
     g.add(main);
+    if (built.water) g.add(solid(built.water, false, 'water'));
     hall = built.hall.map((geo, i) => {
       const mesh = solid(geo, false);
       g.add(mesh);
