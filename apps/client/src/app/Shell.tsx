@@ -24,6 +24,8 @@ import { FeedbackScreen } from '../screens/feedback/FeedbackScreen.tsx';
 import type { FeedbackDraft } from '../match/notes.ts';
 import { AccountScreen } from '../screens/account/AccountScreen.tsx';
 import type { AccountActions } from '../screens/account/AccountScreen.tsx';
+import { HistoryScreen } from '../screens/history/HistoryScreen.tsx';
+import type { HistoryState } from '../screens/history/HistoryScreen.tsx';
 import type { AccountModel } from './account.ts';
 import type { Route, Router } from './router.ts';
 import type { SoundSettings } from '../platform/audio.ts';
@@ -62,6 +64,8 @@ export interface ShellModel {
   /** The call sign shown to online opponents: the account's, or the one remembered on the device. */
   readonly callsign: ReadonlySignal<string>;
   readonly account: AccountModel;
+  /** The signed-in player's past matches, while their screen is open. */
+  readonly history: ReadonlySignal<HistoryState>;
   /** Online, after the end: the two players and who asked for a rematch. */
   readonly duel: Signal<Duel | null>;
 }
@@ -82,6 +86,8 @@ export interface ShellActions {
   /** Draws another call sign, for the account or the device. */
   newCallsign(): void;
   readonly account: AccountActions;
+  /** The next page of past matches. */
+  moreHistory(): void;
   readonly build: string;
   readonly match: MatchActions;
 }
@@ -106,6 +112,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
     if (route.name === 'home') router.go(to);
     else router.replace(to);
   };
+  const signedIn = !!model.account.current.value;
   const toast = model.toast.value;
   const hud = model.hud.value;
   return (
@@ -155,16 +162,18 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
       {route.name === 'rules' && <Rules inMatch={model.inMatch.value} onBack={() => router.back()} onTab={tab} />}
       {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onShare={actions.share} />}
       {route.name === 'result' && model.ending.value && (
-        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} onRematch={actions.rematch} />
+        <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} guest={model.account.current.value === null} onRematch={actions.rematch} />
       )}
       {route.name === 'about' && <About build={actions.build} onBack={() => router.back()} onFeedback={() => router.go({ name: 'feedback' })} />}
-      {route.name === 'account' && (
+      {route.name === 'history' && signedIn && <HistoryScreen history={model.history.value} onMore={actions.moreHistory} onPlay={() => tab('play')} onBack={() => router.back()} />}
+      {(route.name === 'account' || (route.name === 'history' && !signedIn)) && (
         <AccountScreen
           account={model.account.current.value}
           fresh={model.account.fresh.value}
           callsign={model.callsign.value}
           actions={actions.account}
           onNewCallsign={actions.newCallsign}
+          onHistory={() => router.go({ name: 'history' })}
           onBack={() => router.back()}
           onTab={tab}
         />

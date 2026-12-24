@@ -37,6 +37,7 @@ export interface AccountScreenProps {
   readonly callsign: string;
   readonly actions: AccountActions;
   readonly onNewCallsign: () => void;
+  readonly onHistory: () => void;
   readonly onBack: () => void;
   readonly onTab: (tab: MainTab) => void;
   /** Where the screen starts, for the gallery. */
@@ -165,7 +166,7 @@ function SaveButtons({ id, actions }: { readonly id: string; readonly actions: A
 }
 
 function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
-  const { account, callsign, actions, onNewCallsign, onBack, onTab, signedIn = 'main', failure } = p;
+  const { account, callsign, actions, onNewCallsign, onHistory, onBack, onTab, signedIn = 'main', failure } = p;
   const [view, setView] = useState(signedIn);
   const back = (): void => setView('main');
   if (view === 'password') return <ChangePassword account={account} actions={actions} failure={failure} onDone={back} />;
@@ -183,6 +184,8 @@ function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
         </Panel>
         <IconButton icon="random" label="Draw another call sign" onClick={onNewCallsign} />
       </div>
+
+      <Button id="open-history" icon="fight" block onClick={onHistory}>Match history</Button>
 
       <Label>Your ID</Label>
       <Panel fillClass={s.card}>
@@ -252,7 +255,7 @@ function Delete({ actions, failure, onDone }: PartProps) {
         </>
       }
     >
-      <p class={s.text}>Your ID, call sign and password are removed at once, and this cannot be undone. Our safety copies forget them within seven days.</p>
+      <p class={s.text}>Your ID, call sign, password and match history are removed at once, and this cannot be undone. Our safety copies forget them within seven days.</p>
       <Form id="delete-form" onSubmit={() => void form.send(() => actions.remove(password))}>
         <Field id="delete-password" kind="password" label="Your password, to confirm" autoComplete="current-password" value={password} onInput={setPassword} />
         <Problem failure={form.failure} />

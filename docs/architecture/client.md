@@ -117,6 +117,8 @@ desktop sizes.
 - The account lives in `app/account.ts`: who is signed in, and the actions of the account screen, over the
   requests in `platform/account.ts`. The session is a cookie that scripts cannot read, so the page learns who
   is signed in by asking the server. `model.callsign` is the account's name, or the device's for a guest.
+- Past matches live in `app/history.ts`, over the request in `match/history.ts`: read from the newest at every
+  visit to the history screen, a page at a time.
 - Input is pure (`match/input.ts`): `clickTile(view, state, tile, { confirm })` returns the next state
   and the intent to send. With `confirm` (touch) a first tap returns a `preview` instead of acting.
 - Behind a screen the board shows the chosen map as a still backdrop (`scene.backdrop`): it is drawn

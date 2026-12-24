@@ -23,13 +23,13 @@
 
 ## 3. Names in matches and history (PR 3)
 
-- [ ] 3.0 With the online duel merged: a signed-in seat uses the account's name, whatever the client sends; a rematch in the same room is a match of its own in the history, with the sides swapped
-- [ ] 3.1 Seats read the session; foreign origins are guests; CORS headers of matchmaking removed; tests
-- [ ] 3.2 Opponent's name in the lobby and the match; a test that no message contains an ID
-- [ ] 3.3 Finished online matches and verified bot matches are stored; tests for guest, forfeit, altered match, deleted account
-- [ ] 3.4 For guests, one quiet line on the result screen: an account keeps their matches (moved here from step 2: it is true only now)
-- [ ] 3.5 History screen in pages, with empty state; stories and snapshots
-- [ ] 3.6 Emulated players with accounts: 100 matches at once, every history correct
+- [x] 3.0 With the online duel merged: a signed-in seat uses the account's name, whatever the client sends; a rematch in the same room is a match of its own in the history, with the sides swapped
+- [x] 3.1 Seats read the session; foreign origins are guests; CORS headers of matchmaking removed; tests
+- [x] 3.2 Opponent's name in the lobby and the match; a test that no message contains an ID
+- [x] 3.3 Finished online matches and verified bot matches are stored; tests for guest, forfeit, altered match, deleted account
+- [x] 3.4 For guests, one quiet line on the result screen: an account keeps their matches (moved here from step 2: it is true only now)
+- [x] 3.5 History screen in pages, with empty state; stories and snapshots
+- [x] 3.6 Emulated players with accounts: 100 matches at once, every history correct
 
 ## 4. Passkeys (PR 4)
 

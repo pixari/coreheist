@@ -18,11 +18,12 @@ export type Route =
   | { readonly name: 'result' }
   | { readonly name: 'about' }
   | { readonly name: 'feedback' }
-  | { readonly name: 'account' };
+  | { readonly name: 'account' }
+  | { readonly name: 'history' };
 
 export type RouteName = Route['name'];
 
-const NAMES: readonly RouteName[] = ['home', 'loadout', 'setup', 'rules', 'lobby', 'match', 'result', 'about', 'feedback', 'account'];
+const NAMES: readonly RouteName[] = ['home', 'loadout', 'setup', 'rules', 'lobby', 'match', 'result', 'about', 'feedback', 'account', 'history'];
 
 /** The parts of `window.history` and `window` the router uses, so tests can pass fakes. */
 export interface HistoryLike {

@@ -13,7 +13,7 @@ export interface AccountModel {
   readonly fresh: ReadonlySignal<FreshAccount | null>;
 }
 
-export function createAccount(api: AccountApi, guestName: () => string, toast: (text: string) => void): { model: AccountModel; actions: AccountActions; rename: () => Promise<void> } {
+export function createAccount(api: AccountApi, guestName: () => string, toast: (text: string) => void): { model: AccountModel; actions: AccountActions; rename: () => Promise<void>; signedOut: () => void } {
   const current = signal<Account | null | undefined>(undefined);
   const fresh = signal<FreshAccount | null>(null);
 
@@ -64,6 +64,8 @@ export function createAccount(api: AccountApi, guestName: () => string, toast: (
   return {
     model: { current, fresh },
     actions,
+    /** The server no longer knows this session. */
+    signedOut: () => { current.value = null; },
     async rename() {
       const failure = settle(await api.rename());
       if (failure) toast(failureText(failure));

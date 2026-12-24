@@ -14,6 +14,9 @@ import { About } from './about/About.tsx';
 import { FeedbackScreen } from './feedback/FeedbackScreen.tsx';
 import type { SendState } from './feedback/FeedbackScreen.tsx';
 import { AccountScreen } from './account/AccountScreen.tsx';
+import { HistoryScreen } from './history/HistoryScreen.tsx';
+import type { HistoryState } from './history/HistoryScreen.tsx';
+import type { PastMatch } from '../match/history.ts';
 import type { AccountActions, AccountScreenProps } from './account/AccountScreen.tsx';
 import { EMPTY_FEEDBACK } from '../match/notes.ts';
 import type { FeedbackDraft } from '../match/notes.ts';
@@ -85,7 +88,7 @@ const ok = (): Promise<null> => Promise.resolve(null);
 const ACCOUNT_ACTIONS: AccountActions = { create: ok, signIn: ok, signOut: () => Promise.resolve(), changePassword: ok, remove: ok, copyId: none, downloadId: none, saved: none };
 const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24) };
 function AccountDemo(p: Partial<AccountScreenProps>) {
-  return <AccountScreen account={null} fresh={null} callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onBack={none} onTab={none} {...p} />;
+  return <AccountScreen account={null} fresh={null} callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onHistory={none} onBack={none} onTab={none} {...p} />;
 }
 
 export const AccountNew: Story = { render: () => <AccountDemo /> };
@@ -96,6 +99,20 @@ export const AccountSaveId: Story = { render: () => <AccountDemo fresh={{ id: AC
 export const AccountSignedIn: Story = { render: () => <AccountDemo account={ACCOUNT} /> };
 export const AccountChangePassword: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="password" /> };
 export const AccountDelete: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="delete" /> };
+
+const NOW = Date.UTC(2026, 11, 24, 18);
+const PAST: readonly PastMatch[] = [
+  { id: 'a', mode: 'online', endedAt: NOW - 5 * 60_000, map: 'gen-209', night: true, outcome: 'win', reason: 'capture', turn: 11, squad: ['runner', 'scout', 'guard'], opponent: { kind: 'player', name: 'Crimson Mantis 81' } },
+  { id: 'b', mode: 'bot', endedAt: NOW - 3 * 3_600_000, map: 'alpha', night: false, outcome: 'loss', reason: 'elimination', turn: 9, squad: ['runner', 'runner', 'guard'], opponent: { kind: 'bot', name: null } },
+  { id: 'c', mode: 'online', endedAt: NOW - 5 * 86_400_000, map: 'bravo', night: false, outcome: 'draw', reason: 'draw', turn: 16, squad: ['scout', 'scout', 'guard'], opponent: { kind: 'guest', name: null } },
+  { id: 'd', mode: 'online', endedAt: NOW - 9 * 86_400_000, map: 'gen-17', night: false, outcome: 'win', reason: 'forfeit', turn: 4, squad: ['runner', 'scout', 'guard'], opponent: { kind: 'deleted', name: null } },
+];
+function HistoryDemo(p: Partial<HistoryState>) {
+  return <HistoryScreen history={{ matches: PAST, more: false, status: 'ready', ...p }} now={NOW} onMore={none} onPlay={none} onBack={none} />;
+}
+export const History: Story = { render: () => <HistoryDemo more /> };
+export const HistoryEmpty: Story = { render: () => <HistoryDemo matches={[]} /> };
+export const HistoryFailed: Story = { render: () => <HistoryDemo status="failed" /> };
 
 export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onCopy={none} /> };
 export const LobbyWaiting: Story = {
@@ -117,7 +134,7 @@ export const ResultOnlineTheyLeft: Story = {
   render: () => <Result outcome="win" sentence="You win: Crimson Mantis 81 left the match." turn={6} limit={16} where="on the server" online duel={{ ...DUEL, open: false }} onRematch={none} onDone={none} />,
 };
 export const ResultVictory: Story = {
-  render: () => <Result outcome="win" sentence="You win by capture." turn={11} limit={16} where="on the server" online={false} stats={{ dealt: 7, taken: 4, downs: 2, lost: 1, cards: 5, tiles: 38 }} onDone={none} />,
+  render: () => <Result outcome="win" sentence="You win by capture." turn={11} limit={16} where="on the server" online={false} guest stats={{ dealt: 7, taken: 4, downs: 2, lost: 1, cards: 5, tiles: 38 }} onDone={none} />,
 };
 export const ResultDefeat: Story = {
   render: () => <Result outcome="loss" sentence="Your opponent wins by capture." turn={14} limit={16} where="on the server" online onDone={none} />,
