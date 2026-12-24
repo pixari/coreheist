@@ -25,6 +25,8 @@ export interface HomeProps {
   readonly mode: Mode;
   /** Opened from an invite link: the map comes from the host and the only way is to join. */
   readonly invited?: boolean;
+  /** Who invited the person, by call sign, when the link says. */
+  readonly inviter?: string | null;
   /** Why the match cannot start yet (an unfinished deck), or null. */
   readonly problem: string | null;
   readonly onMode: (mode: Mode) => void;
@@ -37,7 +39,7 @@ export interface HomeProps {
 }
 
 /** The first screen: your squad and deck at a glance, how to play, and one big button. */
-export function Home({ choices, mode, invited = false, problem, onMode, onEdit, onSettings, onPlay, onTab, onAbout, onFeedback }: HomeProps) {
+export function Home({ choices, mode, invited = false, inviter = null, problem, onMode, onEdit, onSettings, onPlay, onTab, onAbout, onFeedback }: HomeProps) {
   const slots = Array.from({ length: RULES.deckSize }, (_, i) => choices.deck[i]);
   const where = `${mapName(choices.map)} · ${choices.night ? 'night' : 'day'}`;
   const sub = problem ?? (invited ? 'Pick your squad, then join · 30 s turns' : mode === 'bot' ? `${where} · no clock` : `${where} · 30 s turns`);
@@ -75,7 +77,7 @@ export function Home({ choices, mode, invited = false, problem, onMode, onEdit, 
         <Panel tone="target" glow>
           <p class={s.invite}>
             <Icon name="friend" size={18} />
-            You were invited to a match. Check your squad and deck, then join. Each turn lasts 30 seconds.
+            {inviter ? <span><b>{inviter}</b> challenges you to a match.</span> : 'You were invited to a match.'} Check your squad and deck, then join. Each turn lasts 30 seconds.
           </p>
         </Panel>
       )}

@@ -406,6 +406,7 @@ export const ERRORS: Readonly<Record<string, string>> = {
   no_free_base: 'No free base tile to come back to.',
   unit_down: 'That unit is down.',
   match_over: 'The match is over.',
+  opponent_left: 'Your opponent has left the room: start a new match instead.',
 };
 
 /** What happens to a unit downed now: it comes back, or it is out for the rest of the match. */

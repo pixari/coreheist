@@ -1,5 +1,5 @@
 .button { display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.strip { display: flex; gap: var(--space-3); align-items: center; padding: 9px var(--space-3); font-size: 12.5px; line-height: 1.4; }
-.who { font-family: var(--font-display); font-size: var(--size-caption); font-weight: 600; letter-spacing: 0.16em; color: var(--colour-enemy); text-transform: uppercase; white-space: nowrap; }
+.strip { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); align-items: center; padding: 9px var(--space-3); font-size: 12.5px; line-height: 1.4; }
+.who { flex: 0 1 auto; min-width: 0; font-family: var(--font-display); font-size: var(--size-caption); font-weight: 600; letter-spacing: 0.16em; color: var(--colour-enemy); text-transform: uppercase; }
 .icon { color: var(--colour-enemy); flex: none; }
-.lines { margin: 0; padding: 0; list-style: none; }
+.lines { flex: 1 1 160px; margin: 0; padding: 0; list-style: none; }

@@ -66,6 +66,11 @@ export class MatchHost {
     return this.#loadouts[side] !== null;
   }
 
+  /** The squad and deck a seat played with, for a rematch. */
+  loadout(side: Side): Loadout | null {
+    return this.#loadouts[side];
+  }
+
   /** A seat picks its squad and deck; the match starts when both have. */
   setup(side: Side, loadout: Loadout): HostResult {
     if (this.#state) return { ok: false, error: 'already_started' };

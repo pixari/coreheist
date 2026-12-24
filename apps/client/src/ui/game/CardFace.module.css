@@ -25,7 +25,12 @@
 /* compact: the hand, five or six to a phone's width: the kind is the colour, the name sits under the icon. */
 .compact { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 62px; padding: 0 3px; text-align: center;
   background: linear-gradient(180deg, color-mix(in srgb, var(--k) 26%, transparent), transparent 75%); border-top: 2px solid var(--k); }
-.compact .name { font-size: 11px; line-height: 1.1; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.compact .name { font-size: 11px; line-height: 1.1; letter-spacing: 0.02em; hyphens: auto; overflow-wrap: anywhere; }
+/* Seven cards on a small phone: names break at syllables, a size smaller, rather than mid-letter. */
+@container (max-width: 46px) {
+  .compact { padding: 0 1px; }
+  .compact .name { font-size: 10px; letter-spacing: 0; }
+}
 .selected .compact { height: 74px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* slot: one place in the deck strip */

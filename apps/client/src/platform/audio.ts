@@ -9,7 +9,7 @@
 
 export type Sound =
   | 'tap' | 'select' | 'preview' | 'step' | 'hit' | 'critical' | 'down' | 'card' | 'scan' | 'whoosh'
-  | 'alarm' | 'pickup' | 'turn' | 'enemyTurn' | 'tick' | 'error' | 'mine' | 'win' | 'lose' | 'draw';
+  | 'alarm' | 'pickup' | 'turn' | 'enemyTurn' | 'tick' | 'error' | 'mine' | 'win' | 'lose' | 'draw' | 'signal';
 
 /** How tense the soundtrack is: 0 calm, 1 moving, 2 a core is off its pedestal. */
 export type Intensity = 0 | 1 | 2;
@@ -301,6 +301,10 @@ const SOUNDS: Readonly<Record<Sound, (a: Audio, t: number) => void>> = {
   enemyTurn: (a, t) => {
     a.tone(t, hz(57), 0.3, { type: 'triangle', gain: 0.12, out: a.wet });
     a.tone(t + 0.1, hz(53), 0.4, { type: 'triangle', gain: 0.12, out: a.wet });
+  },
+  signal: (a, t) => {
+    a.tone(t, hz(76), 0.09, { type: 'sine', gain: 0.12, out: a.wet });
+    a.tone(t + 0.08, hz(83), 0.14, { type: 'sine', gain: 0.1, out: a.wet });
   },
   tick: (a, t) => a.tone(t, 2000, 0.02, { type: 'square', gain: 0.06 }),
   error: (a, t) => a.tone(t, 160, 0.14, { type: 'square', gain: 0.12, to: 120 }),

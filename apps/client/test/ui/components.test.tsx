@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { Button, CardFace, EndTurnButton, HandRow, Pips, Segmented, TurnTrack } from '../../src/ui/index.ts';
+import { breakable } from '../../src/ui/game/CardFace.tsx';
 
 afterEach(cleanup);
 
@@ -14,6 +15,13 @@ describe('design-system components', () => {
     rerender(<Button onClick={tap} disabled>Play</Button>);
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(tap).toHaveBeenCalledTimes(1);
+  });
+
+  it('long card names break between syllables only', () => {
+    const shown = (n: string): string => breakable(n).replace(/\u00AD/g, '-');
+    expect(shown('Barricade')).toBe('Bar-ricade');
+    expect(shown('Silence')).toBe('Silence');
+    expect(shown('Quick return')).toBe('Quick return');
   });
 
   it('CardFace shows the kind from the catalog and reports selection', () => {
