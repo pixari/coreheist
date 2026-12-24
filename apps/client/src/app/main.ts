@@ -28,6 +28,7 @@ import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '
 import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes.ts';
 import { readJson, writeJson } from '../platform/storage.ts';
 import { accountApi } from '../platform/account.ts';
+import { passkeyDevice, passkeysSupported } from '../platform/passkeys.ts';
 import { historyApi } from '../match/history.ts';
 import type { Mode } from '../screens/home/Home.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
@@ -83,7 +84,7 @@ const joinParam = new URLSearchParams(location.search).get('match');
 const fromParam = new URLSearchParams(location.search).get('from');
 /** The call sign of this device, for a guest. */
 const deviceName = signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY)));
-const account = createAccount(accountApi(window.fetch.bind(window)), () => deviceName.value, toast);
+const account = createAccount(accountApi(window.fetch.bind(window), passkeyDevice), () => deviceName.value, toast);
 const matchHistory = createHistory(historyApi((url) => window.fetch(url)), account.signedOut);
 const model: ShellModel = {
   router: createRouter(window.history, window),
@@ -104,6 +105,7 @@ const model: ShellModel = {
   callsign: computed(() => account.model.current.value?.name ?? deviceName.value),
   account: account.model,
   history: matchHistory.state,
+  passkeys: passkeysSupported(),
 };
 const { router } = model;
 // Read again at every visit, and when another account signs in.

@@ -5,7 +5,7 @@
 import {
   Angry, Bug, TriangleAlert, CircleQuestionMark, FlaskConical, Frown, Heart, Laugh, Lightbulb, Meh, Send, Smile,
   ArrowLeftRight, BookOpen, Bomb, Bot, ChevronRight, LogOut, Map as MapIcon, RadioTower, EyeOff, BrickWall, Check, ChevronLeft, Copy, Crosshair, Eye, Footprints,
-  Download, Gem, Ghost, KeyRound, Hand, Hourglass, MessageCircle, MessageCircleOff, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Music, Play, Radar,
+  Download, Gem, Ghost, KeyRound, Fingerprint, Hand, Hourglass, MessageCircle, MessageCircleOff, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Music, Play, Radar,
   RotateCcw, Route, ScanEye, Settings, Share2, Shield, ShieldPlus, Shuffle, Sun, Swords, Trophy, User,
   Users, Volume2, VolumeX, X, Zap,
 } from 'lucide-preact';
@@ -46,6 +46,7 @@ export const ICONS = {
   copy: Copy,
   download: Download,
   key: KeyRound,
+  passkey: Fingerprint,
   alert: TriangleAlert,
   share: Share2,
   note: MessageSquareText,

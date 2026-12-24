@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, Field, Icon, IconButton, Panel, Segmented } from '../../ui/index.ts';
-import type { Account, Failure } from '../../platform/account.ts';
+import type { Account, Failure, Proof } from '../../platform/account.ts';
 import { Frame, Label } from '../frame/Frame.tsx';
 import type { MainTab } from '../frame/Frame.tsx';
 import { failureText } from './words.ts';
@@ -18,8 +18,11 @@ export interface AccountActions {
   create(password: string): Promise<Failure | null>;
   signIn(id: string, password: string): Promise<Failure | null>;
   signOut(everywhere: boolean): Promise<void>;
-  changePassword(password: string, newPassword: string): Promise<Failure | null>;
-  remove(password: string): Promise<Failure | null>;
+  changePassword(proof: Proof, newPassword: string): Promise<Failure | null>;
+  remove(proof: Proof): Promise<Failure | null>;
+  passkeySignIn(): Promise<Failure | null>;
+  addPasskey(proof: Proof): Promise<Failure | null>;
+  removePasskey(id: string): Promise<void>;
   copyId(id: string): void;
   downloadId(id: string): void;
   /** The player has saved the ID of the new account. */
@@ -27,12 +30,14 @@ export interface AccountActions {
 }
 
 export type SignedOutView = 'new' | 'signIn';
-export type SignedInView = 'main' | 'password' | 'delete';
+export type SignedInView = 'main' | 'password' | 'passkeys' | 'delete';
 
 export interface AccountScreenProps {
   /** Null when signed out; undefined until known. */
   readonly account: Account | null | undefined;
   readonly fresh: FreshAccount | null;
+  /** This browser can use passkeys. */
+  readonly canPasskey: boolean;
   /** The call sign the player goes by now. */
   readonly callsign: string;
   readonly actions: AccountActions;
@@ -87,7 +92,7 @@ function Problem({ failure, signingIn = false }: { readonly failure: Failure | n
   return failure && <p class={s.failed} role="alert">{failureText(failure, signingIn)}</p>;
 }
 
-function SignedOut({ callsign, actions, onBack, onTab, signedOut = 'new', failure }: AccountScreenProps) {
+function SignedOut({ canPasskey, callsign, actions, onBack, onTab, signedOut = 'new', failure }: AccountScreenProps) {
   const [view, setView] = useState(signedOut);
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
@@ -128,6 +133,12 @@ function SignedOut({ callsign, actions, onBack, onTab, signedOut = 'new', failur
             <Field id="login-password" kind="password" label="Password" autoComplete="current-password" value={password} onInput={setPassword} />
             <Problem failure={form.failure} signingIn />
           </Form>
+          {canPasskey && (
+            <>
+              <Button id="passkey-sign-in" icon="passkey" block disabled={form.busy} onClick={() => void form.send(actions.passkeySignIn)}>Use a passkey</Button>
+              <p class={s.small}>If you added one, your finger, face or device PIN is enough: no ID and no password.</p>
+            </>
+          )}
           <p class={s.small}>Lost your ID? Look in the browser where you saved the password, in the file you downloaded, or on a device where you are still signed in.</p>
         </>
       )}
@@ -166,11 +177,13 @@ function SaveButtons({ id, actions }: { readonly id: string; readonly actions: A
 }
 
 function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
-  const { account, callsign, actions, onNewCallsign, onHistory, onBack, onTab, signedIn = 'main', failure } = p;
+  const { account, canPasskey, callsign, actions, onNewCallsign, onHistory, onBack, onTab, signedIn = 'main', failure } = p;
   const [view, setView] = useState(signedIn);
   const back = (): void => setView('main');
-  if (view === 'password') return <ChangePassword account={account} actions={actions} failure={failure} onDone={back} />;
-  if (view === 'delete') return <Delete actions={actions} failure={failure} onDone={back} />;
+  const part: PartProps = { account, actions, failure, canProve: canPasskey && account.passkeys.length > 0, onDone: back };
+  if (view === 'password') return <ChangePassword {...part} />;
+  if (view === 'passkeys') return <Passkeys {...part} canPasskey={canPasskey} />;
+  if (view === 'delete') return <Delete {...part} />;
   return (
     <Frame id="account" title="Account" tab="account" onTab={onTab} onBack={onBack}>
       <Label>Call sign</Label>
@@ -200,6 +213,7 @@ function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
       <Label>Security</Label>
       <div class={s.stack}>
         <Button id="change-password" icon="key" block onClick={() => setView('password')}>Change password</Button>
+        {(canPasskey || account.passkeys.length > 0) && <Button id="passkeys" icon="passkey" block onClick={() => setView('passkeys')}>Passkeys</Button>}
         <Button id="sign-out" icon="leave" block onClick={() => void actions.signOut(false)}>Sign out</Button>
         <Button id="sign-out-all" icon="leave" block onClick={() => void actions.signOut(true)}>Sign out on every device</Button>
         <Button id="delete-account" variant="danger" icon="close" block onClick={() => setView('delete')}>Delete account</Button>
@@ -209,17 +223,40 @@ function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
 }
 
 interface PartProps {
+  readonly account: Account;
   readonly actions: AccountActions;
   readonly failure: Failure | undefined;
+  /** The player can confirm with a passkey instead of the password. */
+  readonly canProve: boolean;
   readonly onDone: () => void;
 }
 
-function ChangePassword({ account, actions, failure, onDone }: PartProps & { readonly account: Account }) {
+/** The password or a passkey, before something that matters. With a passkey the device asks when the form is sent. */
+function useProof(canProve: boolean) {
   const [password, setPassword] = useState('');
+  const [withPasskey, setWithPasskey] = useState(false);
+  const proof: Proof = withPasskey ? 'passkey' : { password };
+  return {
+    proof,
+    ready: withPasskey || password !== '',
+    clear: () => setPassword(''),
+    field: (id: string, label: string) => (
+      <>
+        {withPasskey
+          ? <p class={s.text}>Your device will ask for your finger, face or PIN.</p>
+          : <Field id={id} kind="password" label={label} autoComplete="current-password" value={password} onInput={setPassword} />}
+        {canProve && <Button id="proof-switch" icon={withPasskey ? 'key' : 'passkey'} onClick={() => setWithPasskey(!withPasskey)}>{withPasskey ? 'Use the password' : 'Use a passkey instead'}</Button>}
+      </>
+    ),
+  };
+}
+
+function ChangePassword({ account, actions, failure, canProve, onDone }: PartProps) {
+  const owner = useProof(canProve);
   const [next, setNext] = useState('');
   const form = useSend(failure);
   const submit = async (): Promise<void> => {
-    if (await form.send(() => actions.changePassword(password, next))) onDone();
+    if (await form.send(() => actions.changePassword(owner.proof, next))) onDone();
   };
   return (
     <Frame
@@ -231,7 +268,7 @@ function ChangePassword({ account, actions, failure, onDone }: PartProps & { rea
       <Form id="password-form" onSubmit={() => void submit()}>
         {/* Tells the password manager which login to update. */}
         <input class={s.unseen} type="text" name="username" autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" value={account.id} />
-        <Field id="old-password" kind="password" label="Current password" autoComplete="current-password" value={password} onInput={setPassword} />
+        {owner.field('old-password', 'Current password')}
         <Field id="next-password" kind="password" label="New password" autoComplete="new-password" hint={NEW_PASSWORD_HINT} value={next} onInput={setNext} />
         <Problem failure={form.failure} />
       </Form>
@@ -240,8 +277,52 @@ function ChangePassword({ account, actions, failure, onDone }: PartProps & { rea
   );
 }
 
-function Delete({ actions, failure, onDone }: PartProps) {
-  const [password, setPassword] = useState('');
+/** Adding a passkey needs the password (or another passkey): an open session alone must not open the account for good. */
+function Passkeys({ account, actions, failure, canProve, canPasskey, onDone }: PartProps & { readonly canPasskey: boolean }) {
+  const owner = useProof(canProve);
+  const form = useSend(failure);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const add = async (): Promise<void> => {
+    if (await form.send(() => actions.addPasskey(owner.proof))) owner.clear();
+  };
+  return (
+    <Frame
+      id="account"
+      title="Passkeys"
+      onBack={onDone}
+      footer={canPasskey && <Button id="passkey-add" variant="primary" icon="passkey" block submits="passkey-form" disabled={form.busy || !owner.ready}>{form.busy ? 'One moment…' : 'Add a passkey'}</Button>}
+    >
+      <p class={s.text}>A passkey signs you in with your finger, face or device PIN. If you forget the password, it lets you set a new one.</p>
+      {account.passkeys.length > 0 && (
+        <ul class={s.list} aria-label="Your passkeys">
+          {account.passkeys.map((k, i) => (
+            <li key={k.id} class={s.row}>
+              <Panel class={s.grow} fillClass={s.card}>
+                <Icon name="passkey" size={22} />
+                <span class={s.cardText}>
+                  <span class={s.name}>Passkey {i + 1}</span>
+                  <span class={s.small}>Added {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(k.createdAt)}</span>
+                </span>
+              </Panel>
+              {removing === k.id
+                ? <Button variant="danger" onClick={() => { setRemoving(null); void actions.removePasskey(k.id); }}>Remove</Button>
+                : <IconButton icon="close" label={`Remove passkey ${i + 1}`} onClick={() => setRemoving(k.id)} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canPasskey && (
+        <Form id="passkey-form" onSubmit={() => void add()}>
+          {owner.field('passkey-password', 'Your password, to add a passkey')}
+          <Problem failure={form.failure} />
+        </Form>
+      )}
+    </Frame>
+  );
+}
+
+function Delete({ actions, failure, canProve, onDone }: PartProps) {
+  const owner = useProof(canProve);
   const form = useSend(failure);
   return (
     <Frame
@@ -251,13 +332,13 @@ function Delete({ actions, failure, onDone }: PartProps) {
       footer={
         <>
           <Button onClick={onDone}>Keep it</Button>
-          <Button id="delete-go" variant="danger" icon="close" submits="delete-form" disabled={form.busy || password === ''}>{form.busy ? 'One moment…' : 'Delete'}</Button>
+          <Button id="delete-go" variant="danger" icon="close" submits="delete-form" disabled={form.busy || !owner.ready}>{form.busy ? 'One moment…' : 'Delete'}</Button>
         </>
       }
     >
-      <p class={s.text}>Your ID, call sign, password and match history are removed at once, and this cannot be undone. Our safety copies forget them within seven days.</p>
-      <Form id="delete-form" onSubmit={() => void form.send(() => actions.remove(password))}>
-        <Field id="delete-password" kind="password" label="Your password, to confirm" autoComplete="current-password" value={password} onInput={setPassword} />
+      <p class={s.text}>Your ID, call sign, password, passkeys and match history are removed at once, and this cannot be undone. Our safety copies forget them within seven days.</p>
+      <Form id="delete-form" onSubmit={() => void form.send(() => actions.remove(owner.proof))}>
+        {owner.field('delete-password', 'Your password, to confirm')}
         <Problem failure={form.failure} />
       </Form>
     </Frame>

@@ -19,7 +19,7 @@ const NOW = ['Matches against the bot, with no clock', 'Matches against a friend
 const NEXT = ['A rating, then opponents found for you'];
 const KEPT = [
   'You can play without an account. We never ask for an email.',
-  'An account holds its ID, your call sign, a scrambled form of your password and your finished matches. One cookie keeps you signed in, and nothing else uses cookies.',
+  'An account holds its ID, your call sign, a scrambled form of your password, the public half of your passkeys and your finished matches. One cookie keeps you signed in, and nothing else uses cookies.',
   'Your squad and deck are remembered in this browser.',
   'We record the moves of each match, to balance the game.',
   'We count page visits with our own cookieless analytics.',

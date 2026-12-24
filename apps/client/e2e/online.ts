@@ -101,6 +101,27 @@ try {
   await guest.fill('#new-password', 'another fox in the fog');
   await guest.tap('#account-go');
   await guest.tap('#id-saved');
+  // It adds a passkey (a simulated finger), signs in with nothing else, and sets a new password without the old one.
+  const cdp = await guest.context().newCDPSession(guest);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const secondId = await guest.textContent('#account-id');
+  await guest.tap('#passkeys');
+  await guest.fill('#passkey-password', 'another fox in the fog');
+  await guest.tap('#passkey-add');
+  await guest.waitForSelector('#account >> text=Passkey 1');
+  await guest.tap('#account [aria-label="Back"]');
+  await guest.tap('#sign-out');
+  await guest.tap('#account >> text=Sign in');
+  await guest.tap('#passkey-sign-in');
+  await guest.waitForSelector('#account-name');
+  if ((await guest.textContent('#account-id')) !== secondId) fail('the passkey opened another account');
+  await guest.tap('#change-password');
+  await guest.tap('#proof-switch');
+  await guest.fill('#next-password', 'a third fox in the fog');
+  await guest.tap('#password-go');
+  await guest.waitForSelector('text=Password changed');
+  console.log('passkeys ok: added, signed in with it, set a new password with it');
   await guest.tap('#open-history');
   await guest.waitForSelector('#history >> text=No matches yet');
 

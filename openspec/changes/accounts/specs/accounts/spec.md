@@ -67,6 +67,12 @@ A player SHALL be able to delete their account after confirming with the passwor
 ### Requirement: Passkey
 A signed-in player SHALL be able to add and remove passkeys. A passkey SHALL sign in without typing the ID, and SHALL allow setting a new password without the old one. No feature SHALL require a passkey.
 
+Adding one SHALL need the password or another passkey.
+
+#### Scenario: Someone at an unlocked device
+- **WHEN** a person who does not know the password uses a browser left signed in
+- **THEN** they cannot add a passkey, change the password or delete the account
+
 #### Scenario: Forgotten password
 - **WHEN** a player who lost the password signs in with a passkey
 - **THEN** they see their ID and can set a new password

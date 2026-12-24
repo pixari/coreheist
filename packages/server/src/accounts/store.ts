@@ -61,7 +61,24 @@ const MIGRATIONS: readonly string[] = [
      PRIMARY KEY (match, side)
    ) STRICT, WITHOUT ROWID;
    CREATE INDEX match_players_by_account ON match_players (account, ended_at DESC, match DESC);`,
+  `CREATE TABLE passkeys (
+     credential_id TEXT PRIMARY KEY,
+     account INTEGER NOT NULL REFERENCES accounts (key) ON DELETE CASCADE,
+     public_key BLOB NOT NULL,
+     counter INTEGER NOT NULL,
+     created_at INTEGER NOT NULL
+   ) STRICT, WITHOUT ROWID;
+   CREATE INDEX passkeys_by_account ON passkeys (account, created_at);`,
 ];
+
+export interface Passkey {
+  /** The credential's own ID, base64url. */
+  readonly id: string;
+  readonly publicKey: Uint8Array;
+  /** Uses counted by the device; 0 for the many that do not count. */
+  readonly counter: number;
+  readonly createdAt: number;
+}
 
 export interface HistoryCursor {
   readonly endedAt: number;
@@ -160,7 +177,7 @@ export class AccountStore {
     })();
   }
 
-  /** Removes the account, its sessions, its link to past matches, and the matches nobody else keeps. */
+  /** Removes the account, its sessions and passkeys, its link to past matches, and the matches nobody else keeps. */
   delete(key: number): void {
     this.#db.transaction(() => {
       this.#db.prepare(
@@ -215,6 +232,41 @@ export class AccountStore {
         ? { kind: r.accountName === null ? 'deleted' : 'player', name: r.accountName }
         : { kind: r.kind, name: r.guestName },
     }));
+  }
+
+  /** The account's passkeys, oldest first. */
+  passkeys(account: number): Pick<Passkey, 'id' | 'createdAt'>[] {
+    return this.#db
+      .prepare('SELECT credential_id AS id, created_at AS createdAt FROM passkeys WHERE account = ? ORDER BY created_at, credential_id')
+      .all(account) as Pick<Passkey, 'id' | 'createdAt'>[];
+  }
+
+  /** False when it is already there or the account has `max` of them. */
+  addPasskey(p: Passkey & { readonly account: number }, max: number): boolean {
+    return this.#db
+      .prepare(
+        `INSERT INTO passkeys (credential_id, account, public_key, counter, created_at)
+           SELECT ?, key, ?, ?, ? FROM accounts WHERE key = ? AND (SELECT count(*) FROM passkeys WHERE account = key) < ?
+           ON CONFLICT (credential_id) DO NOTHING`,
+      )
+      .run(p.id, Buffer.from(p.publicKey), p.counter, p.createdAt, p.account, max).changes === 1;
+  }
+
+  passkey(id: string): (Passkey & { readonly account: Account }) | null {
+    const row = this.#db
+      .prepare(`SELECT ${ACCOUNT}, p.credential_id AS id, p.public_key AS publicKey, p.counter, p.created_at AS addedAt FROM passkeys p JOIN accounts a ON a.key = p.account WHERE p.credential_id = ?`)
+      .get(id) as (Account & Omit<Passkey, 'createdAt'> & { addedAt: number }) | undefined;
+    if (!row) return null;
+    const { id: credential, publicKey, counter, addedAt, ...account } = row;
+    return { id: credential, publicKey, counter, createdAt: addedAt, account };
+  }
+
+  usedPasskey(id: string, counter: number): void {
+    this.#db.prepare('UPDATE passkeys SET counter = ? WHERE credential_id = ?').run(counter, id);
+  }
+
+  removePasskey(account: number, id: string): void {
+    this.#db.prepare('DELETE FROM passkeys WHERE account = ? AND credential_id = ?').run(account, id);
   }
 
   /** Opens a session, only while the password is still the one that was checked. */

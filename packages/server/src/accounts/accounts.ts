@@ -6,14 +6,16 @@ import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
 import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
 import { sameOrigin } from './history.ts';
 import type { HistoryEntry, MatchAccounts, PlayedMatch, SeatAccount, SeatHeaders } from './history.ts';
+import { MAX_PASSKEYS, Passkeys } from './passkeys.ts';
+import type { Site } from './passkeys.ts';
 import { AccountStore } from './store.ts';
 import type { Account, HistoryCursor } from './store.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A sign-in lasts this long after its last use. */
 export const SESSION_DAYS = 90;
-/** A password and an ID are short; nothing sent here comes near this. */
-const MAX_BODY_BYTES = 4 * 1024;
+/** Passwords, IDs and what a device says about a passkey: nothing sent here comes near this. */
+const MAX_BODY_BYTES = 16 * 1024;
 /** Matches in one page of the history. */
 export const HISTORY_PAGE = 20;
 
@@ -34,6 +36,8 @@ export interface AccountLimits {
   readonly signIn: RateLimiter;
   /** Wrong passwords, per ID: 10 at once, then one every 5 minutes. */
   readonly wrong: RateLimiter;
+  /** Challenges for passkeys, per address: 20 at once, then one every 10 seconds. */
+  readonly challenge: RateLimiter;
 }
 
 /** An answer to an HTTP request; the caller adds the headers every response carries. */
@@ -66,17 +70,23 @@ class Refusal extends Error {
  * - `GET    /api/account`          `{ account }`, null when signed out
  * - `POST   /api/account`          `{ password, name? }`: creates one and signs in; the answer holds the ID. `name`
  *                                  is the call sign the player had as a guest; anything not made by the game is ignored
- * - `DELETE /api/account`          `{ password }`: deletes it
+ * - `DELETE /api/account`          `{ password }` or `{ passkey }`: deletes it
  * - `POST   /api/account/name`     another name made by the game
- * - `POST   /api/account/password` `{ password, newPassword }`: ends every other session
+ * - `POST   /api/account/password` `{ password, newPassword }` or `{ passkey, newPassword }`: ends every other session
+ * - `POST   /api/account/passkeys/options` `{ password }` or `{ passkey }`: `{ options }` to make a passkey
+ * - `POST   /api/account/passkeys` `{ made }`: keeps the passkey the browser made
+ * - `DELETE /api/account/passkeys` `{ id }`: forgets one
+ * - `POST   /api/account/confirm`  `{ options }` to answer with one of the account's passkeys, where `passkey` goes above
  * - `GET    /api/account/matches`  `{ matches, next }`: the history, newest first; `?before=<next>` for more
  * - `POST   /api/session`          `{ id, password }`: signs in
+ * - `POST   /api/session/passkey`  `{ options }` to sign in with a passkey, then `POST /api/session` `{ passkey }`
  * - `DELETE /api/session`          signs out here, or everywhere with `?all=1`
  *
  * Errors: `{ error, retryAfter? }`.
  */
 export class Accounts implements MatchAccounts {
   readonly #store: AccountStore;
+  readonly #passkeys: Passkeys;
   readonly #hasher: PasswordHasher;
   readonly #limits: AccountLimits;
   readonly #behindProxy: boolean;
@@ -91,8 +101,10 @@ export class Accounts implements MatchAccounts {
       create: opts.limits?.create ?? new RateLimiter(5, 1 / 600, this.#now),
       signIn: opts.limits?.signIn ?? new RateLimiter(10, 1 / 30, this.#now),
       wrong: opts.limits?.wrong ?? new RateLimiter(10, 1 / 300, this.#now),
+      challenge: opts.limits?.challenge ?? new RateLimiter(20, 1 / 10, this.#now),
     };
     this.#store = new AccountStore(opts.dir);
+    this.#passkeys = new Passkeys(this.#store, this.#now);
     this.#chores = setInterval(() => void this.doChores(), DAY_MS / 24);
     this.#chores.unref();
     void this.doChores();
@@ -123,6 +135,11 @@ export class Accounts implements MatchAccounts {
         case 'DELETE /api/account': return await this.#delete(req);
         case 'POST /api/account/name': return this.#rename(req);
         case 'POST /api/account/password': return await this.#changePassword(req);
+        case 'POST /api/account/passkeys/options': return await this.#passkeyOptions(req);
+        case 'POST /api/account/passkeys': return await this.#addPasskey(req);
+        case 'DELETE /api/account/passkeys': return await this.#removePasskey(req);
+        case 'POST /api/account/confirm': return await this.#challenge(req, this.#mustBeSignedIn(req).account);
+        case 'POST /api/session/passkey': return await this.#challenge(req, null);
         case 'GET /api/account/matches': return this.#history(req, url.searchParams.get('before'));
         case 'POST /api/session': return await this.#signIn(req);
         case 'DELETE /api/session': return this.#signOut(req, url.searchParams.get('all') === '1');
@@ -167,10 +184,10 @@ export class Accounts implements MatchAccounts {
     const s = this.#store.session(tokenHash, this.#oldest());
     if (!s) return { status: 200, body: { account: null }, headers: this.#cookie(null) };
     const now = this.#now();
-    if (now - s.lastSeenAt < DAY_MS) return { status: 200, body: { account: shown(s.account) } };
+    if (now - s.lastSeenAt < DAY_MS) return { status: 200, body: { account: this.#shown(s.account) } };
     // Used again after a day or more: the 90 days start over, here and in the browser.
     this.#store.touchSession(tokenHash, now);
-    return { status: 200, body: { account: shown(s.account) }, headers: this.#cookie(token) };
+    return { status: 200, body: { account: this.#shown(s.account) }, headers: this.#cookie(token) };
   }
 
   async #create(req: IncomingMessage): Promise<Reply> {
@@ -188,8 +205,13 @@ export class Accounts implements MatchAccounts {
 
   async #signIn(req: IncomingMessage): Promise<Reply> {
     this.#checkOrigin(req);
-    const { id, password } = await readBody(req);
+    const { id, password, passkey } = await readBody(req);
     this.#take(this.#limits.signIn, this.#address(req));
+    if (passkey !== undefined) {
+      const owner = await this.#passkeys.owner(passkey, site(req), null);
+      if (!owner) throw new Refusal(401, 'wrong_passkey');
+      return this.#open(req, owner, 200);
+    }
     const loginId = parseLoginId(id);
     // Something that cannot be an ID tells nothing about the ones that exist.
     if (!loginId || typeof password !== 'string') throw new Refusal(401, 'wrong_credentials');
@@ -219,27 +241,65 @@ export class Accounts implements MatchAccounts {
     let name = newName();
     while (name === account.name) name = newName();
     this.#store.rename(account.key, name);
-    return { status: 200, body: { account: shown({ ...account, name }) } };
+    return { status: 200, body: { account: this.#shown({ ...account, name }) } };
   }
 
   async #changePassword(req: IncomingMessage): Promise<Reply> {
     this.#checkOrigin(req);
     const { account, tokenHash } = this.#mustBeSignedIn(req);
-    const { password, newPassword } = await readBody(req);
+    const { newPassword, ...proof } = await readBody(req);
     const good = acceptable(newPassword);
-    await this.#checkPassword(account.loginId, account, password);
+    await this.#checkOwner(req, account, proof);
     const hash = await this.#hasher.hash(good);
     if (!this.#store.changePassword(account.key, account.passwordHash, hash, tokenHash)) throw new Refusal(401, 'wrong_credentials');
-    return { status: 200, body: { account: shown(account) } };
+    return { status: 200, body: { account: this.#shown(account) } };
   }
 
   async #delete(req: IncomingMessage): Promise<Reply> {
     this.#checkOrigin(req);
     const { account } = this.#mustBeSignedIn(req);
-    const { password } = await readBody(req);
-    await this.#checkPassword(account.loginId, account, password);
+    await this.#checkOwner(req, account, await readBody(req));
     this.#store.delete(account.key);
     return { status: 200, body: { account: null }, headers: this.#cookie(null) };
+  }
+
+  /** Options for the browser to use a passkey: one of `account`'s to confirm, any to sign in. */
+  async #challenge(req: IncomingMessage, account: Account | null): Promise<Reply> {
+    this.#checkOrigin(req);
+    this.#take(this.#limits.challenge, this.#address(req));
+    return { status: 200, body: { options: await this.#passkeys.useOptions(account, site(req)) } };
+  }
+
+  /** A passkey opens the account for good, so an open session is not enough to add one. */
+  async #passkeyOptions(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { account } = this.#mustBeSignedIn(req);
+    if (this.#store.passkeys(account.key).length >= MAX_PASSKEYS) throw new Refusal(409, 'passkeys_full');
+    await this.#checkOwner(req, account, await readBody(req));
+    return { status: 200, body: { options: await this.#passkeys.addOptions(account, site(req)) } };
+  }
+
+  async #addPasskey(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { account } = this.#mustBeSignedIn(req);
+    const { made } = await readBody(req);
+    if (!(await this.#passkeys.add(account, made, site(req)))) throw new Refusal(400, 'wrong_passkey');
+    return { status: 201, body: { account: this.#shown(account) } };
+  }
+
+  async #removePasskey(req: IncomingMessage): Promise<Reply> {
+    this.#checkOrigin(req);
+    const { account } = this.#mustBeSignedIn(req);
+    const { id } = await readBody(req);
+    if (typeof id !== 'string') throw new Refusal(400, 'bad_request');
+    this.#store.removePasskey(account.key, id);
+    return { status: 200, body: { account: this.#shown(account) } };
+  }
+
+  /** Throws unless the body proves it is the owner: the password, or one of the account's passkeys. */
+  async #checkOwner(req: IncomingMessage, account: Account, { password, passkey }: Record<string, unknown>): Promise<void> {
+    if (passkey === undefined) return this.#checkPassword(account.loginId, account, password);
+    if (!(await this.#passkeys.owner(passkey, site(req), account))) throw new Refusal(401, 'wrong_passkey');
   }
 
   /**
@@ -264,7 +324,7 @@ export class Accounts implements MatchAccounts {
     if (!this.#store.openSession(hashToken(token), account, this.#now())) throw new Refusal(401, 'wrong_credentials');
     const old = this.#token(req);
     if (old) this.#store.closeSession(hashToken(old));
-    return { status, body: { account: shown(account) }, headers: this.#cookie(token) };
+    return { status, body: { account: this.#shown(account) }, headers: this.#cookie(token) };
   }
 
   #signedIn(req: IncomingMessage): SignedIn | null {
@@ -279,6 +339,11 @@ export class Accounts implements MatchAccounts {
     const me = this.#signedIn(req);
     if (!me) throw new Refusal(401, 'signed_out');
     return me;
+  }
+
+  /** What the account's owner gets, and only they: the ID is in it. */
+  #shown(a: Account): object {
+    return { id: formatLoginId(a.loginId), name: a.name, createdAt: a.createdAt, passkeys: this.#store.passkeys(a.key) };
   }
 
   /** The last moment of use that still counts as signed in. */
@@ -334,9 +399,10 @@ function parseCursor(before: string | null): HistoryCursor | null {
   return { endedAt: Number(m[1]), id: m[2] as string };
 }
 
-/** What the account's owner gets, and only they: the ID is in it. */
-function shown(a: Account): { id: string; name: string; createdAt: number } {
-  return { id: formatLoginId(a.loginId), name: a.name, createdAt: a.createdAt };
+/** The site a request was sent from, already checked to be ours. */
+function site(req: IncomingMessage): Site {
+  const { origin, hostname } = new URL(req.headers.origin ?? '');
+  return { origin, host: hostname };
 }
 
 function newName(): string {

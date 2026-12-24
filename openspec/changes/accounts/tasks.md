@@ -33,8 +33,8 @@
 
 ## 4. Passkeys (PR 4)
 
-- [ ] 4.1 Add, list, remove, sign in; new password after a passkey sign-in
-- [ ] 4.2 End-to-end with a virtual authenticator
+- [x] 4.1 Add, list, remove, sign in; new password after a passkey sign-in
+- [x] 4.2 End-to-end with a virtual authenticator
 
 ## 5. Try it
 

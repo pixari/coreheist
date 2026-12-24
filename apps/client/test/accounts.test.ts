@@ -78,7 +78,7 @@ describe('accounts over HTTP', () => {
     expect(await b('POST', '/api/account', { password: 'password1234' })).toMatchObject({ status: 400, error: 'password_common' });
     expect((await b('POST', '/api/account', { password: 12 })).status).toBe(400);
     expect((await b('POST', '/api/account', '{')).status).toBe(400);
-    expect((await b('POST', '/api/account', { password: 'x'.repeat(5000) })).status).toBe(413);
+    expect((await b('POST', '/api/account', { password: 'x'.repeat(20_000) })).status).toBe(413);
     expect((await b('POST', '/api/account', `{"password":"${PASSWORD}"}`, { 'content-type': 'text/plain' })).status).toBe(415);
   });
 
