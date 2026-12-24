@@ -29,8 +29,8 @@ export interface Highlights {
 
 /** A tile for the pointer to hit. */
 const BLOCK = new THREE.BoxGeometry(1, 1, 1);
-/** On a narrow screen (CSS pixels) figures are drawn larger, to be told apart. */
-const SMALL = 700;
+/** On a phone, held either way (its short side in CSS pixels), figures are drawn larger, to be told apart. */
+const SMALL = 600;
 /** The picture may fall this far behind the game before it hurries. */
 const LAG_MS = 700;
 /** With nothing happening, 30 frames a second are enough: a phone stays cool. */
@@ -375,7 +375,7 @@ export class BoardScene {
     if (!a) {
       // Pieces face the other side of the table.
       const yaw = (team === 'own') === (this.#ownBaseX < 0) ? Math.PI / 2 : -Math.PI / 2;
-      a = new Actor(this.#theme, id, cls, team, ghost, CLASSES[cls].hp, yaw, this.#size.w < SMALL ? 1.16 : 1);
+      a = new Actor(this.#theme, id, cls, team, ghost, CLASSES[cls].hp, yaw, Math.min(this.#size.w, this.#size.h) < SMALL ? 1.16 : 1);
       a.put(this.#at(at));
       this.#actors.set(id, a);
       this.#scene.add(a.group);
@@ -442,9 +442,11 @@ export class BoardScene {
         if (!spot) continue;
         this.#moveCore(spot, c.at === 'pedestal' ? { at: this.#at(c.pos, 0.62) } : c.at === 'ground' ? { at: this.#at(c.pos, 0.42) } : c.at === 'unit' ? { unit: c.unit } : null, first);
       }
-      // A stolen core sets the vault's lamps off, in the colour of the side that lost it.
+      // A stolen core sets the vault's lamps off, in the colour of the side that lost it. At the end
+      // they beat in the winner's colour.
+      const winner = v.result?.winner ?? null;
       const lost = v.result ? undefined : ([v.side, v.side === 0 ? 1 : 0] as const).find((s) => v.cores[s].at === 'unit' || v.cores[s].at === 'carried');
-      this.#effects.alarm(lost === undefined ? null : lost === v.side ? 'blood' : 'enemy');
+      this.#effects.alarm(winner !== null ? (winner === v.side ? 'own' : 'enemy') : lost === undefined ? null : lost === v.side ? 'blood' : 'enemy');
       this.#theme.setTiles(v.seen, this.#threat);
     };
     if (moments.length === 0) {
@@ -630,15 +632,27 @@ export class BoardScene {
       case 'end': {
         const won = m.winner === this.#side;
         for (const a of this.#actors.values()) if ((a.team === 'own') === won && m.winner !== null && !a.ghost) a.do('cheer', now);
-        const base = m.winner === null ? undefined : v.board.bases[m.winner];
-        for (const [i, p] of (base ?? []).entries()) {
+        if (m.winner === null) return;
+        const hue: Hue = won ? 'own' : 'enemy';
+        fx.alarm(hue);
+        const base = v.board.bases[m.winner];
+        for (const [i, p] of base.entries()) {
           this.#queue.push({ at: now + i * 120, run: () => {
-            fx.column(this.#at(p), won ? 'own' : 'enemy', 1600, 7, 1.2);
+            fx.column(this.#at(p), hue, 2200, 9, 1.3);
             fx.sparks(this.#at(p, 0.5), 'gold', 40, 6, { ms: 1300, up: 2.4, fall: 5 });
           } });
         }
+        const heart = base[Math.floor(base.length / 2)];
+        if (heart) {
+          fx.light(this.#at(heart, 1.2), 'gold', 10, 1800, 3.5);
+          for (const [i, size] of [4, 6.5, 9].entries()) {
+            this.#queue.push({ at: now + i * 260, run: () => { fx.wave(this.#at(heart, 0.06), i === 1 ? 'gold' : hue, size, 1300); } });
+          }
+          // A second, higher burst once the first has fallen.
+          this.#queue.push({ at: now + 800, run: () => { fx.sparks(this.#at(heart, 2.2), 'gold', 90, 7, { ms: 1700, up: 1.4, fall: 3.5 }); } });
+        }
         this.#moves.shake(0.5);
-        this.#moves.push(0.12, 900);
+        this.#moves.push(0.18, 1600);
         return;
       }
     }
@@ -795,7 +809,7 @@ export class BoardScene {
     this.#last = t;
     this.#step(now, dt);
     this.#controlsMoved = this.#controls.update();
-    this.#moves.around(now, dt, this.#camera, this.#controls.target, () => this.#stage.render());
+    this.#moves.around(now, dt, this.#camera, this.#controls.target, () => this.#stage.render(lively));
     this.#measured = t;
   }
 

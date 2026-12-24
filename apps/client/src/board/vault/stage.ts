@@ -35,6 +35,8 @@ export function makeStage(scene: THREE.Scene, renderer: THREE.WebGPURenderer, ca
   const plain = finish(colour);
   pipeline.outputNode = rich;
 
+  key.shadow.autoUpdate = false;
+  let frames = 0;
   let small: boolean | null = null;
   return {
     setNight(on) {
@@ -51,7 +53,9 @@ export function makeStage(scene: THREE.Scene, renderer: THREE.WebGPURenderer, ca
       pipeline.outputNode = on ? rich : plain;
       pipeline.needsUpdate = true;
     },
-    render() {
+    render(lively) {
+      // Breathing hardly moves a shadow: at rest they are redrawn every fourth frame.
+      key.shadow.needsUpdate = lively || frames++ % 4 === 0;
       pipeline.render();
     },
     resize(width) {

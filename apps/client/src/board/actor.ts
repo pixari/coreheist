@@ -48,8 +48,9 @@ export class Actor {
     this.figure = theme.figure(cls, team, ghost);
     this.#foot = theme.foot(team, ghost);
     this.#foot.position.y = 0.016;
-    this.#health = theme.health(maxHp, team);
+    this.#health = theme.health(cls, maxHp, team);
     this.#top = theme.figureTop * size;
+    this.#health.scale.multiplyScalar(size ** 2);
     this.#health.position.y = this.#top + 0.1;
     this.#yaw = yaw;
     this.#turn.rotation.y = yaw;

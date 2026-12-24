@@ -23,7 +23,7 @@ function redraw(t: Theme): THREE.Object3D[] {
     t.mark('move'), t.mark('attack'), t.mark('goal'), t.mark('target'), t.ring('reach'), t.ring('exposed'), t.ring('selected'),
     t.ring('lastKnown'), t.mine(), t.smoke(), t.barricade(), t.core('own').object, t.core('enemy').object,
     t.figure('runner', 'own', false).object, t.figure('guard', 'enemy', false).object, t.figure('scout', 'own', true).object,
-    t.foot('own', false), t.foot('enemy', true), t.health(3, 'own'), t.health(5, 'enemy'),
+    t.foot('own', false), t.foot('enemy', true), t.health('scout', 3, 'own'), t.health('guard', 5, 'enemy'),
   ];
 }
 
@@ -45,7 +45,7 @@ describe('vault theme', () => {
         meshes++;
         triangles += m.geometry.getAttribute('position').count / 3;
       });
-      expect(meshes).toBeLessThanOrEqual(6);
+      expect(meshes).toBeLessThanOrEqual(8);
       expect(triangles).toBeLessThan(70_000);
     }
   });

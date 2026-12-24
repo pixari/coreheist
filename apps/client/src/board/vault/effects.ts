@@ -37,8 +37,8 @@ const additive = (shape: (k: ReturnType<typeof objectValue>) => Node<'float'>): 
 
 const waveMat = once(() => additive((k) => {
   const r = length(uv().mul(2).sub(1));
-  const front = float(1).sub(float(1).sub(k).pow(3)).mul(0.94);
-  const ring = smoothstep(0.14, 0, abs(r.sub(front)));
+  const front = float(1).sub(float(1).sub(k).pow(3)).mul(0.88);
+  const ring = smoothstep(0.12, 0, abs(r.sub(front)));
   return ring.add(smoothstep(front, 0, r).mul(0.25).mul(smoothstep(front.add(0.01), front, r))).mul(float(1).sub(k).pow(1.4)).mul(1.8);
 }));
 const columnMat = once(() => additive((k) => {

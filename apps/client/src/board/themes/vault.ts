@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, clamp, dot, float, Fn, fract, normalWorld, positionLocal, positionWorld, sin, smoothstep, time, uv, vec3, vec4 } from 'three/tsl';
 import type { Team, Theme } from '../theme.ts';
 import { buildVault, HIGH_TOP, TILE_TOP } from '../vault/architecture.ts';
+import { makeAir } from '../vault/air.ts';
 import { Builder } from '../vault/builder.ts';
 import { VaultEffects } from '../vault/effects.ts';
 import { bakeLight } from '../vault/lightmap.ts';
@@ -118,6 +119,7 @@ export const vaultTheme: Theme = {
       g.add(mesh);
       return { mesh, nx: i === 0 ? 1 : i === 1 ? -1 : 0, nz: i === 2 ? 1 : i === 3 ? -1 : 0 };
     });
+    g.add(makeAir(board.width, board.height));
     last = g;
     return g;
   },
@@ -136,7 +138,7 @@ export const vaultTheme: Theme = {
     m.renderOrder = 2;
     return m;
   },
-  health: (max, team) => healthBar(max, team === 'enemy'),
+  health: (cls, max, team) => healthBar(cls, max, team === 'enemy'),
 
   core(team) {
     const c = team === 'own' ? VAULT.own : 0xff8a30;

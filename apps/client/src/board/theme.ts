@@ -26,8 +26,8 @@ export interface Stage {
   setNight(on: boolean): void;
   /** The glow around bright things: off on slow devices. */
   setGlow(on: boolean): void;
-  /** Draws one frame. */
-  render(): void;
+  /** Draws one frame. `lively`: pieces are moving, so shadows must follow. */
+  render(lively: boolean): void;
   /** The canvas changed size (CSS pixels). */
   resize(width: number, height: number): void;
 }
@@ -85,8 +85,8 @@ export interface Theme {
   figure(cls: ClassId, team: Team, ghost: boolean): Figure;
   /** The disc of light under a piece. */
   foot(team: Team, ghost: boolean): THREE.Object3D;
-  /** Health over a piece: `userData.hp` is what it shows, `userData.hurt` (0 to 1) lights the lost points. */
-  health(max: number, team: Team): THREE.Object3D;
+  /** Class and health over a piece: `userData.hp` is what it shows, `userData.hurt` (0 to 1) lights the lost points. */
+  health(cls: ClassId, max: number, team: Team): THREE.Object3D;
   /** Height above a piece's feet where its health and a carried core go. */
   readonly figureTop: number;
   /** A core; the board turns `spin`. */
