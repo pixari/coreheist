@@ -66,6 +66,8 @@ export interface ShellModel {
   readonly account: AccountModel;
   /** The signed-in player's past matches, while their screen is open. */
   readonly history: ReadonlySignal<HistoryState>;
+  /** This browser can use passkeys. */
+  readonly passkeys: boolean;
   /** Online, after the end: the two players and who asked for a rematch. */
   readonly duel: Signal<Duel | null>;
 }
@@ -170,6 +172,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
         <AccountScreen
           account={model.account.current.value}
           fresh={model.account.fresh.value}
+          canPasskey={model.passkeys}
           callsign={model.callsign.value}
           actions={actions.account}
           onNewCallsign={actions.newCallsign}

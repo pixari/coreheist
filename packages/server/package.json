@@ -17,6 +17,7 @@
     "@colyseus/core": "~0.18.30",
     "@colyseus/ws-transport": "~0.18.5",
     "@coreheist/rules": "workspace:*",
+    "@simplewebauthn/server": "14.2.1",
     "better-sqlite3": "13.2.0"
   },
   "devDependencies": {

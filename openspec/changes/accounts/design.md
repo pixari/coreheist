@@ -107,6 +107,13 @@ Passkeys come in their own pull request: accounts are complete without them. The
 user verification, bound to `coreheist.com`, so no ID is typed. A sign-in by passkey may set a new
 password without the old one; this is the only recovery there is.
 
+- Each change of password or deletion asks for the proof again, the password or a passkey, so the server
+  need not remember how a session began. Adding a passkey asks for it too: a passkey opens the account for good,
+  and an open session alone must not be enough.
+- Challenges are random, kept in memory for five minutes, used once, and tied to what they were given for
+  (sign in, add, confirm) and to the account.
+- At most ten per account. The device shows the account's ID next to the passkey, which helps find a lost one.
+
 ### 11. Limits
 
 | Action | Limit |

@@ -33,10 +33,14 @@
 
 ## 4. Passkeys (PR 4)
 
-- [ ] 4.1 Add, list, remove, sign in; new password after a passkey sign-in
-- [ ] 4.2 End-to-end with a virtual authenticator
+- [x] 4.1 Add, list, remove, sign in; new password after a passkey sign-in
+- [x] 4.2 End-to-end with a virtual authenticator
 
 ## 5. Try it
 
-- [ ] 5.1 Security review of the whole change before the last merge
+- [x] 5.1 Security review of the whole change before the last merge. Read: every account route (origin check, limits
+  per address and per ID, body size, same answer for a wrong ID and a wrong password), the session cookie
+  (`HttpOnly`, `Secure`, `SameSite`), a fresh proof at each sensitive action, passkey challenges (one use, one
+  purpose, one account), what the other seat and the logs learn, matchmaking from another site, the dependencies
+  (`pnpm audit --prod`: none known). Nothing found that blocks the release
 - [ ] 5.2 Owner tries it: on a phone create an account, save the ID, play one match against the bot and one by link; sign in on a computer with the ID and find both in the history; add a passkey and sign in with it

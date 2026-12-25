@@ -41,15 +41,25 @@ export function createAccount(api: AccountApi, guestName: () => string, toast: (
       const failure = settle(await api.signOut(everywhere));
       toast(failure ? failureText(failure) : everywhere ? 'Signed out on every device.' : 'Signed out.');
     },
-    async changePassword(password, newPassword) {
-      const failure = settle(await api.changePassword(password, newPassword));
+    async changePassword(proof, newPassword) {
+      const failure = settle(await api.changePassword(proof, newPassword));
       if (!failure) toast('Password changed. Your other devices are signed out.');
       return failure;
     },
-    async remove(password) {
-      const failure = settle(await api.remove(password));
+    async remove(proof) {
+      const failure = settle(await api.remove(proof));
       if (!failure) toast('Account deleted.');
       return failure;
+    },
+    passkeySignIn: async () => settle(await api.passkeySignIn()),
+    async addPasskey(proof) {
+      const failure = settle(await api.addPasskey(proof));
+      if (!failure) toast('Passkey added.');
+      return failure;
+    },
+    async removePasskey(id) {
+      const failure = settle(await api.removePasskey(id));
+      toast(failure ? failureText(failure) : 'Passkey removed.');
     },
     copyId(id) {
       const failed = (): void => toast('Copy did not work: select the ID and copy it.');

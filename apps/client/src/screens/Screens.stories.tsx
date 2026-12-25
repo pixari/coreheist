@@ -85,10 +85,11 @@ export const FeedbackNotSent: Story = { render: () => <FeedbackDemo initial={WRI
 export const FeedbackThanks: Story = { render: () => <FeedbackDemo state="sent" /> };
 
 const ok = (): Promise<null> => Promise.resolve(null);
-const ACCOUNT_ACTIONS: AccountActions = { create: ok, signIn: ok, signOut: () => Promise.resolve(), changePassword: ok, remove: ok, copyId: none, downloadId: none, saved: none };
-const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24) };
+const ACCOUNT_ACTIONS: AccountActions = { create: ok, signIn: ok, signOut: () => Promise.resolve(), changePassword: ok, remove: ok, passkeySignIn: ok, addPasskey: ok, removePasskey: () => Promise.resolve(), copyId: none, downloadId: none, saved: none };
+const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24), passkeys: [] };
+const WITH_PASSKEY = { ...ACCOUNT, passkeys: [{ id: 'a', createdAt: Date.UTC(2026, 11, 24, 12) }] };
 function AccountDemo(p: Partial<AccountScreenProps>) {
-  return <AccountScreen account={null} fresh={null} callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onHistory={none} onBack={none} onTab={none} {...p} />;
+  return <AccountScreen account={null} fresh={null} canPasskey callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onHistory={none} onBack={none} onTab={none} {...p} />;
 }
 
 export const AccountNew: Story = { render: () => <AccountDemo /> };
@@ -98,6 +99,8 @@ export const AccountTooManyTries: Story = { render: () => <AccountDemo signedOut
 export const AccountSaveId: Story = { render: () => <AccountDemo fresh={{ id: ACCOUNT.id, password: 'a fox in the fog' }} /> };
 export const AccountSignedIn: Story = { render: () => <AccountDemo account={ACCOUNT} /> };
 export const AccountChangePassword: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="password" /> };
+export const AccountPasskeys: Story = { render: () => <AccountDemo account={WITH_PASSKEY} signedIn="passkeys" /> };
+export const AccountNoPasskeyYet: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="passkeys" failure={{ error: 'passkey_cancelled' }} /> };
 export const AccountDelete: Story = { render: () => <AccountDemo account={ACCOUNT} signedIn="delete" /> };
 
 const NOW = Date.UTC(2026, 11, 24, 18);
