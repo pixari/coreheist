@@ -21,6 +21,9 @@
   font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.04em; line-height: 1.15;
   overflow-wrap: anywhere; color: var(--colour-text);
 }
+.rating { font-family: var(--font-display); font-weight: 600; font-size: 14px; letter-spacing: 0.06em; color: color-mix(in srgb, var(--plate) 55%, var(--colour-text)); }
+.hero .rating { font-size: 18px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .unknown { color: var(--colour-text-dim); font-weight: 600; }
 .note { font-size: 12px; color: var(--colour-text-dim); }
 .vs {

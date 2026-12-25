@@ -198,6 +198,28 @@ try {
   const rows = await guest.locator('#history li').allTextContents();
   if (rows.length !== 2 || rows.some((r) => !/Victory.*[A-Z][a-z]+ [A-Z][a-z]+ \d\d.*They gave up/.test(r))) fail(`the history is wrong: ${rows.join(' | ')}`);
   console.log('history ok: the match and its rematch, both won, against the guest by its call sign');
+  // The computer signs up too: now a match between the two is rated, and both read it before and after.
+  await host.click('#result >> text=Menu');
+  await tab(host).click({ timeout: 10_000 });
+  await host.fill('#new-password', 'an owl on the roof');
+  await host.click('#account-go');
+  await host.click('#id-saved');
+  await host.waitForSelector('#account-rating >> text=1000?');
+  await host.getByRole('tab', { name: 'Play' }).or(host.getByRole('button', { name: 'Play' })).first().click();
+  await host.click('#mode-friend');
+  await host.click('#start');
+  await host.waitForSelector('#lobby .link');
+  await guest.goto(await host.inputValue('#lobby .link'));
+  await guest.tap('#start', { timeout: 20_000 });
+  for (const p of [host, guest]) await p.waitForSelector('#intro >> text=Rated match', { timeout: 15_000 });
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
+  await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
+  await guest.waitForSelector('#rating-move >> text=+20', { timeout: 10_000 });
+  await host.waitForSelector('#rating-move >> text=−20', { timeout: 10_000 });
+  await guest.tap('#result >> text=Menu');
+  await tab(guest).tap({ timeout: 10_000 });
+  await guest.waitForSelector('#account-rating >> text=1020?');
+  console.log('rating ok: told before the match, 1020 and 980 after it');
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log('online ok: both asked for a rematch and a new match began in the same room, sides swapped');
   console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);

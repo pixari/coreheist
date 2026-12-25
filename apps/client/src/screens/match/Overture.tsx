@@ -6,6 +6,11 @@ export interface Players {
   /** Call signs, or "You" and "Bot" against the bot. */
   readonly you: string;
   readonly them: string;
+  /** Ratings, online between accounts. */
+  readonly yourRating?: string | undefined;
+  readonly theirRating?: string | undefined;
+  /** "Rated match", or why it is not. */
+  readonly stake?: string | null;
   /** Where the match is played, in words: "Map #209 · night". */
   readonly where: string;
 }
@@ -33,7 +38,8 @@ export function MatchIntro({ players, youFirst, onDone, still = false }: {
     <div class={`${s.intro} ${still ? s.still : ''}`} id="intro" role="dialog" aria-label="Match starting" onClick={onDone}>
       <div class={s.introBody}>
         <span class={s.kicker}>{players.where}</span>
-        <Versus size="hero" you={{ name: players.you, note: youFirst ? 'Moves first' : undefined }} them={{ name: players.them, note: youFirst ? undefined : 'Moves first' }} />
+        <Versus size="hero" you={{ name: players.you, rating: players.yourRating, note: youFirst ? 'Moves first' : undefined }} them={{ name: players.them, rating: players.theirRating, note: youFirst ? undefined : 'Moves first' }} />
+        {players.stake && <span class={s.kicker}>{players.stake}</span>}
         <span class={s.goal}>Steal their core. Bring it home.</span>
       </div>
     </div>

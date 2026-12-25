@@ -5,7 +5,7 @@ import type { AccountApi, Answer } from '../src/platform/account.ts';
 import type { PasskeyDevice } from '../src/platform/passkeys.ts';
 import { failureText } from '../src/screens/account/words.ts';
 
-const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: 1, passkeys: [] };
+const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: 1, rating: { value: 1000, matches: 0 }, passkeys: [] };
 const yes: Answer = { ok: true, account: ACCOUNT };
 const out: Answer = { ok: true, account: null };
 

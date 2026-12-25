@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHistory } from '../src/app/history.ts';
 import { historyApi } from '../src/match/history.ts';
+import { changeText, countsText, ratingText } from '../src/match/rating.ts';
 import type { HistoryPage, PastMatch } from '../src/match/history.ts';
 import { howItEnded, opponentName, when } from '../src/screens/history/words.ts';
 
-const match = (id: string): PastMatch => ({ id, mode: 'bot', endedAt: 1, map: 'alpha', night: false, outcome: 'win', reason: 'capture', turn: 3, squad: ['runner', 'scout', 'guard'], opponent: { kind: 'bot', name: null } });
+const match = (id: string): PastMatch => ({ id, mode: 'bot', endedAt: 1, map: 'alpha', night: false, outcome: 'win', reason: 'capture', turn: 3, squad: ['runner', 'scout', 'guard'], rated: null, opponent: { kind: 'bot', name: null } });
 const page = (ids: string[], next: string | null): HistoryPage => ({ ok: true, matches: ids.map(match), next });
 
 describe('match history on this device', () => {
@@ -64,5 +65,16 @@ describe('match history on this device', () => {
     const now = new Date(2026, 11, 24, 18).getTime();
     expect([0, 5, 180, 60 * 24 * 5].map((min) => when(now - min * 60_000, now))).toEqual(['Just now', '5 min ago', '3 h ago', '19 Dec']);
     expect(when(new Date(2025, 0, 2).getTime(), now)).toBe('2 Jan 2025');
+  });
+});
+
+describe('ratings in words', () => {
+  it('mark what is uncertain and what counts', () => {
+    expect(ratingText({ value: 1064, matches: 19 })).toBe('1064?');
+    expect(ratingText({ value: 1064, matches: 20 })).toBe('1064');
+    expect([18, 0, -7].map(changeText)).toEqual(['+18', '±0', '−7']);
+    expect(countsText('yes')).toBe('Rated match');
+    expect(countsText('limit')).toMatch(/^Not rated/);
+    expect(countsText('no')).toBeNull();
   });
 });

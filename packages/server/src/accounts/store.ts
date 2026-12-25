@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from 'node:path';
 import type { ClassId, EndReason, Side } from '@coreheist/rules';
 import Database from 'better-sqlite3';
-import type { HistoryEntry, PlayedMatch } from './history.ts';
+import type { HistoryEntry, PlayedMatch, RatingMove } from './history.ts';
+import { RATED_PER_PAIR, ratingChange, START_RATING } from './rating.ts';
+import type { Rating, Score } from './rating.ts';
 
 /** An account as the server keeps it. `key` and `loginId` never reach another player. */
 export interface Account {
@@ -11,6 +13,9 @@ export interface Account {
   readonly passwordHash: string;
   readonly name: string;
   readonly createdAt: number;
+  readonly rating: number;
+  /** Rated matches finished. */
+  readonly rated: number;
 }
 
 export interface Session {
@@ -22,7 +27,7 @@ export interface Session {
  * Applied in order, once each; `user_version` counts them. Only ever add to the end, and only add
  * tables or columns: during a deploy the old server may still have the file open.
  */
-const MIGRATIONS: readonly string[] = [
+const MIGRATIONS: readonly (string | ((db: Database.Database) => void))[] = [
   `CREATE TABLE accounts (
      key INTEGER PRIMARY KEY AUTOINCREMENT,
      login_id TEXT NOT NULL UNIQUE,
@@ -69,6 +74,15 @@ const MIGRATIONS: readonly string[] = [
      created_at INTEGER NOT NULL
    ) STRICT, WITHOUT ROWID;
    CREATE INDEX passkeys_by_account ON passkeys (account, created_at);`,
+  (db) => {
+    db.exec(`ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT ${START_RATING};
+      ALTER TABLE accounts ADD COLUMN rated INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE match_players ADD COLUMN rating INTEGER;
+      ALTER TABLE match_players ADD COLUMN rating_change INTEGER;`);
+    // The matches kept before there were ratings count too, in the order they were played.
+    const kept = db.prepare('SELECT id FROM matches ORDER BY ended_at, id').all() as { id: string }[];
+    for (const { id } of kept) rate(db, id);
+  },
 ];
 
 export interface Passkey {
@@ -99,6 +113,8 @@ interface HistoryRow {
   readonly kind: 'account' | 'guest' | 'bot';
   readonly guestName: string | null;
   readonly accountName: string | null;
+  readonly rating: number | null;
+  readonly ratingChange: number | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -106,7 +122,34 @@ export const BACKUPS_KEPT = 7;
 const DAILY = /^accounts-\d{4}-\d{2}-\d{2}\.db$/;
 const BEFORE_MIGRATION = /^before-v\d+\.db$/;
 
-const ACCOUNT = 'a.key, a.login_id AS loginId, a.password_hash AS passwordHash, a.name, a.created_at AS createdAt';
+const ACCOUNT = 'a.key, a.login_id AS loginId, a.password_hash AS passwordHash, a.name, a.created_at AS createdAt, a.rating, a.rated';
+
+/** Rated matches these two finished in the 24 hours up to `at`. */
+function ratedTogether(db: Database.Database, a: number, b: number, at: number): number {
+  return db.prepare(
+    `SELECT count(*) FROM match_players x JOIN match_players y ON y.match = x.match AND y.side <> x.side
+      WHERE x.account = ? AND y.account = ? AND x.rating_change IS NOT NULL AND x.ended_at > ? AND x.ended_at <= ?`,
+  ).pluck().get(a, b, at - DAY_MS, at) as number;
+}
+
+/** Moves the ratings of a match already kept; null when it does not count. Runs inside the caller's transaction. */
+function rate(db: Database.Database, id: string): [RatingMove, RatingMove] | null {
+  const m = db.prepare('SELECT mode, winner, ended_at AS endedAt FROM matches WHERE id = ?').get(id) as { mode: string; winner: Side | null; endedAt: number };
+  const seats = db
+    .prepare('SELECT a.key, a.rating AS value, a.rated AS matches FROM match_players p JOIN accounts a ON a.key = p.account WHERE p.match = ? ORDER BY p.side')
+    .all(id) as (Rating & { key: number })[];
+  const [a, b] = seats;
+  if (m.mode !== 'online' || !a || !b || a.key === b.key || ratedTogether(db, a.key, b.key, m.endedAt) >= RATED_PER_PAIR) return null;
+  const move = (own: Rating & { key: number }, theirs: Rating, side: Side): RatingMove => {
+    const score: Score = m.winner === null ? 0.5 : m.winner === side ? 1 : 0;
+    const change = ratingChange(own, theirs, score);
+    const rating = { value: own.value + change, matches: own.matches + 1 };
+    db.prepare('UPDATE accounts SET rating = ?, rated = ? WHERE key = ?').run(rating.value, rating.matches, own.key);
+    db.prepare('UPDATE match_players SET rating = ?, rating_change = ? WHERE match = ? AND side = ?').run(rating.value, change, id, side);
+    return { change, rating };
+  };
+  return [move(a, b, 0), move(b, a, 1)];
+}
 
 /** All the SQL of the accounts, over one SQLite file: `<dir>/accounts.db`, copies in `<dir>/backups`. */
 export class AccountStore {
@@ -137,18 +180,20 @@ export class AccountStore {
     // Immediate: of two servers starting together, the second waits and finds the work done.
     this.#db.transaction(() => {
       for (let v = this.#version(); v < MIGRATIONS.length; v++) {
-        this.#db.exec(MIGRATIONS[v] ?? '');
+        const step = MIGRATIONS[v];
+        if (typeof step === 'function') step(this.#db);
+        else this.#db.exec(step ?? '');
         this.#db.pragma(`user_version = ${v + 1}`);
       }
     }).immediate();
   }
 
   /** The new account, or null if the ID is taken. */
-  create(a: Omit<Account, 'key'>): Account | null {
+  create(a: Omit<Account, 'key' | 'rating' | 'rated'>): Account | null {
     const r = this.#db
       .prepare('INSERT INTO accounts (login_id, password_hash, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (login_id) DO NOTHING')
       .run(a.loginId, a.passwordHash, a.name, a.createdAt);
-    return r.changes === 1 ? { ...a, key: Number(r.lastInsertRowid) } : null;
+    return r.changes === 1 ? { ...a, key: Number(r.lastInsertRowid), rating: START_RATING, rated: 0 } : null;
   }
 
   byLoginId(loginId: string): Account | null {
@@ -188,27 +233,36 @@ export class AccountStore {
     })();
   }
 
-  /** Keeps a finished match, once, if an account played it. An account deleted meanwhile counts as deleted. */
-  addMatch(m: PlayedMatch): void {
-    this.#db.transaction(() => {
+  /**
+   * Keeps a finished match, once, if an account played it, and moves the ratings if it counts. An account
+   * deleted meanwhile counts as deleted.
+   */
+  addMatch(m: PlayedMatch): [RatingMove, RatingMove] | null {
+    return this.#db.transaction(() => {
       const exists = this.#db.prepare('SELECT 1 FROM accounts WHERE key = ?');
       const accounts = m.seats.map((s) => (s.kind === 'account' && exists.get(s.account) ? s.account : null));
-      if (accounts.every((a) => a === null)) return;
+      if (accounts.every((a) => a === null)) return null;
       const added = this.#db
         .prepare('INSERT INTO matches (id, mode, build, ended_at, map, modifier, winner, reason, turn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')
         .run(m.id, m.mode, m.build, m.endedAt, m.map, m.modifier, m.winner, m.reason, m.turn);
-      if (added.changes !== 1) return;
+      if (added.changes !== 1) return null;
       const seat = this.#db.prepare('INSERT INTO match_players (match, side, kind, account, guest_name, squad, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
       for (const [side, s] of m.seats.entries()) {
         seat.run(m.id, side, s.kind, accounts[side], s.kind === 'guest' ? s.name : null, JSON.stringify(s.squad), m.endedAt);
       }
+      return rate(this.#db, m.id);
     })();
+  }
+
+  /** Whether one more match between these two, finished at `now`, would be rated. */
+  pairOpen(a: number, b: number, now: number): boolean {
+    return ratedTogether(this.#db, a, b, now) < RATED_PER_PAIR;
   }
 
   /** The account's matches from the newest, after the one named by `before`. */
   history(key: number, before: HistoryCursor | null, limit: number): HistoryEntry[] {
     const rows = this.#db.prepare(
-      `SELECT m.id, m.mode, m.ended_at AS endedAt, m.map, m.modifier, m.winner, m.reason, m.turn, me.side, me.squad,
+      `SELECT m.id, m.mode, m.ended_at AS endedAt, m.map, m.modifier, m.winner, m.reason, m.turn, me.side, me.squad, me.rating, me.rating_change AS ratingChange,
               them.kind, them.guest_name AS guestName, a.name AS accountName
          FROM match_players me
          JOIN matches m ON m.id = me.match
@@ -228,6 +282,7 @@ export class AccountStore {
       reason: r.reason,
       turn: r.turn,
       squad: JSON.parse(r.squad) as ClassId[],
+      rated: r.rating === null || r.ratingChange === null ? null : { change: r.ratingChange, rating: r.rating },
       opponent: r.kind === 'account'
         ? { kind: r.accountName === null ? 'deleted' : 'player', name: r.accountName }
         : { kind: r.kind, name: r.guestName },

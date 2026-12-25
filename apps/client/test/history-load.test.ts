@@ -22,6 +22,9 @@ describe('match history under load', () => {
       const { matches, next } = await p.history();
       expect(next).toBeNull();
       expect(matches.map((m) => `${m.outcome} ${m.reason} ${m.turn} ${m.opponent.name}`).sort()).toEqual(expected[i]!.sort());
+      // Whatever the order the matches ended in, each rating is the sum of what was told.
+      const moves = matches.flatMap((m) => (m.rated ? [m.rated.change] : []));
+      expect(matches.find((m) => m.rated)?.rated?.rating ?? 1000).toBe(1000 + moves.reduce((a, b) => a + b, 0));
     }
   }, 180_000);
 });

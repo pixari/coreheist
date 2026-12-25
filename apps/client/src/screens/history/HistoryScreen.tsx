@@ -4,6 +4,7 @@ import { CLASS_NAMES } from '../../match/input.ts';
 import { Button, CLASS_LOOKS, Icon, Panel } from '../../ui/index.ts';
 import type { Tone } from '../../ui/index.ts';
 import { Frame } from '../frame/Frame.tsx';
+import { changeText } from '../../match/rating.ts';
 import { howItEnded, opponentName, when } from './words.ts';
 import s from './HistoryScreen.module.css';
 
@@ -58,7 +59,7 @@ function Row({ match: m, now }: { readonly match: PastMatch; readonly now: numbe
     <li>
       <Panel tone={TONES[m.outcome]} fillClass={s.row}>
         <div class={s.line}>
-          <b class={`${s.outcome} ${s[m.outcome]}`}>{HEADLINE[m.outcome]}</b>
+          <b class={`${s.outcome} ${s[m.outcome]}`}>{HEADLINE[m.outcome]}{m.rated && <span class={s.change} aria-label={`Rating ${changeText(m.rated.change)}, then ${m.rated.rating}`}>{changeText(m.rated.change)}</span>}</b>
           <time class={s.small} dateTime={new Date(m.endedAt).toISOString()}>{when(m.endedAt, now)}</time>
         </div>
         <div class={s.line}>
@@ -67,7 +68,7 @@ function Row({ match: m, now }: { readonly match: PastMatch; readonly now: numbe
             {m.squad.map((c, i) => <Icon key={i} name={CLASS_LOOKS[c].icon} size={16} />)}
           </span>
         </div>
-        <span class={s.small}>{howItEnded(m)} · {mapName(m.map)}, {m.night ? 'night' : 'day'} · turn {m.turn}</span>
+        <span class={s.small}>{howItEnded(m)} · {mapName(m.map)}, {m.night ? 'night' : 'day'} · turn {m.turn}{m.mode === 'online' && !m.rated && ' · not rated'}</span>
       </Panel>
     </li>
   );

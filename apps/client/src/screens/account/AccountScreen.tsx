@@ -4,6 +4,7 @@ import { Button, Field, Icon, IconButton, Panel, Segmented } from '../../ui/inde
 import type { Account, Failure, Proof } from '../../platform/account.ts';
 import { Frame, Label } from '../frame/Frame.tsx';
 import type { MainTab } from '../frame/Frame.tsx';
+import { ratingText, SETTLED_AFTER } from '../../match/rating.ts';
 import { failureText } from './words.ts';
 import s from './AccountScreen.module.css';
 
@@ -198,6 +199,17 @@ function SignedIn(p: AccountScreenProps & { readonly account: Account }) {
         <IconButton icon="random" label="Draw another call sign" onClick={onNewCallsign} />
       </div>
 
+      <Panel fillClass={s.card}>
+        <Icon name="rank" size={22} />
+        <span class={s.cardText}>
+          <span class={s.name} id="account-rating">Rating {ratingText(account.rating)}</span>
+          <span class={s.small}>
+            {account.rating.matches < SETTLED_AFTER
+              ? `Uncertain until you finish ${SETTLED_AFTER} rated matches: ${account.rating.matches} so far. Online matches against other accounts count.`
+              : `${account.rating.matches} rated matches.`}
+          </span>
+        </span>
+      </Panel>
       <Button id="open-history" icon="fight" block onClick={onHistory}>Match history</Button>
 
       <Label>Your ID</Label>
