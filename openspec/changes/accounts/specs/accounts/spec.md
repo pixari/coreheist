@@ -8,7 +8,11 @@ Every match a person can play signed in SHALL be playable without an account, ex
 - **THEN** they join and play the match without being asked to sign up
 
 ### Requirement: Sign-up asks only for a password
-Creating an account SHALL ask only for a password. The server SHALL create a random, non-incremental account ID of at least 60 bits and a public name. It SHALL NOT ask for or store an email address, and SHALL NOT store the network address or device of the player with the account.
+Creating an account SHALL ask only for a password. The server SHALL create a random, non-incremental account ID of at least 60 bits. The public name SHALL be the call sign the person already plays with, or one the server draws. It SHALL NOT ask for or store an email address, and SHALL NOT store the network address or device of the player with the account.
+
+#### Scenario: Call sign kept
+- **WHEN** a guest who plays as "Silent Fox 27" creates an account
+- **THEN** the account is "Silent Fox 27", on every device
 
 #### Scenario: New account
 - **WHEN** a person submits an accepted password

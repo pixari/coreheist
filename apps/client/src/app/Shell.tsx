@@ -1,5 +1,5 @@
-import type { Signal } from '@preact/signals';
-import { callsign, CALLSIGN_COUNT, MAP_POOL, RULES } from '@coreheist/rules';
+import type { ReadonlySignal, Signal } from '@preact/signals';
+import { MAP_POOL, RULES } from '@coreheist/rules';
 import { Toast } from '../ui/index.ts';
 import type { Choices } from '../match/choices.ts';
 import { problem } from '../match/choices.ts';
@@ -22,6 +22,9 @@ import type { HudState, MatchActions, MatchClock } from '../screens/match/MatchS
 import { About } from '../screens/about/About.tsx';
 import { FeedbackScreen } from '../screens/feedback/FeedbackScreen.tsx';
 import type { FeedbackDraft } from '../match/notes.ts';
+import { AccountScreen } from '../screens/account/AccountScreen.tsx';
+import type { AccountActions } from '../screens/account/AccountScreen.tsx';
+import type { AccountModel } from './account.ts';
 import type { Route, Router } from './router.ts';
 import type { SoundSettings } from '../platform/audio.ts';
 
@@ -56,8 +59,9 @@ export interface ShellModel {
   readonly clock: Signal<MatchClock>;
   /** Sound effects and soundtrack on or off, remembered on the device. */
   readonly sound: Signal<SoundSettings>;
-  /** The call sign shown to online opponents, remembered on the device. */
-  readonly callsign: Signal<string>;
+  /** The call sign shown to online opponents: the account's, or the one remembered on the device. */
+  readonly callsign: ReadonlySignal<string>;
+  readonly account: AccountModel;
   /** Online, after the end: the two players and who asked for a rematch. */
   readonly duel: Signal<Duel | null>;
 }
@@ -75,6 +79,9 @@ export interface ShellActions {
   rematch(note: NoteDraft): void;
   /** Sends the feedback being written; false when it did not reach the server. */
   sendFeedback(): Promise<boolean>;
+  /** Draws another call sign, for the account or the device. */
+  newCallsign(): void;
+  readonly account: AccountActions;
   readonly build: string;
   readonly match: MatchActions;
 }
@@ -83,6 +90,7 @@ const TAB_ROUTES: Readonly<Record<MainTab, Route>> = {
   play: { name: 'home' },
   squad: { name: 'loadout', tab: 'squad' },
   rules: { name: 'rules' },
+  account: { name: 'account' },
 };
 
 /** Draws the screen of the current route; during a match, the match screen over the board. */
@@ -140,7 +148,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
           sound={model.sound.value}
           onSound={(v) => { model.sound.value = v; }}
           callsign={model.callsign.value}
-          onNewCallsign={() => { model.callsign.value = callsign(Math.floor(Math.random() * CALLSIGN_COUNT)); }}
+          onNewCallsign={actions.newCallsign}
           onDone={() => router.back()}
         />
       )}
@@ -150,6 +158,17 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
         <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} onRematch={actions.rematch} />
       )}
       {route.name === 'about' && <About build={actions.build} onBack={() => router.back()} onFeedback={() => router.go({ name: 'feedback' })} />}
+      {route.name === 'account' && (
+        <AccountScreen
+          account={model.account.current.value}
+          fresh={model.account.fresh.value}
+          callsign={model.callsign.value}
+          actions={actions.account}
+          onNewCallsign={actions.newCallsign}
+          onBack={() => router.back()}
+          onTab={tab}
+        />
+      )}
       {route.name === 'feedback' && (
         <FeedbackScreen
           value={model.feedback.value}

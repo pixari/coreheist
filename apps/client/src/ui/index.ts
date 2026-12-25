@@ -13,6 +13,7 @@ export { Icon } from './components/Icon.tsx';
 export { Panel } from './components/Panel.tsx';
 export { Button } from './components/Button.tsx';
 export { IconButton } from './components/IconButton.tsx';
+export { Field } from './components/Field.tsx';
 export { Chip } from './components/Chip.tsx';
 export { Segmented } from './components/Segmented.tsx';
 export { Sheet } from './components/Sheet.tsx';

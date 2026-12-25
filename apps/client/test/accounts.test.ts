@@ -130,6 +130,12 @@ describe('accounts over HTTP', () => {
     expect((await computer('GET', '/api/account')).account).toBeNull();
   });
 
+  it('keeps the call sign the player had as a guest, if the game made it', async () => {
+    const { browser } = await start();
+    expect((await browser()('POST', '/api/account', { password: PASSWORD, name: 'Silent Fox 27' })).account!.name).toBe('Silent Fox 27');
+    expect(isCallsign((await browser()('POST', '/api/account', { password: PASSWORD, name: 'Evil Name 27' })).account!.name)).toBe(true);
+  });
+
   it('gives another name, never one typed', async () => {
     const { browser } = await start();
     const b = browser();

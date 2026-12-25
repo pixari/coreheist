@@ -15,10 +15,11 @@ const STEPS: readonly { readonly icon: IconName; readonly title: string; readonl
   { icon: 'path', title: 'Bring it home', text: 'Carry it to your base before they catch you. A match has 16 turns.' },
 ];
 
-const NOW = ['Matches against the bot, with no clock', 'Matches against a friend, by link', 'New maps made by the game, by day and by night'];
-const NEXT = ['Better graphics, and sound', 'Accounts with your match history', 'A rating, then opponents found for you'];
+const NOW = ['Matches against the bot, with no clock', 'Matches against a friend, by link', 'New maps made by the game, by day and by night', 'An account, if you want one: a password and nothing else'];
+const NEXT = ['Your match history, in your account', 'A rating, then opponents found for you'];
 const KEPT = [
-  'No account, no email and no cookies.',
+  'You can play without an account. We never ask for an email.',
+  'An account holds its ID, your call sign and a scrambled form of your password. One cookie keeps you signed in, and nothing else uses cookies.',
   'Your squad and deck are remembered in this browser.',
   'We record the moves of each match, to balance the game.',
   'We count page visits with our own cookieless analytics.',

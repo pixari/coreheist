@@ -13,15 +13,17 @@ export interface ButtonProps {
   readonly block?: boolean;
   readonly disabled?: boolean;
   readonly onClick?: () => void;
+  /** Submits the form with this id, which may be elsewhere on the screen (the footer is outside it). */
+  readonly submits?: string;
   readonly id?: string;
   readonly class?: string | undefined;
   readonly children: ComponentChildren;
 }
 
-export function Button({ variant = 'ghost', size = 'normal', icon, sub, block = false, disabled = false, onClick, id, class: cls = '', children }: ButtonProps) {
+export function Button({ variant = 'ghost', size = 'normal', icon, sub, block = false, disabled = false, onClick, submits, id, class: cls = '', children }: ButtonProps) {
   const classes = [s.button, s[variant], size === 'large' ? s.large : '', block ? s.block : '', cls].filter(Boolean).join(' ');
   return (
-    <button type="button" id={id} class={classes} disabled={disabled} onClick={onClick}>
+    <button type={submits ? 'submit' : 'button'} form={submits} id={id} class={classes} disabled={disabled} onClick={onClick}>
       {icon && <Icon name={icon} size={size === 'large' ? 26 : 18} />}
       {sub ? (
         <span class={s.text}>

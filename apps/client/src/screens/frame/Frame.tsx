@@ -3,12 +3,13 @@ import { IconButton, TabBar } from '../../ui/index.ts';
 import type { Tab } from '../../ui/index.ts';
 import s from './Frame.module.css';
 
-export type MainTab = 'play' | 'squad' | 'rules';
+export type MainTab = 'play' | 'squad' | 'rules' | 'account';
 
 export const MAIN_TABS: readonly Tab<MainTab>[] = [
   { value: 'play', label: 'Play', icon: 'play' },
   { value: 'squad', label: 'Squad', icon: 'loadout' },
   { value: 'rules', label: 'Rules', icon: 'rules' },
+  { value: 'account', label: 'Account', icon: 'profile' },
 ];
 
 export interface FrameProps {

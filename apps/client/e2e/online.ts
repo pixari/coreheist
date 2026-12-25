@@ -7,7 +7,8 @@ import { chromium, devices } from 'playwright';
 import type { Page } from 'playwright';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { attachMatches } from '@coreheist/server';
+import { mkdtempSync } from 'node:fs';
+import { Accounts, attachMatches } from '@coreheist/server';
 import type { MatchView } from '@coreheist/rules';
 import { serve } from '../server/serve.ts';
 
@@ -15,7 +16,8 @@ const fail = (msg: string): never => {
   throw new Error(msg);
 };
 const PORT = 4175;
-const http = serve({ staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: 'e2e' });
+const accounts = new Accounts({ dir: mkdtempSync(join(tmpdir(), 'coreheist-e2e-accounts-')) });
+const http = serve({ accounts, staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: 'e2e' });
 const matches = await attachMatches(http, { turnSeconds: 4 });
 await new Promise<void>((r) => http.listen(PORT, r));
 const browser = await chromium.launch();
@@ -49,6 +51,50 @@ try {
   const line = notes.split('\n').find((l) => l.includes(words)) ?? fail('the feedback is not in the notes');
   const kept = JSON.parse(line) as { kind?: string; mood?: number };
   if (kept.kind !== 'feedback' || kept.mood !== 4) fail(`the feedback was kept wrong: ${line}`);
+
+  // On the phone: an account, its ID copied, out, and in again with what was copied; then deleted.
+  await guest.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const tab = (p: Page) => p.getByRole('tab', { name: 'Account' }).or(p.getByRole('button', { name: 'Account' })).first();
+  await guest.goto(`http://localhost:${PORT}/`);
+  await tab(guest).tap({ timeout: 20_000 });
+  await guest.fill('#new-password', 'password1234');
+  await guest.tap('#account-go');
+  await guest.waitForSelector('#account [role="alert"] >> text=Too easy to guess');
+  await guest.fill('#new-password', 'a fox in the fog');
+  await guest.tap('#account-go');
+  const newId = await guest.inputValue('#account-id');
+  if (!/^[0-9A-Z]{4}(-[0-9A-Z]{4}){2}$/.test(newId)) fail(`not an account ID: ${newId}`);
+  await guest.tap('#copy-id');
+  await guest.waitForSelector('text=ID copied');
+  const copied = await guest.evaluate(() => navigator.clipboard.readText());
+  if (copied !== newId) fail(`copied ${copied}, not ${newId}`);
+  const [file] = await Promise.all([guest.waitForEvent('download'), guest.tap('#download-id')]);
+  if (file.suggestedFilename() !== 'coreheist-id.txt') fail(`downloaded ${file.suggestedFilename()}`);
+  await guest.tap('#id-saved');
+  const callsign = await guest.textContent('#account-name');
+  await guest.reload();
+  await tab(guest).tap({ timeout: 20_000 });
+  await guest.waitForSelector('#account-name');
+  await guest.tap('#sign-out');
+  // Another browser signs in with the ID as a person would type it, and gets the same call sign.
+  await host.goto(`http://localhost:${PORT}/`);
+  await tab(host).click({ timeout: 20_000 });
+  await host.click('#account >> text=Sign in');
+  await host.fill('#login-id', copied.toLowerCase().replaceAll('-', ' '));
+  await host.fill('#login-password', 'a fox in the fog');
+  await host.press('#login-password', 'Enter');
+  await host.waitForSelector('#account-name');
+  if ((await host.textContent('#account-name')) !== callsign) fail('the call sign did not follow the account');
+  await host.click('#delete-account');
+  await host.fill('#delete-password', 'a fox in the fog');
+  await host.click('#delete-go');
+  await host.waitForSelector('#new-password');
+  await guest.tap('#account >> text=Sign in');
+  await guest.fill('#login-id', copied);
+  await guest.fill('#login-password', 'a fox in the fog');
+  await guest.tap('#account-go');
+  await guest.waitForSelector('#account [role="alert"] >> text=is not right');
+  console.log('accounts ok: created, copied, signed out, signed in elsewhere, deleted');
 
   await host.goto(`http://localhost:${PORT}/`);
   await host.click('#mode-friend', { timeout: 20_000 });
@@ -119,4 +165,5 @@ try {
   await browser.close();
   await matches.gracefullyShutdown(false);
   http.close();
+  accounts.close();
 }

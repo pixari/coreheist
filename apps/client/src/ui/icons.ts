@@ -3,9 +3,9 @@
  * never a Lucide component, so the set stays small, consistent and easy to swap.
  */
 import {
-  Angry, Bug, CircleQuestionMark, FlaskConical, Frown, Heart, Laugh, Lightbulb, Meh, Send, Smile,
+  Angry, Bug, TriangleAlert, CircleQuestionMark, FlaskConical, Frown, Heart, Laugh, Lightbulb, Meh, Send, Smile,
   ArrowLeftRight, BookOpen, Bomb, Bot, ChevronRight, LogOut, Map as MapIcon, RadioTower, EyeOff, BrickWall, Check, ChevronLeft, Copy, Crosshair, Eye, Footprints,
-  Gem, Ghost, Hand, Hourglass, MessageCircle, MessageCircleOff, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Music, Play, Radar,
+  Download, Gem, Ghost, KeyRound, Hand, Hourglass, MessageCircle, MessageCircleOff, Layers, Link2, Magnet, Menu, MessageSquareText, Moon, Music, Play, Radar,
   RotateCcw, Route, ScanEye, Settings, Share2, Shield, ShieldPlus, Shuffle, Sun, Swords, Trophy, User,
   Users, Volume2, VolumeX, X, Zap,
 } from 'lucide-preact';
@@ -44,6 +44,9 @@ export const ICONS = {
   close: X,
   confirm: Check,
   copy: Copy,
+  download: Download,
+  key: KeyRound,
+  alert: TriangleAlert,
   share: Share2,
   note: MessageSquareText,
   signal: MessageCircle,

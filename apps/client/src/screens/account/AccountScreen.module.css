@@ -1,0 +1,17 @@
+.text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--colour-text); }
+.small { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--colour-text-dim); }
+.form { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; }
+.failed { margin: 0; padding: var(--space-2) var(--space-3); font-size: 13.5px; line-height: 1.45; border-left: 2px solid var(--colour-danger); background: color-mix(in srgb, var(--colour-danger) 14%, transparent); }
+/* Not `display: none`: password managers skip fields that are not rendered. */
+.unseen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.stack { display: flex; flex-direction: column; gap: var(--space-2); }
+.row { display: flex; align-items: center; gap: var(--space-2); }
+.grow { flex: 1; min-width: 0; }
+.card { box-sizing: border-box; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
+.card > :first-child { flex: none; color: var(--colour-own-light); }
+.cardText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.name { font-family: var(--font-display); font-weight: 700; font-size: 16px; letter-spacing: 0.04em; }
+.id { font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: 0.1em; user-select: all; -webkit-user-select: all; }
+.warning { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: var(--space-3); font-size: 13.5px; line-height: 1.5; }
+.warning > :first-child { flex: none; margin-top: 1px; color: var(--colour-warn); }

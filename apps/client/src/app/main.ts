@@ -17,7 +17,7 @@ import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
 import { Session } from '../match/session.ts';
 import { OnlineSession } from '../match/online.ts';
-import { effect, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
@@ -27,10 +27,12 @@ import { sendRecording } from '../match/recordings.ts';
 import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
 import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes.ts';
 import { readJson, writeJson } from '../platform/storage.ts';
+import { accountApi } from '../platform/account.ts';
 import type { Mode } from '../screens/home/Home.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import { App } from './App.tsx';
+import { createAccount } from './account.ts';
 import { createRouter } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
@@ -77,6 +79,9 @@ let store: NoteStore = localStore(browserStorage());
 const joinParam = new URLSearchParams(location.search).get('match');
 /** Who sent the invite: shown only if it is a call sign the shared list makes. */
 const fromParam = new URLSearchParams(location.search).get('from');
+/** The call sign of this device, for a guest. */
+const deviceName = signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY)));
+const account = createAccount(accountApi(window.fetch.bind(window)), () => deviceName.value, toast);
 const model: ShellModel = {
   router: createRouter(window.history, window),
   choices: signal<Choices>(parseChoices(readJson(CHOICES_KEY)) ?? randomChoices(rng)),
@@ -93,11 +98,12 @@ const model: ShellModel = {
   clock: signal<MatchClock>({ seconds: null, note: null }),
   sound: signal<SoundSettings>(parseSound(readJson(SOUND_KEY))),
   duel: signal<Duel | null>(null),
-  callsign: signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY))),
+  callsign: computed(() => account.model.current.value?.name ?? deviceName.value),
+  account: account.model,
 };
 const { router } = model;
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
-effect(() => writeJson(CALLSIGN_KEY, model.callsign.value));
+effect(() => writeJson(CALLSIGN_KEY, deviceName.value));
 
 /** A fresh call sign, from the shared list. */
 function newCallsign(): string {
@@ -250,6 +256,11 @@ const actions: ShellActions = {
   finish: (again, note) => void finish(again, note),
   rematch: (note) => void rematch(note),
   sendFeedback,
+  newCallsign: () => {
+    if (account.model.current.value) void account.rename();
+    else deviceName.value = newCallsign();
+  },
+  account: account.actions,
   build: BUILD,
   match: matchActions(),
 };
