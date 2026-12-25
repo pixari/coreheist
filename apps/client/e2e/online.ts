@@ -186,7 +186,7 @@ try {
     const [a, b] = [await view(host), await view(guest)];
     return !!a && !!b && !a.result && !b.result && a.side !== vh.side && b.side !== vg.side;
   }, 10_000);
-  for (const p of [host, guest]) await p.waitForSelector('#intro', { timeout: 5000 });
+  await Promise.all([host, guest].map((p) => p.waitForSelector('#intro', { timeout: 5000 })));
   // The rematch ends too: the signed-in player finds both matches in the history, the guest is told of accounts.
   await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
   for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });
@@ -211,7 +211,7 @@ try {
   await host.waitForSelector('#lobby .link');
   await guest.goto(await host.inputValue('#lobby .link'));
   await guest.tap('#start', { timeout: 20_000 });
-  for (const p of [host, guest]) await p.waitForSelector('#intro >> text=Rated match', { timeout: 15_000 });
+  await Promise.all([host, guest].map((p) => p.waitForSelector('#intro >> text=Rated match', { timeout: 15_000 })));
   for (const p of [host, guest]) await p.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
   await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
   await guest.waitForSelector('#rating-move >> text=+20', { timeout: 10_000 });
