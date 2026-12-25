@@ -47,5 +47,6 @@ The bot stays for practice and for the simulator. Before inviting people, bots p
 Agreed with the owner on 2026-12-24. It starts when the visual pass (zoom, graphics, sound) is finished.
 
 1. `accounts`: random ID and password, no email, optional passkey, match history. Plan: `openspec/changes/accounts`.
-2. `rating`: Elo from 1000, on online matches.
-3. `matchmaking`: when the first real players are invited, with the bot when nobody is found.
+2. `rating`: Elo from 1000, on online matches. Plan approved on 2026-12-24.
+3. `matchmaking`: find an opponent, with the bot when nobody is found. On 2026-12-25 the owner asked for it now,
+   without waiting for the first invited players.

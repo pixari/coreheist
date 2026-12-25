@@ -72,8 +72,8 @@ rules are deterministic, so that is enough to rebuild the whole match (`replayRe
 
 ## Player accounts
 
-`/data/accounts/accounts.db` (SQLite) holds the accounts: ID, password hash, name, date, and hashes of the
-open sessions. No email, no address. `/data/accounts/backups/` holds a copy per day, the last seven, and one from
+`/data/accounts/accounts.db` (SQLite) holds the accounts: ID, password hash, name, date, hashes of the
+open sessions, and the finished matches of signed-in players (result, map, squads, names). No email, no address. `/data/accounts/backups/` holds a copy per day, the last seven, and one from
 before each change of the database's structure (`before-v<n>.db`, kept a week).
 
 To restore a copy: stop the application, delete `accounts.db`, `accounts.db-wal` and `accounts.db-shm`, copy
