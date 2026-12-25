@@ -129,6 +129,35 @@ export function resultText(v: MatchView, r: Result): string {
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+const coreOf = (v: MatchView, owner: number): string => (owner === v.side ? 'your core' : 'the enemy core');
+
+/**
+ * The lines for a run of events, in order. A dropped core is told together with what made it fall
+ * (a shove, a hook, a carrier going down), so the person reads who lost it and how, in one line.
+ */
+export function describeEvents(v: MatchView, events: readonly GameEvent[], names: Names): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i] as GameEvent;
+    const next = events[i + 1];
+    if (e.type === 'coreDropped' && next && (next.type === 'shoved' || next.type === 'hooked')) {
+      const how = next.type === 'shoved' ? 'shoved' : 'hooked';
+      const where = next.type === 'shoved' ? 'back' : 'in';
+      out.push(`${cap(names.of(next.unit))} ${how} ${names.of(next.target)} ${where}: it dropped ${coreOf(v, e.owner)}.`);
+      i++;
+      continue;
+    }
+    if (e.type === 'downed' && next?.type === 'coreDropped' && next.at.x === e.at.x && next.at.y === e.at.y) {
+      out.push(`${cap(names.of(e.unit))} is down and dropped ${coreOf(v, next.owner)}.`);
+      i++;
+      continue;
+    }
+    const line = describe(v, e, names);
+    if (line) out.push(line);
+  }
+  return out;
+}
+
 /**
  * A few lines on the opponent's last finished turn, as the person's side saw it: what hit them, what
  * changed with the cores, which cards were played, how many enemies were seen moving. Null before
@@ -150,22 +179,27 @@ export function summarizeOpponentTurn(v: MatchView, names: Names): { title: stri
   }
   const head = events[start - 1];
   const title = head && head.type === 'turnStarted' ? `${opponent.possessive} turn ${head.turn}` : `${opponent.possessive} turn`;
-  const lines: string[] = [];
   const movers = new Set<string>();
+  const told: GameEvent[] = [];
   for (const e of events.slice(start, end + 1)) {
     if (e.type === 'moved') { movers.add(e.unit); continue; }
     if (e.type === 'drew' || e.type === 'turnStarted' || e.type === 'turnEnded') continue;
-    const line = describe(v, e, names);
-    if (line) lines.push(line);
+    told.push(e);
   }
+  const lines = describeEvents(v, told, names);
   const seen = [...movers].filter((id) => !v.units.some((u) => u.id === id)).length;
   // A quiet turn gets no summary: when the box shows up, it means something happened.
   if (lines.length === 0 && seen === 0) return null;
   if (seen > 0) lines.unshift(seen === 1 ? 'You saw 1 enemy unit move.' : `You saw ${seen} enemy units move.`);
   const mine = v.cores[v.side];
   if (mine.at !== 'pedestal') lines.push(mine.at === 'ground' ? 'Your core is on the ground: step on it to bring it back.' : 'Your core is being carried: stop the carrier.');
+  const theirs = v.cores[v.side === 0 ? 1 : 0];
+  if (theirs.at === 'ground') lines.push(ENEMY_CORE_DOWN);
   return { title, lines };
 }
+
+/** The enemy core lies where a carrier lost it. */
+export const ENEMY_CORE_DOWN = 'The enemy core is on the ground where it fell: step on it to pick it up again.';
 
 /** What each class does besides its numbers, in one line (squad screen). */
 export const CLASS_ABILITY: Readonly<Record<ClassId, string>> = {

@@ -2,11 +2,11 @@
  * The one line that tells the person what to do now, from the view and the input state only. The
  * match screen draws it; the wording lives here so it is tested without a DOM.
  */
-import { RULES } from '@coreheist/rules';
+import { RULES, same } from '@coreheist/rules';
 import type { MatchView } from '@coreheist/rules';
-import { CLASS_NAMES } from './input.ts';
+import { CLASS_NAMES, specialTargets } from './input.ts';
 import type { InputState } from './input.ts';
-import { CARD_NAMES, CARD_TEXT, opponent, resultText } from './text.ts';
+import { CARD_NAMES, CARD_TEXT, ENEMY_CORE_DOWN, opponent, resultText } from './text.ts';
 
 export type CoachTone = 'neutral' | 'ok' | 'danger' | 'warn' | 'target';
 
@@ -44,13 +44,15 @@ export function coach(v: MatchView, input: InputState, touch: boolean, allDone: 
     const bonus = [f.surprise && 'surprise', f.aimed && 'Aim'].filter(Boolean).join(', ');
     const effect = f.hpLeft === 0 ? 'it goes down' : `${f.hpLeft} health left`;
     const first = p.via ? (p.via.kind === 'leap' ? 'leap and ' : 'move and ') : '';
-    return { tone: 'danger', lead: name, text: `${again} to ${first}attack ${who}: −${f.damage}${bonus ? ` (${bonus})` : ''}, ${effect}.` };
+    const shove = !p.via && specialTargets(v, u, 'shove').some((t) => same(t, p.at)) ? ' Or Shove it one tile back.' : '';
+    return { tone: 'danger', lead: name, text: `${again} to ${first}attack ${who}: −${f.damage}${bonus ? ` (${bonus})` : ''}, ${effect}.${shove}` };
   }
   // What matters most right now.
   if (v.units.some((x) => x.carrying && x.pos)) return { tone: 'warn', text: 'You have the enemy core! Run it home: step on a gold tile of your base to win.' };
   const mine = v.cores[v.side];
   if (mine.at === 'unit' || mine.at === 'carried') return { tone: 'danger', text: 'Your core was stolen! Take the carrier down before it reaches its base.' };
   if (mine.at === 'ground') return { tone: 'warn', text: 'Your core is on the ground: step on it to bring it back.' };
+  if (!u && v.cores[v.side === 0 ? 1 : 0].at === 'ground') return { tone: 'warn', text: ENEMY_CORE_DOWN };
   if (allDone) return { tone: 'ok', text: touch ? 'Every unit has acted. Tap End turn.' : 'Every unit has acted. End the turn (E).' };
   if (v.first === v.side && v.turn.number[v.side] === 1) {
     return { tone: 'neutral', text: `First turn: the starting side moves only ${RULES.firstTurnUnits} of its 3 units.` };
