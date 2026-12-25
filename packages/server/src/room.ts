@@ -31,19 +31,25 @@ let openRooms = 0;
 /** The shortest gap between two quick signals from one seat. */
 export const SIGNAL_GAP_MS = 3000;
 
+/** A match found by the queue starts within this long, or closes. */
+export const START_SECONDS = 15;
+
 /** Seconds per turn; when they run out the turn ends as it stands (owner's decision, 2026-12-19). */
 export const TURN_SECONDS = 30;
 
 /**
  * Messages the server sends:
- * - `seat`     `{ side, map, modifier }` once, on joining
+ * - `seat`     `{ side, map, modifier, found }` once, on joining; `found` when the queue made the match
  * - `lobby`    `{ seats, ready }` while the match has not started
  * - `view`     the seat's `MatchView`, after every change
  * - `refused`  `{ error }` when a setup or an intent is rejected
  * - `opponent` `{ connected, awayMs? }` when the other seat drops, comes back or leaves; `awayMs` is
  *              how long it has left to come back before it loses
  * - `clock`    `{ side, ms, paused? }` when a turn starts, stops or resumes: the time that turn has left
- * - `players`  `{ names }` the call signs by side (null until that seat has sent a valid one)
+ * - `players`  `{ names, ratings, counts }` by side, the call signs (null until that seat has sent a valid one) and
+ *              the ratings (null for a guest); `counts` says whether the match is rated
+ * - `rated`    `{ moves }` after a rated match: how each side's rating moved
+ * - `noshow`   a found match will not start: the other player left or never came; the room closes
  * - `rematch`  `{ asked, started? }` after the end: which sides asked to play again; `started` when both
  *              did and a new match began in this room, sides swapped (a `seat` and a `view` follow)
  * - `signal`   `{ side, id }` a quick signal one seat sent, to both seats (at most one per seat every
@@ -55,6 +61,10 @@ export class MatchRoom extends Room {
   #counted = false;
   /** Seconds per turn; a subclass may change it (tests use a short one). */
   turnSeconds = TURN_SECONDS;
+  /** Seconds a found match has to start; a subclass may change it. */
+  startSeconds = START_SECONDS;
+  /** Made by the queue for two strangers, not by a link. */
+  #found = false;
   /** Total seconds a player may be away during a match; a subclass may change it. */
   disconnectSeconds = DISCONNECT_SECONDS;
   /** Per side: disconnect time left (ms), when it went away, and the timer that ends its match. */
@@ -86,7 +96,7 @@ export class MatchRoom extends Room {
   /** Call signs by side: the account's, or a guest's own, only if the shared list makes it; never free text. */
   readonly #names: [string | null, string | null] = [null, null];
 
-  override onCreate(options: { map?: string; modifier?: string } = {}): void {
+  override onCreate(options: { map?: string; modifier?: string; found?: boolean } = {}): void {
     if (openRooms >= MAX_ROOMS) throw new Error('the server is full, try again in a few minutes');
     openRooms += 1;
     this.#counted = true;
@@ -97,6 +107,8 @@ export class MatchRoom extends Room {
     this.#host = new MatchHost(map, randomInt(2 ** 31), modifier);
     this.#awayLeft = [this.disconnectSeconds * 1000, this.disconnectSeconds * 1000];
     this.setMetadata({ map, modifier });
+    this.#found = options.found === true;
+    if (this.#found) this.clock.setTimeout(() => this.#noShow(), this.startSeconds * 1000);
 
     this.onMessage('setup', (client: Client, loadout: Loadout & { name?: unknown }) => {
       const side = this.#seats.get(client.sessionId);
@@ -157,9 +169,16 @@ export class MatchRoom extends Room {
     const { account } = client.auth as { account: SeatAccount | null };
     this.#owners[side] = account;
     this.#names[side] = account?.name ?? null;
-    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier, found: this.#found });
     this.broadcast('players', this.#players());
     this.#publish();
+  }
+
+  /** One of the two strangers is not there: the other goes back to searching. */
+  #noShow(): void {
+    if (this.#host.started) return;
+    this.broadcast('noshow', {});
+    void this.disconnect();
   }
 
   /** Who plays, in the words both may read: names, ratings, and whether the match is rated. No ID, nothing of the match. */
@@ -187,7 +206,7 @@ export class MatchRoom extends Room {
     this.#present[side] = true;
     this.#comeBack(side);
     this.#tellOther(side, true);
-    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+    client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier, found: this.#found });
     client.send('players', this.#players());
     this.#sendTo(client, side);
     const turn = this.#host.turn;
@@ -232,7 +251,7 @@ export class MatchRoom extends Room {
     this.broadcast('rematch', { asked: this.#rematch, started: true });
     for (const client of this.clients) {
       const side = this.#seats.get(client.sessionId);
-      if (side !== undefined) client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
+      if (side !== undefined) client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier, found: this.#found });
     }
     this.broadcast('players', this.#players());
     this.#publish();
@@ -338,6 +357,7 @@ export class MatchRoom extends Room {
       this.#host.vacate(side);
       this.#owners[side] = null;
       this.#names[side] = null;
+      if (this.#found) this.#noShow();
     }
     // Leaving a running match on purpose, or not coming back in time, gives it up.
     if (this.#running()) {

@@ -119,6 +119,9 @@ desktop sizes.
   is signed in by asking the server. `model.callsign` is the account's name, or the device's for a guest.
 - Past matches live in `app/history.ts`, over the request in `match/history.ts`: read from the newest at every
   visit to the history screen, a page at a time.
+- Finding an opponent is `match/search.ts`: a place in the server's `queue` room until it names a match, which
+  is then joined like an invited one (`OnlineSession.found` tells them apart: no link, and "New match" searches
+  again). Leaving the waiting screen ends the search.
 - Input is pure (`match/input.ts`): `clickTile(view, state, tile, { confirm })` returns the next state
   and the intent to send. With `confirm` (touch) a first tap returns a `preview` instead of acting.
 - Behind a screen the board shows the chosen map as a still backdrop (`scene.backdrop`): it is drawn

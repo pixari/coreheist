@@ -11,7 +11,7 @@ import { BetaBadge, FeedbackButton } from './Beta.tsx';
 import beta from './Beta.module.css';
 import s from './Home.module.css';
 
-export type Mode = 'bot' | 'friend';
+export type Mode = 'bot' | 'friend' | 'find';
 
 /** The longest bar of each stat, so the three classes compare at a glance. */
 export const STAT_SCALE = {
@@ -42,13 +42,13 @@ export interface HomeProps {
 export function Home({ choices, mode, invited = false, inviter = null, problem, onMode, onEdit, onSettings, onPlay, onTab, onAbout, onFeedback }: HomeProps) {
   const slots = Array.from({ length: RULES.deckSize }, (_, i) => choices.deck[i]);
   const where = `${mapName(choices.map)} · ${choices.night ? 'night' : 'day'}`;
-  const sub = problem ?? (invited ? 'Pick your squad, then join · 30 s turns' : mode === 'bot' ? `${where} · no clock` : `${where} · 30 s turns`);
+  const sub = problem ?? (invited ? 'Pick your squad, then join · 30 s turns' : mode === 'find' ? 'The game picks the map · 30 s turns' : mode === 'bot' ? `${where} · no clock` : `${where} · 30 s turns`);
   return (
     <Frame
       id="home"
       tab="play"
       onTab={onTab}
-      {...(invited ? {} : {
+      {...(invited || mode === 'find' ? {} : {
         stage: (
           <div class={s.stage}>
             <span class={s.stageLabel}>{choices.night ? 'Night match on' : 'Match on'}</span>
@@ -103,18 +103,19 @@ export function Home({ choices, mode, invited = false, inviter = null, problem, 
       {!invited && (
         <section class={s.section}>
           <Label
-            aside={
+            aside={mode !== 'find' && (
               <button type="button" id="settings" class={s.settings} onClick={onSettings} aria-label={`Map and light: ${where}. Change`}>
                 <Icon name="map" size={14} />
                 {mapName(choices.map)}
                 <Icon name={choices.night ? 'night' : 'day'} size={14} />
                 <Icon name="next" size={14} />
               </button>
-            }
+            )}
           >
             Match
           </Label>
           <div class={s.modes} role="radiogroup" aria-label="Opponent">
+            <ModeOption id="mode-find" icon="waiting" title="Find opponent" text="Someone near your rating · 30 s" on={mode === 'find'} onPick={() => onMode('find')} />
             <ModeOption id="mode-bot" icon="bot" title="Vs bot" text="Practice, no clock" on={mode === 'bot'} onPick={() => onMode('bot')} />
             <ModeOption id="mode-friend" icon="friend" title="Vs friend" text="Send a link · 30 s" on={mode === 'friend'} onPick={() => onMode('friend')} />
           </div>
@@ -126,7 +127,7 @@ export function Home({ choices, mode, invited = false, inviter = null, problem, 
 
 interface ModeOptionProps {
   readonly id: string;
-  readonly icon: 'bot' | 'friend';
+  readonly icon: 'bot' | 'friend' | 'waiting';
   readonly title: string;
   readonly text: string;
   readonly on: boolean;

@@ -220,6 +220,30 @@ try {
   await tab(guest).tap({ timeout: 10_000 });
   await guest.waitForSelector('#account-rating >> text=1020?');
   console.log('rating ok: told before the match, 1020 and 980 after it');
+  // Both ask the game for an opponent: the first waits alone, then they find each other and play.
+  await host.click('#result >> text=Menu');
+  await host.click('#mode-find', { timeout: 10_000 });
+  await host.click('#start');
+  await host.waitForSelector('#lobby >> text=You are the only one searching', { timeout: 10_000 });
+  await guest.getByRole('tab', { name: 'Play' }).or(guest.getByRole('button', { name: 'Play' })).first().tap();
+  await guest.tap('#mode-find');
+  await guest.tap('#start');
+  await Promise.all([host, guest].map((p) => p.waitForSelector('#intro >> text=Rated match', { timeout: 20_000 })));
+  if (new URL(host.url()).search || new URL(guest.url()).search) fail('a found match should have no link in the address');
+  for (const p of [host, guest]) await p.waitForSelector('#intro', { state: 'detached', timeout: 6000 });
+  await guest.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
+  await host.waitForSelector('#rating-move', { timeout: 10_000 });
+  await guest.tap('#result >> text=Menu');
+  // "New match" searches again; stopping goes home, and the queue is empty for the next one.
+  await host.click('#result >> text=New match');
+  await host.waitForSelector('#lobby >> text=You are the only one searching', { timeout: 10_000 });
+  await host.click('#search-stop');
+  await host.waitForSelector('#mode-find', { timeout: 10_000 });
+  await host.click('#start');
+  await host.waitForSelector('#lobby >> text=You are the only one searching', { timeout: 10_000 });
+  await host.click('#search-bot');
+  await host.waitForSelector('#intro', { timeout: 10_000 });
+  console.log('search ok: two players found each other, a rated match; then searched again, stopped, and played the bot');
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log('online ok: both asked for a rematch and a new match began in the same room, sides swapped');
   console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);

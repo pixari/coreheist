@@ -19,6 +19,8 @@ export interface OnlineEvents {
   closed(): void;
   /** The ratings moved after a match. */
   rated(): void;
+  /** The opponent the queue found never came, or left before the start. */
+  noShow(): void;
   /** Both players asked for a rematch and its first view has arrived: a new match, same room. */
   restarted(): void;
 }
@@ -50,6 +52,8 @@ export class OnlineSession {
   names: [string | null, string | null] = [null, null];
   /** Ratings by side; null for a guest. */
   ratings: readonly [Rating | null, Rating | null] = [null, null];
+  /** The queue made this match, not a link. */
+  found = false;
   /** Whether this match is rated. */
   counts: Counts = 'no';
   /** After a rated match: how each side's rating moved. */
@@ -164,13 +168,14 @@ export class OnlineSession {
   }
 
   #listen(room: Room): void {
-    room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier }) => { this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
+    room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier; found?: boolean }) => { this.found = m.found === true; this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
     room.onMessage('players', (m: { names: [string | null, string | null]; ratings?: [Rating | null, Rating | null]; counts?: Counts }) => {
       this.names = m.names;
       this.ratings = m.ratings ?? [null, null];
       this.counts = m.counts ?? 'no';
       this.#events.change();
     });
+    room.onMessage('noshow', () => this.#events.noShow());
     room.onMessage('rated', (m: { moves: [RatingMove, RatingMove] }) => {
       this.moves = m.moves;
       this.ratings = [m.moves[0].rating, m.moves[1].rating];

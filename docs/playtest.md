@@ -90,6 +90,12 @@ A match counts when it ended (any result) and has a note of kind `match`. The ga
 those matches: how many, the share with "play again", the average fun, the most common tags, and
 the sentences.
 
+## Finding an opponent
+
+On the home screen, pick **Find opponent** and press **Play**. The server pairs people who are searching at the
+same time: ratings close to each other first, anyone after 30 seconds. The found match must start within 15
+seconds, or the search starts again. To try it alone, use two devices, or two browsers with different accounts.
+
 ## Playing a person by link (Phase 2)
 
 On the home screen, pick **Vs friend** and press **Play**. Copy or share the link; the other person opens

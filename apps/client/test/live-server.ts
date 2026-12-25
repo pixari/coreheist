@@ -17,13 +17,13 @@ afterEach(async () => {
 });
 
 /** The real server: pages, accounts and online matches on one port. */
-export async function start(disconnectSeconds = 1) {
+export async function start(disconnectSeconds = 1, startSeconds = 15) {
   const dir = mkdtempSync(join(tmpdir(), 'history-'));
   const accounts = new Accounts({ dir, behindProxy: false });
   const recorded: StoredMatch[] = [];
   const record = (m: StoredMatch): void => void recorded.push(m);
   const http: Server = serve({ staticDir: dir, notesDir: dir, token: undefined, record, accounts });
-  const matches = await attachMatches(http, { record, accounts, disconnectSeconds, matchmakeLimit: new RateLimiter(10_000, 1000) });
+  const matches = await attachMatches(http, { record, accounts, disconnectSeconds, startSeconds, matchmakeLimit: new RateLimiter(10_000, 1000) });
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r));
   open.push(async () => {
     await matches.gracefullyShutdown(false);

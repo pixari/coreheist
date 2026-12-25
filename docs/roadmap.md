@@ -50,3 +50,5 @@ Agreed with the owner on 2026-12-24. It starts when the visual pass (zoom, graph
 2. `rating`: Elo from 1000, on online matches. Plan approved on 2026-12-24.
 3. `matchmaking`: find an opponent, with the bot when nobody is found. On 2026-12-25 the owner asked for it now,
    without waiting for the first invited players.
+
+All three are built and online since 2026-12-25. Their changes close when the owner has tried them.

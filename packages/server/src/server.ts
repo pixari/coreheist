@@ -4,7 +4,8 @@ import type { Duplex } from 'node:stream';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { clientAddress, RateLimiter } from './limits.ts';
-import { DISCONNECT_SECONDS, MatchRoom, TURN_SECONDS } from './room.ts';
+import { QueueRoom } from './queue.ts';
+import { DISCONNECT_SECONDS, MatchRoom, START_SECONDS, TURN_SECONDS } from './room.ts';
 import type { RecordingSink } from './recordings.ts';
 import { sameOrigin } from './accounts/history.ts';
 import type { MatchAccounts } from './accounts/history.ts';
@@ -18,6 +19,8 @@ export interface MatchServerOptions {
   readonly accounts?: MatchAccounts | null;
   /** Total seconds a player may be disconnected during a match (tests use a short one). */
   readonly disconnectSeconds?: number;
+  /** Seconds a found match has to start (tests use a short one). */
+  readonly startSeconds?: number;
   /** Requests come through a proxy that appends the client to `x-forwarded-for` (Coolify). */
   readonly behindProxy?: boolean;
   /** Matchmaking requests allowed per address; by default 20 at once, then one every 3 seconds. */
@@ -31,11 +34,16 @@ export function matchServer(http: HttpServer = createServer(), opts: MatchServer
   const sink: RecordingSink | null = opts.record ?? null;
   const away: number = opts.disconnectSeconds ?? DISCONNECT_SECONDS;
   const accounts: MatchAccounts | null = opts.accounts ?? null;
+  const toStart: number = opts.startSeconds ?? START_SECONDS;
   server.define('match', class extends MatchRoom {
     override turnSeconds = seconds;
     override record = sink;
     override accounts = accounts;
     override disconnectSeconds = away;
+    override startSeconds = toStart;
+  });
+  server.define('queue', class extends QueueRoom {
+    override accounts = accounts;
   });
   return server;
 }
