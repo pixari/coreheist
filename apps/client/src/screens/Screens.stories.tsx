@@ -168,6 +168,14 @@ export const MatchYourTurn: Story = { render: () => <MatchDemo v={matchView()} /
 export const MatchUnitSelected: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={selected(v)} />; } };
 export const MatchMovePreview: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={withPreview(v, { x: 4, y: 7 })} />; } };
 export const MatchAttackPreview: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={withPreview(v, { x: 5, y: 5 })} />; } };
+/** A Guardian aims at the enemy next to it: Attack, or Shove it one tile back. */
+export const MatchShoveChoice: Story = {
+  render: () => {
+    const v = matchView((s) => { const [r, , g] = s.units; if (r && g) { r.pos = { x: 4, y: 7 }; g.pos = { x: 5, y: 4 }; } });
+    const s: InputState = { ...IDLE, selected: v.units[2]?.id ?? null };
+    return <MatchDemo v={v} input={{ ...s, preview: previewAt(v, s, { x: 5, y: 5 }) }} />;
+  },
+};
 export const MatchCardTarget: Story = { render: () => { const v = matchView(); return <MatchDemo v={v} input={{ ...IDLE, card: 'decoy', decoyLook: 'scout' }} />; } };
 export const MatchCoreStolen: Story = {
   render: () => <MatchDemo v={matchView((s) => { const er = s.units[3]; if (er) { er.carrying = true; s.cores[0] = { at: 'unit', unit: er.id }; } })} />,

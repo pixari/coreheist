@@ -21,7 +21,7 @@ import { effect, signal } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
-import { describe, Names, opponent, outcome, resultText, setOpponent, SIGNAL_TEXT, summarizeOpponentTurn } from '../match/text.ts';
+import { describeEvents, Names, opponent, outcome, resultText, setOpponent, SIGNAL_TEXT, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
@@ -387,7 +387,7 @@ function refresh(): void {
     coach: coach(v, input, touch, allDone),
     allDone,
     summary: summary(v),
-    log: v.events.map((e) => describe(v, e, names)).filter((x): x is string => x !== null).slice(-60),
+    log: describeEvents(v, v.events, names).slice(-60),
     info: `Renderer: ${scene.backend} · build ${BUILD}`,
     players: {
       you: model.callsign.value,
@@ -418,6 +418,9 @@ function matchActions(): MatchActions {
     },
     action: (id) => {
       if (id === 'confirm' && input.preview && session) return handle(clickTile(session.view(), input, input.preview.at));
+      if (id === 'shove-now' && input.preview?.kind === 'attack' && session) {
+        return handle(clickTile(session.view(), { ...input, special: 'shove', preview: null }, input.preview.at));
+      }
       if (id === 'cancel') return set({ ...input, card: null, special: null, passing: false, preview: null });
       if (id === 'pass' || id === 'shove' || id === 'mark') toggle(id);
     },

@@ -53,7 +53,7 @@ export interface MatchClock {
 export interface MatchActions {
   unit(id: string): void;
   card(index: number): void;
-  /** pass, shove, mark, confirm, cancel */
+  /** pass, shove, mark, confirm, cancel, shove-now (shove the previewed target) */
   action(id: string): void;
   decoyLook(cls: ClassId): void;
   endTurn(): void;
@@ -326,14 +326,19 @@ function Actions({ view: v, input, onAction }: { readonly view: MatchView; reado
   const u = v.units.find((x) => x.id === input.selected);
   const actions: Action[] = [];
   if (input.preview) {
-    actions.push({ id: 'confirm', label: input.preview.kind === 'attack' ? 'Attack' : input.preview.kind === 'leap' ? 'Leap' : 'Move', icon: input.preview.kind === 'attack' ? 'fight' : 'path', danger: input.preview.kind === 'attack' });
+    const p = input.preview;
+    actions.push({ id: 'confirm', label: p.kind === 'attack' ? 'Attack' : p.kind === 'leap' ? 'Leap' : 'Move', icon: p.kind === 'attack' ? 'fight' : 'path', danger: p.kind === 'attack' });
+    // A Guardian next to the enemy it aims at may shove it instead: the choice is offered right there.
+    if (p.kind === 'attack' && !p.via && u && specialTargets(v, u, 'shove').some((t) => t.x === p.at.x && t.y === p.at.y)) {
+      actions.push({ id: 'shove-now', label: 'Shove', icon: 'guard', special: true });
+    }
     actions.push({ id: 'cancel', label: 'Cancel', icon: 'close' });
   } else if (input.special || input.passing) {
     actions.push({ id: 'cancel', label: 'Cancel', icon: 'close' });
   } else if (u && v.turn.own && canAct(v, u)) {
-    if (u.carrying) actions.push({ id: 'pass', label: 'Pass core', icon: 'core' });
-    if (specialTargets(v, u, 'shove').length) actions.push({ id: 'shove', label: 'Shove', icon: 'guard' });
-    if (specialTargets(v, u, 'mark').length) actions.push({ id: 'mark', label: 'Mark', icon: 'scout' });
+    if (u.carrying) actions.push({ id: 'pass', label: 'Pass core', icon: 'core', special: true });
+    if (specialTargets(v, u, 'shove').length) actions.push({ id: 'shove', label: 'Shove', icon: 'guard', special: true });
+    if (specialTargets(v, u, 'mark').length) actions.push({ id: 'mark', label: 'Mark', icon: 'scout', special: true });
   }
   if (!actions.length) return null;
   return <ActionBar actions={actions} onAction={onAction} />;
