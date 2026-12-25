@@ -86,7 +86,7 @@ export const FeedbackThanks: Story = { render: () => <FeedbackDemo state="sent" 
 
 const ok = (): Promise<null> => Promise.resolve(null);
 const ACCOUNT_ACTIONS: AccountActions = { create: ok, signIn: ok, signOut: () => Promise.resolve(), changePassword: ok, remove: ok, passkeySignIn: ok, addPasskey: ok, removePasskey: () => Promise.resolve(), copyId: none, downloadId: none, saved: none };
-const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24), passkeys: [] };
+const ACCOUNT = { id: '7K4M-Q2XP-9T3D', name: 'Silent Fox 27', createdAt: Date.UTC(2026, 11, 24), rating: { value: 1064, matches: 7 }, passkeys: [] };
 const WITH_PASSKEY = { ...ACCOUNT, passkeys: [{ id: 'a', createdAt: Date.UTC(2026, 11, 24, 12) }] };
 function AccountDemo(p: Partial<AccountScreenProps>) {
   return <AccountScreen account={null} fresh={null} canPasskey callsign="Silent Fox 27" actions={ACCOUNT_ACTIONS} onNewCallsign={none} onHistory={none} onBack={none} onTab={none} {...p} />;
@@ -105,10 +105,10 @@ export const AccountDelete: Story = { render: () => <AccountDemo account={ACCOUN
 
 const NOW = Date.UTC(2026, 11, 24, 18);
 const PAST: readonly PastMatch[] = [
-  { id: 'a', mode: 'online', endedAt: NOW - 5 * 60_000, map: 'gen-209', night: true, outcome: 'win', reason: 'capture', turn: 11, squad: ['runner', 'scout', 'guard'], opponent: { kind: 'player', name: 'Crimson Mantis 81' } },
-  { id: 'b', mode: 'bot', endedAt: NOW - 3 * 3_600_000, map: 'alpha', night: false, outcome: 'loss', reason: 'elimination', turn: 9, squad: ['runner', 'runner', 'guard'], opponent: { kind: 'bot', name: null } },
-  { id: 'c', mode: 'online', endedAt: NOW - 5 * 86_400_000, map: 'bravo', night: false, outcome: 'draw', reason: 'draw', turn: 16, squad: ['scout', 'scout', 'guard'], opponent: { kind: 'guest', name: null } },
-  { id: 'd', mode: 'online', endedAt: NOW - 9 * 86_400_000, map: 'gen-17', night: false, outcome: 'win', reason: 'forfeit', turn: 4, squad: ['runner', 'scout', 'guard'], opponent: { kind: 'deleted', name: null } },
+  { id: 'a', mode: 'online', endedAt: NOW - 5 * 60_000, map: 'gen-209', night: true, outcome: 'win', reason: 'capture', turn: 11, squad: ['runner', 'scout', 'guard'], rated: { change: 18, rating: 1064 }, opponent: { kind: 'player', name: 'Crimson Mantis 81' } },
+  { id: 'b', mode: 'bot', endedAt: NOW - 3 * 3_600_000, map: 'alpha', night: false, outcome: 'loss', reason: 'elimination', turn: 9, squad: ['runner', 'runner', 'guard'], rated: null, opponent: { kind: 'bot', name: null } },
+  { id: 'c', mode: 'online', endedAt: NOW - 5 * 86_400_000, map: 'bravo', night: false, outcome: 'draw', reason: 'draw', turn: 16, squad: ['scout', 'scout', 'guard'], rated: null, opponent: { kind: 'guest', name: null } },
+  { id: 'd', mode: 'online', endedAt: NOW - 9 * 86_400_000, map: 'gen-17', night: false, outcome: 'win', reason: 'forfeit', turn: 4, squad: ['runner', 'scout', 'guard'], rated: { change: 7, rating: 1046 }, opponent: { kind: 'deleted', name: null } },
 ];
 function HistoryDemo(p: Partial<HistoryState>) {
   return <HistoryScreen history={{ matches: PAST, more: false, status: 'ready', ...p }} now={NOW} onMore={none} onPlay={none} onBack={none} />;
@@ -122,16 +122,16 @@ export const LobbyWaiting: Story = {
   render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 1, map: 'Map #209', night: false, you: 'Silent Fox 27', opponent: null, ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
 };
 export const LobbyBothHere: Story = {
-  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 2, map: 'Map #209', night: true, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
+  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 2, map: 'Map #209', night: true, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', yourRating: '1064?', theirRating: '1212', stake: 'Rated match', ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
 };
 export const LobbyFailed: Story = { render: () => <Lobby state={{ phase: 'failed', joining: true }} onCancel={none} onCopy={none} /> };
 
-const DUEL = { you: 'Silent Fox 27', them: 'Crimson Mantis 81', open: true, asked: { you: false, them: false } };
+const DUEL = { you: 'Silent Fox 27', them: 'Crimson Mantis 81', yourRating: '1046?', theirRating: '1212', move: { change: '−18', rating: '1046?' }, open: true, asked: { you: false, them: false } };
 export const ResultOnlineTheyWantMore: Story = {
   render: () => <Result outcome="loss" sentence="Crimson Mantis 81 wins by capture." turn={12} limit={16} where="on the server" online stats={{ dealt: 3, taken: 6, downs: 0, lost: 2, cards: 4, tiles: 29 }} duel={{ ...DUEL, asked: { you: false, them: true } }} onRematch={none} onDone={none} />,
 };
 export const ResultOnlineWaiting: Story = {
-  render: () => <Result outcome="win" sentence="You win by elimination." turn={9} limit={16} where="on the server" online duel={{ ...DUEL, asked: { you: true, them: false } }} onRematch={none} onDone={none} />,
+  render: () => <Result outcome="win" sentence="You win by elimination." turn={9} limit={16} where="on the server" online duel={{ ...DUEL, yourRating: '1064?', move: { change: '+18', rating: '1064?' }, asked: { you: true, them: false } }} onRematch={none} onDone={none} />,
 };
 export const ResultOnlineTheyLeft: Story = {
   render: () => <Result outcome="win" sentence="You win: Crimson Mantis 81 left the match." turn={6} limit={16} where="on the server" online duel={{ ...DUEL, open: false }} onRematch={none} onDone={none} />,
@@ -188,7 +188,7 @@ function MatchDemo({ v, input = IDLE, clock = NO_CLOCK, summary = null, sheet, t
     view: v, input, coach: coach(v, input, touch, allDone), allDone, summary,
     log: ['Your Runner moved.', 'The bot\'s Guardian attacked your Scout: −1.', 'Your Scout marked the enemy Runner.'],
     info: 'Renderer: WebGPU · build story',
-    players: { you: 'Silent Fox 27', them: 'Crimson Mantis 81', where: 'Map #209 · Night' },
+    players: { you: 'Silent Fox 27', them: 'Crimson Mantis 81', yourRating: '1064?', theirRating: '1212', stake: 'Rated match', where: 'Map #209 · Night' },
     intro,
     signals,
   };

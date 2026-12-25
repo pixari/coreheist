@@ -30,6 +30,7 @@ import { readJson, writeJson } from '../platform/storage.ts';
 import { accountApi } from '../platform/account.ts';
 import { passkeyDevice, passkeysSupported } from '../platform/passkeys.ts';
 import { historyApi } from '../match/history.ts';
+import { changeText, countsText, ratingText } from '../match/rating.ts';
 import type { Mode } from '../screens/home/Home.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
@@ -386,6 +387,8 @@ function refresh(): void {
       ? {
           you: model.callsign.value,
           them: session.opponentName ?? 'Opponent',
+          ...ratings(session),
+          move: move(session),
           open: session.opponentConnected,
           asked: { you: session.rematch[session.side], them: session.rematch[1 - session.side] === true },
         }
@@ -414,6 +417,7 @@ function refresh(): void {
     players: {
       you: model.callsign.value,
       them: session instanceof OnlineSession ? (session.opponentName ?? 'Opponent') : 'Bot',
+      ...(session instanceof OnlineSession ? { ...ratings(session), stake: countsText(session.counts) } : {}),
       where: session instanceof OnlineSession && session.map ? `${mapName(session.map)} · ${session.modifier === 'night' ? 'Night' : 'Day'}` : matchWhere,
     },
     intro: !introSeen && !v.result && Math.max(...v.turn.number) <= 1,
@@ -580,6 +584,7 @@ const onlineEvents = {
   closed: () => {
     if (session instanceof OnlineSession && !session.result) toast('The connection to the match was lost.');
   },
+  rated: () => void account.refresh(),
   restarted: () => {
     // Same room, same opponent: everything that belonged to the last match starts over.
     summarySeen = -1;
@@ -594,6 +599,17 @@ const onlineEvents = {
     boardReady = false;
   },
 };
+
+/** Both ratings in words, for the lobby, the face-off and the result. */
+function ratings(s: OnlineSession): { yourRating: string | undefined; theirRating: string | undefined } {
+  const [you, them] = [s.rating('you'), s.rating('them')];
+  return { yourRating: you ? ratingText(you) : undefined, theirRating: them ? ratingText(them) : undefined };
+}
+
+function move(s: OnlineSession): Duel['move'] {
+  const m = s.side === null ? null : s.moves?.[s.side];
+  return m ? { change: changeText(m.change), rating: ratingText(m.rating) } : null;
+}
 
 async function leaveOnline(): Promise<void> {
   if (!(session instanceof OnlineSession)) return;
@@ -647,6 +663,8 @@ function drawLobby(s: OnlineSession): void {
     night: s.modifier === 'night',
     you: model.callsign.value,
     opponent: s.opponentName,
+    ...ratings(s),
+    stake: countsText(s.counts),
     ready: { you: s.side !== null && s.lobby.ready[s.side], them: s.side !== null && s.lobby.ready[1 - s.side] === true },
   };
   if (router.route.value.name !== 'lobby') router.go({ name: 'lobby' });

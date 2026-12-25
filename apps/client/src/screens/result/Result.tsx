@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Button, Versus } from '../../ui/index.ts';
+import { Button, Icon, Versus } from '../../ui/index.ts';
 import type { Outcome } from '../../match/text.ts';
 import type { MatchStats } from '../../match/stats.ts';
 import { Frame } from '../frame/Frame.tsx';
@@ -37,6 +37,10 @@ export interface Duel {
   readonly them: string;
   /** The opponent is still in the room: a rematch is possible. */
   readonly open: boolean;
+  readonly yourRating?: string | undefined;
+  readonly theirRating?: string | undefined;
+  /** How the match moved this player's rating ("+18", "1064"); null when it was not rated. */
+  readonly move?: { readonly change: string; readonly rating: string } | null | undefined;
   readonly asked: { readonly you: boolean; readonly them: boolean };
 }
 
@@ -74,6 +78,7 @@ export function Result({ outcome, sentence, turn, limit, where, online, onDone, 
         <span class={s.turn}>Turn {turn} of {limit}</span>
         <h1 class={`${s.headline} ${s[outcome]}`}>{HEADLINE[outcome]}</h1>
         <p class={s.sentence}>{sentence}</p>
+        {duel?.move && <p class={s.move} id="rating-move"><Icon name="rank" size={18} /><b>{duel.move.change}</b> Your rating is now {duel.move.rating}</p>}
       </header>
       {stats && (
         <dl class={s.stats} aria-label="Your match in numbers">
@@ -88,8 +93,8 @@ export function Result({ outcome, sentence, turn, limit, where, online, onDone, 
       {duel && (
         <div class={s.duel} aria-live="polite">
           <Versus
-            you={{ name: duel.you, note: plateNote(duel.asked.you, true) }}
-            them={{ name: duel.them, note: plateNote(duel.asked.them, duel.open), presence: duel.open ? 'here' : 'away' }}
+            you={{ name: duel.you, rating: duel.yourRating, note: plateNote(duel.asked.you, true) }}
+            them={{ name: duel.them, rating: duel.theirRating, note: plateNote(duel.asked.them, duel.open), presence: duel.open ? 'here' : 'away' }}
           />
           {duel.open && duel.asked.them && !duel.asked.you && <p class={s.ask}>{duel.them} wants a rematch, sides swapped.</p>}
           {duel.open && duel.asked.you && !duel.asked.them && <p class={s.ask}>Asked. The match starts when {duel.them} says yes.</p>}

@@ -52,7 +52,9 @@ describe('match history', () => {
     await settle();
     b.send('intent', { type: 'concede' });
     await settle();
-    expect(heardB.texts).toContain(JSON.stringify(['players', { names: [ada.name, bob.name] }]));
+    const fresh = { value: 1000, matches: 0 };
+    expect(heardB.texts).toContain(JSON.stringify(['players', { names: [ada.name, bob.name], ratings: [fresh, fresh], counts: 'yes' }]));
+    expect(heardA.texts).toContain(JSON.stringify(['rated', { moves: [{ change: 20, rating: { value: 1020, matches: 1 } }, { change: -20, rating: { value: 980, matches: 1 } }] }]));
     for (const p of [ada, bob]) {
       const all = [...heardA.texts, ...heardB.texts].join('\n');
       expect(all).not.toContain(p.id);
@@ -65,7 +67,7 @@ describe('match history', () => {
       expect.objectContaining({ id: recorded[0]!.id, mode: 'online', map: 'alpha', night: true, outcome: 'win', reason: 'forfeit', squad: SQUAD, opponent: { kind: 'player', name: bob.name } }),
     ]);
     expect(theirs.matches[0]).toMatchObject({ outcome: 'loss', squad: OTHER_SQUAD, opponent: { kind: 'player', name: ada.name } });
-    expect(Object.keys(mine.matches[0]!).sort()).toEqual(['endedAt', 'id', 'map', 'mode', 'night', 'opponent', 'outcome', 'reason', 'squad', 'turn']);
+    expect(Object.keys(mine.matches[0]!).sort()).toEqual(['endedAt', 'id', 'map', 'mode', 'night', 'opponent', 'outcome', 'rated', 'reason', 'squad', 'turn']);
 
     // A rematch in the same room, with the sides swapped, is a match of its own.
     a.send('rematch', true);
@@ -76,6 +78,9 @@ describe('match history', () => {
     expect((await ada.history()).matches.map((m) => m.outcome)).toEqual(['loss', 'win']);
     expect((await bob.history()).matches.map((m) => m.outcome)).toEqual(['win', 'loss']);
     expect(new Set(recorded.map((m) => m.id)).size).toBe(2);
+    // The rematch starts from the new ratings, and the sides have swapped with the players.
+    expect(heardA.texts).toContain(JSON.stringify(['players', { names: [bob.name, ada.name], ratings: [{ value: 980, matches: 1 }, { value: 1020, matches: 1 }], counts: 'yes' }]));
+    expect((await ada.history()).matches.map((m) => m.rated)).toEqual([{ change: -22, rating: 998 }, { change: 20, rating: 1020 }]);
     await Promise.all([a.leave(), b.leave()]);
   });
 
@@ -125,7 +130,7 @@ describe('match history', () => {
     const heard = listen(c);
     await settle();
     expect(heard.texts).toContain(JSON.stringify(['seat', { side: 0, map: 'alpha', modifier: 'none' }]));
-    expect(heard.texts).toContain(JSON.stringify(['players', { names: [null, bob.name] }]));
+    expect(heard.texts).toContain(JSON.stringify(['players', { names: [null, bob.name], ratings: [null, { value: 1000, matches: 0 }], counts: 'no' }]));
     await Promise.all([b.leave(), c.leave()]);
   });
 

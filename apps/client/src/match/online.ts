@@ -1,5 +1,6 @@
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
+import type { Counts, Rating, RatingMove } from './rating.ts';
 import type { CardId, ClassId, Intent, MatchView, Modifier, Result, Side, SignalId } from '@coreheist/rules';
 
 export interface Loadout {
@@ -16,6 +17,8 @@ export interface OnlineEvents {
   refused(error: string): void;
   /** The connection is gone for good. */
   closed(): void;
+  /** The ratings moved after a match. */
+  rated(): void;
   /** Both players asked for a rematch and its first view has arrived: a new match, same room. */
   restarted(): void;
 }
@@ -45,6 +48,12 @@ export class OnlineSession {
   connected = true;
   /** Call signs by side, as the server has them. */
   names: [string | null, string | null] = [null, null];
+  /** Ratings by side; null for a guest. */
+  ratings: readonly [Rating | null, Rating | null] = [null, null];
+  /** Whether this match is rated. */
+  counts: Counts = 'no';
+  /** After a rated match: how each side's rating moved. */
+  moves: readonly [RatingMove, RatingMove] | null = null;
   /** After the end: which sides have asked to play again. */
   rematch: [boolean, boolean] = [false, false];
   /** The latest quick signal, from either side, and when it came (local time). */
@@ -125,6 +134,12 @@ export class OnlineSession {
     return this.side === null ? null : this.names[1 - this.side] ?? null;
   }
 
+  /** What the two players are rated, from this seat; null for a guest. */
+  rating(who: 'you' | 'them'): Rating | null {
+    if (this.side === null) return null;
+    return this.ratings[who === 'you' ? this.side : 1 - this.side] ?? null;
+  }
+
   /** Sends a quick signal; the server drops it if the last one was too recent. */
   sendSignal(id: SignalId): void {
     this.#room.send('signal', id);
@@ -150,7 +165,18 @@ export class OnlineSession {
 
   #listen(room: Room): void {
     room.onMessage('seat', (m: { side: Side; map: string; modifier?: Modifier }) => { this.side = m.side; this.map = m.map; this.modifier = m.modifier ?? 'none'; this.#events.change(); });
-    room.onMessage('players', (m: { names: [string | null, string | null] }) => { this.names = m.names; this.#events.change(); });
+    room.onMessage('players', (m: { names: [string | null, string | null]; ratings?: [Rating | null, Rating | null]; counts?: Counts }) => {
+      this.names = m.names;
+      this.ratings = m.ratings ?? [null, null];
+      this.counts = m.counts ?? 'no';
+      this.#events.change();
+    });
+    room.onMessage('rated', (m: { moves: [RatingMove, RatingMove] }) => {
+      this.moves = m.moves;
+      this.ratings = [m.moves[0].rating, m.moves[1].rating];
+      this.#events.rated();
+      this.#events.change();
+    });
     room.onMessage('lobby', (m: { seats: number; ready: [boolean, boolean] }) => { this.lobby = m; this.#events.change(); });
     room.onMessage('view', (v: MatchView) => {
       this.#view = v;
@@ -168,7 +194,10 @@ export class OnlineSession {
     });
     room.onMessage('rematch', (m: { asked: [boolean, boolean]; started?: boolean }) => {
       this.rematch = m.asked;
-      if (m.started) this.#restarting = true;
+      if (m.started) {
+        this.#restarting = true;
+        this.moves = null;
+      }
       this.#events.change();
     });
     room.onMessage('refused', (m: { error: string }) => this.#events.refused(m.error));

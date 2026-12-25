@@ -6,7 +6,8 @@ import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
 import type { RecordingSink } from './recordings.ts';
-import type { MatchAccounts, PlayedSeat, SeatAccount } from './accounts/history.ts';
+import type { Counts, MatchAccounts, PlayedSeat, SeatAccount } from './accounts/history.ts';
+import type { Rating } from './accounts/rating.ts';
 
 /** The commit this server runs, for recordings (Coolify passes SOURCE_COMMIT). */
 const BUILD = process.env['SOURCE_COMMIT'] || process.env['BUILD'] || 'unknown';
@@ -103,7 +104,7 @@ export class MatchRoom extends Room {
       // Signed in, the name is the account's, whatever the client says.
       if (loadout && !this.#owners[side] && isCallsign(loadout.name) && this.#names[side] !== loadout.name) {
         this.#names[side] = loadout.name;
-        this.broadcast('players', { names: this.#names });
+        this.broadcast('players', this.#players());
       }
       const r = this.#host.setup(side, loadout);
       if (!r.ok) client.send('refused', { error: r.error });
@@ -157,8 +158,14 @@ export class MatchRoom extends Room {
     this.#owners[side] = account;
     this.#names[side] = account?.name ?? null;
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
-    this.broadcast('players', { names: this.#names });
+    this.broadcast('players', this.#players());
     this.#publish();
+  }
+
+  /** Who plays, in the words both may read: names, ratings, and whether the match is rated. No ID, nothing of the match. */
+  #players(): { names: readonly (string | null)[]; ratings: readonly (Rating | null)[]; counts: Counts } {
+    const [a, b] = this.#owners;
+    return { names: this.#names, ratings: [a?.rating ?? null, b?.rating ?? null], counts: this.accounts?.counts(a, b) ?? 'no' };
   }
 
   override onDrop(client: Client): void {
@@ -181,7 +188,7 @@ export class MatchRoom extends Room {
     this.#comeBack(side);
     this.#tellOther(side, true);
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
-    client.send('players', { names: this.#names });
+    client.send('players', this.#players());
     this.#sendTo(client, side);
     const turn = this.#host.turn;
     if (turn !== null) client.send('clock', this.#clockMessage(turn));
@@ -227,7 +234,7 @@ export class MatchRoom extends Room {
       const side = this.#seats.get(client.sessionId);
       if (side !== undefined) client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
     }
-    this.broadcast('players', { names: this.#names });
+    this.broadcast('players', this.#players());
     this.#publish();
   }
 
@@ -311,7 +318,13 @@ export class MatchRoom extends Room {
       squad: recording.config.squads[side],
     });
     const { map, modifier } = this.#host;
-    this.accounts?.played({ id, mode: 'online', build: BUILD, endedAt: endedAt.getTime(), map, modifier, winner: r.winner, reason: r.reason, turn: r.turn, seats: [seat(0), seat(1)] });
+    const moves = this.accounts?.played({ id, mode: 'online', build: BUILD, endedAt: endedAt.getTime(), map, modifier, winner: r.winner, reason: r.reason, turn: r.turn, seats: [seat(0), seat(1)] });
+    if (!moves) return;
+    for (const side of [0, 1] as const) {
+      const owner = this.#owners[side];
+      if (owner) this.#owners[side] = { ...owner, rating: moves[side].rating };
+    }
+    this.broadcast('rated', { moves });
   }
 
   override onLeave(client: Client): void {

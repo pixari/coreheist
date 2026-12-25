@@ -7,6 +7,8 @@ export interface Account {
   readonly id: string;
   readonly name: string;
   readonly createdAt: number;
+  /** Elo, and the rated matches behind it. */
+  readonly rating: { readonly value: number; readonly matches: number };
   readonly passkeys: readonly { readonly id: string; readonly createdAt: number }[];
 }
 

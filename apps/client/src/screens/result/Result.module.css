@@ -5,6 +5,9 @@
 .loss { color: var(--colour-danger); text-shadow: 0 0 28px color-mix(in srgb, var(--colour-danger) 50%, transparent); }
 .draw { color: var(--colour-warn); text-shadow: 0 0 28px color-mix(in srgb, var(--colour-warn) 45%, transparent); }
 .sentence { margin: 0; font-size: 15px; color: var(--colour-text); }
+.move { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14.5px; color: var(--colour-text); }
+.move > :first-child { color: var(--colour-warn); }
+.move b { font-family: var(--font-display); font-size: 18px; }
 .where { margin: 0; font-size: 12px; color: var(--colour-text-dim); }
 .duel { display: flex; flex-direction: column; gap: var(--space-2); }
 .ask { margin: 0; text-align: center; font-size: 13.5px; color: var(--colour-warn); }

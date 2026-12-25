@@ -5,7 +5,7 @@ import { clientAddress, limitKey, RateLimiter } from '../limits.ts';
 import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
 import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
 import { sameOrigin } from './history.ts';
-import type { HistoryEntry, MatchAccounts, PlayedMatch, SeatAccount, SeatHeaders } from './history.ts';
+import type { Counts, HistoryEntry, MatchAccounts, PlayedMatch, RatingMove, SeatAccount, SeatHeaders } from './history.ts';
 import { MAX_PASSKEYS, Passkeys } from './passkeys.ts';
 import type { Site } from './passkeys.ts';
 import { AccountStore } from './store.ts';
@@ -156,16 +156,22 @@ export class Accounts implements MatchAccounts {
     if (!sameOrigin(origin, host)) return null;
     const token = this.#tokenIn(cookie ?? '');
     const s = token ? this.#store.session(hashToken(token), this.#oldest()) : null;
-    return s && { key: s.account.key, name: s.account.name };
+    return s && { key: s.account.key, name: s.account.name, rating: { value: s.account.rating, matches: s.account.rated } };
   }
 
   /** Keeps a finished match for its players. A match is never lost to an error here: it is already recorded. */
-  played(match: PlayedMatch): void {
+  played(match: PlayedMatch): [RatingMove, RatingMove] | null {
     try {
-      this.#store.addMatch(match);
+      return this.#store.addMatch(match);
     } catch (e) {
       console.error(`accounts: match ${match.id} is missing from the history:`, e);
+      return null;
     }
+  }
+
+  counts(a: SeatAccount | null, b: SeatAccount | null): Counts {
+    if (!a || !b || a.key === b.key) return 'no';
+    return this.#store.pairOpen(a.key, b.key, this.#now()) ? 'yes' : 'limit';
   }
 
   #history(req: IncomingMessage, before: string | null): Reply {
@@ -343,7 +349,7 @@ export class Accounts implements MatchAccounts {
 
   /** What the account's owner gets, and only they: the ID is in it. */
   #shown(a: Account): object {
-    return { id: formatLoginId(a.loginId), name: a.name, createdAt: a.createdAt, passkeys: this.#store.passkeys(a.key) };
+    return { id: formatLoginId(a.loginId), name: a.name, createdAt: a.createdAt, rating: { value: a.rating, matches: a.rated }, passkeys: this.#store.passkeys(a.key) };
   }
 
   /** The last moment of use that still counts as signed in. */

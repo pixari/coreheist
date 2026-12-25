@@ -13,7 +13,7 @@ export interface AccountModel {
   readonly fresh: ReadonlySignal<FreshAccount | null>;
 }
 
-export function createAccount(api: AccountApi, guestName: () => string, toast: (text: string) => void): { model: AccountModel; actions: AccountActions; rename: () => Promise<void>; signedOut: () => void } {
+export function createAccount(api: AccountApi, guestName: () => string, toast: (text: string) => void): { model: AccountModel; actions: AccountActions; rename: () => Promise<void>; signedOut: () => void; refresh: () => Promise<void> } {
   const current = signal<Account | null | undefined>(undefined);
   const fresh = signal<FreshAccount | null>(null);
 
@@ -76,6 +76,11 @@ export function createAccount(api: AccountApi, guestName: () => string, toast: (
     actions,
     /** The server no longer knows this session. */
     signedOut: () => { current.value = null; },
+    /** Asks again, after a match moved the rating. What is on screen stays if the server does not answer. */
+    async refresh() {
+      const a = await api.current();
+      if (a.ok) current.value = a.account;
+    },
     async rename() {
       const failure = settle(await api.rename());
       if (failure) toast(failureText(failure));

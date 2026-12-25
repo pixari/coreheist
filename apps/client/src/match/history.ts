@@ -11,6 +11,8 @@ export interface PastMatch {
   readonly reason: EndReason;
   readonly turn: number;
   readonly squad: readonly ClassId[];
+  /** How the rating moved and where it got; null when the match was not rated. */
+  readonly rated: { readonly change: number; readonly rating: number } | null;
   readonly opponent: { readonly kind: 'player' | 'guest' | 'bot' | 'deleted'; readonly name: string | null };
 }
 
