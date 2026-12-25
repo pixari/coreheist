@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from 'node:path';
 import type { ClassId, EndReason, Side } from '@coreheist/rules';
 import Database from 'better-sqlite3';
+import type { AccountCounts } from '../stats.ts';
 import type { HistoryEntry, PlayedMatch, RatingMove } from './history.ts';
 import { RATED_PER_PAIR, ratingChange, START_RATING } from './rating.ts';
 import type { Rating, Score } from './rating.ts';
@@ -287,6 +288,20 @@ export class AccountStore {
         ? { kind: r.accountName === null ? 'deleted' : 'player', name: r.accountName }
         : { kind: r.kind, name: r.guestName },
     }));
+  }
+
+  /** How many accounts there are and how many of them play. */
+  counts(): AccountCounts {
+    const created = this.#db.prepare("SELECT date(created_at / 1000, 'unixepoch') AS day, count(*) AS n FROM accounts GROUP BY day").all() as { day: string; n: number }[];
+    const played = this.#db
+      .prepare('SELECT count(*) AS once, count(*) FILTER (WHERE n >= 2) AS twice FROM (SELECT count(*) AS n FROM match_players WHERE account IS NOT NULL GROUP BY account)')
+      .get() as { once: number; twice: number };
+    return {
+      total: created.reduce((sum, d) => sum + d.n, 0),
+      playedOnce: played.once,
+      playedTwice: played.twice,
+      created: new Map(created.map((d) => [d.day, d.n])),
+    };
   }
 
   /** The account's passkeys, oldest first. */

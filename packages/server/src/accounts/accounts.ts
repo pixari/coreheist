@@ -5,6 +5,7 @@ import { clientAddress, limitKey, RateLimiter } from '../limits.ts';
 import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
 import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
 import { sameOrigin } from './history.ts';
+import type { AccountCounts } from '../stats.ts';
 import type { Counts, HistoryEntry, MatchAccounts, PlayedMatch, RatingMove, SeatAccount, SeatHeaders } from './history.ts';
 import { MAX_PASSKEYS, Passkeys } from './passkeys.ts';
 import type { Site } from './passkeys.ts';
@@ -172,6 +173,11 @@ export class Accounts implements MatchAccounts {
   counts(a: SeatAccount | null, b: SeatAccount | null): Counts {
     if (!a || !b || a.key === b.key) return 'no';
     return this.#store.pairOpen(a.key, b.key, this.#now()) ? 'yes' : 'limit';
+  }
+
+  /** Totals for the owner's statistics; nothing about a single account. */
+  totals(): AccountCounts {
+    return this.#store.counts();
   }
 
   #history(req: IncomingMessage, before: string | null): Reply {

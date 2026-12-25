@@ -20,6 +20,9 @@
  *
  * Player accounts (`<NOTES_DIR>/accounts/`): `/api/account` and `/api/session`, answered by `Accounts` in
  * `@coreheist/server`, which lists the routes.
+ *
+ * Statistics: `/stats` is the owner's page (it asks for the token once per browser), `GET /api/stats` the same
+ * numbers as JSON, with the token.
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -28,8 +31,10 @@ import { createServer, type IncomingMessage, type OutgoingHttpHeaders, type Serv
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { isCatalogMap, isGenerated, replayRecording } from '@coreheist/rules';
 import type { Recording } from '@coreheist/rules';
-import { Accounts, attachMatches, clientAddress, fileSink, RateLimiter, recordingDays, recordingsOf } from '@coreheist/server';
+import { Accounts, attachMatches, clientAddress, fileSink, limitKey, MatchCounter, RateLimiter, recordingDays, recordingsOf } from '@coreheist/server';
 import type { RecordingSink, StoredMatch } from '@coreheist/server';
+import { STATS_CSP, statsLogin, statsPage, statsPass, toStats } from './stats.ts';
+import type { Stats } from './stats.ts';
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -46,6 +51,7 @@ export const MAX_BODY_BYTES = 128 * 1024;
 export const MAX_RECORDED_MOVES = 3000;
 /** Under the data directory; not part of the notes' and recordings' disk budget. */
 const ACCOUNTS_DIR = 'accounts';
+const STATS_COOKIE = 'coreheist_stats';
 const DEFAULT_MAX_DATA_BYTES = 1024 * 1024 * 1024;
 
 /** The owner's self-hosted Umami (cookieless page analytics), the only other origin the page uses. */
@@ -194,6 +200,8 @@ export function serve(opts: ServeOptions): Server {
   const sink = opts.record ?? fileSink(matchesDir);
   const archiveDir = join(opts.notesDir, 'archive');
   const maxData = opts.maxDataBytes ?? DEFAULT_MAX_DATA_BYTES;
+  const counter = new MatchCounter(matchesDir);
+  const wrongTokens = new RateLimiter(10, 1 / 30);
   const writes = opts.writeLimit ?? new RateLimiter(30, 1 / 10);
   /** Bytes on disk, counted once at start and then for every write (uncompressed: an upper bound). */
   const used = sizeOf(opts.notesDir, [ACCOUNTS_DIR]).then((n) => ({ n }));
@@ -217,6 +225,43 @@ export function serve(opts: ServeOptions): Server {
     return true;
   };
 
+  const stats = async (): Promise<Stats> => {
+    let accounts = null;
+    try {
+      accounts = opts.accounts?.totals() ?? null;
+    } catch (e) {
+      console.error('stats: the accounts cannot be read:', e);
+    }
+    return toStats(await counter.days(), accounts, Date.now());
+  };
+
+  /** The owner's page: a form for the token, then a cookie that only this page gets. */
+  const serveStats = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    res.setHeader('cache-control', 'no-store');
+    const show = (status: number, html: string): void => {
+      res.writeHead(status, { ...SECURITY_HEADERS, 'content-security-policy': STATS_CSP, 'content-type': 'text/html; charset=utf-8' });
+      res.end(html);
+    };
+    if (req.method === 'POST') {
+      const from = limitKey(clientAddress(req, opts.behindProxy ?? false));
+      if (!wrongTokens.take(from)) {
+        res.setHeader('retry-after', String(wrongTokens.secondsLeft(from)));
+        return show(429, statsLogin('Too many attempts. Wait a minute and try again.'));
+      }
+      const given = new URLSearchParams(await body(req)).get('key')?.trim() ?? '';
+      if (!opts.token || !sameToken(given, opts.token)) return show(401, statsLogin('That is not the token.'));
+      wrongTokens.giveBack(from);
+      res.setHeader('set-cookie', `${STATS_COOKIE}=${statsPass(opts.token)}; Path=/stats; Max-Age=${90 * 86_400}; HttpOnly; SameSite=Lax${opts.behindProxy ? '; Secure' : ''}`);
+      res.writeHead(303, { ...SECURITY_HEADERS, location: '/stats' });
+      res.end();
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
+    const pass = (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${STATS_COOKIE}=`))?.slice(STATS_COOKIE.length + 1);
+    if (!opts.token || !pass || !sameToken(pass, statsPass(opts.token))) return show(200, statsLogin());
+    show(200, statsPage(await stats()));
+  };
+
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://local');
     if (url.pathname === '/api/health') return send(res, 200, 'ok');
@@ -230,6 +275,11 @@ export function serve(opts: ServeOptions): Server {
       const given = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '';
       return !!opts.token && !!given && sameToken(given, opts.token);
     };
+    if (url.pathname === '/stats') return serveStats(req, res);
+    if (url.pathname === '/api/stats' && req.method === 'GET') {
+      if (!authorized()) return send(res, 401, 'unauthorized');
+      return send(res, 200, JSON.stringify(await stats()), 'application/json');
+    }
     if (url.pathname === '/api/notes' && req.method === 'POST') {
       if (!(await admit(req, res))) return;
       const note = await json(req);

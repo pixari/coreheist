@@ -22,6 +22,7 @@
 | 2026-12-19 | Phase 3 starts with generated maps and modifiers | Owner's pick; it was in the keep list from the start |
 | 2026-12-19 | The client gets a layered architecture, a design system (tokens, Preact components, Storybook) and a dedicated phone interface before new screens | Owner: the game needs solid frameworks, a design system, Storybook, modern code organization, testability and maintainability; the prototype client was hand-built DOM |
 | 2026-12-19 | Page analytics with the owner's self-hosted Umami (analytics.pixari.dev), production builds only, counted only on coreheist.com | Owner's request; Umami sets no cookies; the CSP allows only that origin |
+| 2026-12-25 | A statistics page for the owner behind the notes token, and match events in Umami; guests get no identifier | Owner's request, before inviting players |
 | 2026-12-24 | After the visual pass: accounts with match history, then Elo, then matchmaking | Owner approved the order; matchmaking without players only makes people wait |
 | 2026-12-25 | Accounts, Elo and matchmaking are built one after the other, now | Owner's call ("fai tutto"); the accounts keep their daily copy on the server, without one outside it |
 | 2026-12-24 | Accounts plan approved; public names are made by the game, not typed by the player | Nothing to moderate; free nicknames can be added later |

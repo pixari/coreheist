@@ -23,6 +23,8 @@ import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from
 import type { Choices } from '../match/choices.ts';
 import { describeEvents, Names, opponent, outcome, resultText, setOpponent, SIGNAL_TEXT, summarizeOpponentTurn } from '../match/text.ts';
 import { BUILD } from '../platform/build.ts';
+import { Tally } from '../match/tally.ts';
+import { track } from '../platform/analytics.ts';
 import { sendRecording } from '../match/recordings.ts';
 import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '../match/notes.ts';
 import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes.ts';
@@ -49,6 +51,7 @@ const BOT_STEP_MS = 380;
 const CHOICES_KEY = 'coreheist.choices';
 const SOUND_KEY = 'coreheist.sound';
 const CALLSIGN_KEY = 'coreheist.callsign';
+const COUNTED_KEY = 'coreheist.counted';
 const SIGNALS_MUTED_KEY = 'coreheist.signalsMuted';
 /** How long a quick signal stays under the top bar, in ms. */
 const SIGNAL_MS = 3500;
@@ -59,6 +62,10 @@ const rng = new Random((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
 
 const scene = new BoardScene(canvas);
 let session: Session | OnlineSession | null = null;
+const tally = new Tally(track, {
+  get: () => readJson(COUNTED_KEY, tabStorage()) === true,
+  set: (started) => writeJson(COUNTED_KEY, started, tabStorage()),
+});
 /** Whether the board was built for the current online match. */
 let boardReady = false;
 let input: InputState = IDLE;
@@ -73,6 +80,14 @@ let touch = window.matchMedia('(pointer: coarse)').matches;
 function browserStorage(): Storage | null {
   try {
     return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+/** Lasts as long as the tab: what must survive a reload and nothing more. */
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
   } catch {
     return null;
   }
@@ -485,6 +500,7 @@ function send(intent: Intent, then?: Intent): void {
   if (session?.isHumanTurn()) summarySeen = session.view().turn.number[session.view().side];
   if (!session) return;
   let r: { ok: true } | { ok: false; error: string } = session.submit(intent);
+  if (r.ok) tally.moved(session instanceof OnlineSession ? 'online' : 'bot');
   if (r.ok && then && !session.result) r = session.submit(then);
   if (!r.ok) {
     audio.play('error');
@@ -535,6 +551,7 @@ function showResult(v: MatchView): void {
   const r = v.result;
   if (!r || model.ending.value) return;
   archive();
+  tally.ended(session instanceof OnlineSession ? 'online' : 'bot');
   model.ending.value = { outcome: outcome(v, r), sentence: resultText(v, r), turn: r.turn, online: session instanceof OnlineSession, stats: matchStats(v) };
   window.setTimeout(() => { if (model.ending.value && router.route.value.name === 'match') router.replace({ name: 'result' }); }, 900);
 }
@@ -573,6 +590,7 @@ function start(c: Choices): void {
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   session = new Session(toConfig(c, rng));
+  tally.next();
   matchWhere = `${mapName(c.map)} · ${c.night ? 'Night' : 'Day'}`;
   introSeen = false;
   input = IDLE;
@@ -600,6 +618,7 @@ const onlineEvents = {
   },
   rated: () => void account.refresh(),
   restarted: () => {
+    tally.next();
     // Same room, same opponent: everything that belonged to the last match starts over.
     summarySeen = -1;
     summaryShown = -1;
@@ -638,6 +657,7 @@ async function leaveOnline(): Promise<void> {
 function clearLast(): void {
   joining++;
   archive();
+  tally.next();
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   setOpponent(true);
@@ -894,5 +914,6 @@ if (resumed) {
   setOpponent(true);
   introSeen = true;
   session = resumed;
+  tally.resume();
   refresh();
 }
