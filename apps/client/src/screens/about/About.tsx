@@ -21,7 +21,7 @@ const KEPT = [
   'An account holds its ID, your call sign, a scrambled form of your password, the public half of your passkeys and your finished matches. One cookie keeps you signed in, and nothing else uses cookies.',
   'Your squad and deck are remembered in this browser.',
   'We record the moves of each match, to balance the game.',
-  'We count page visits with our own cookieless analytics.',
+  'We count page visits, and matches started and finished, with our own cookieless analytics.',
   'Feedback is kept with the game version, your screen size and your browser type.',
 ];
 

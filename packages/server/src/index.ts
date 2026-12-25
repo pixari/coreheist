@@ -4,8 +4,10 @@ export { DISCONNECT_SECONDS, MAX_MESSAGES_PER_SECOND, MAX_ROOMS, MatchRoom, RECO
 export { attachMatches, matchServer } from './server.ts';
 export { fileSink, recordingDays, recordingsOf } from './recordings.ts';
 export type { RecordingSink, StoredMatch } from './recordings.ts';
+export { MatchCounter } from './stats.ts';
+export type { AccountCounts, MatchCounts, Played } from './stats.ts';
 export type { MatchServerOptions } from './server.ts';
-export { clientAddress, RateLimiter } from './limits.ts';
+export { clientAddress, limitKey, RateLimiter } from './limits.ts';
 export { Accounts } from './accounts/accounts.ts';
 export type { AccountsOptions, Reply } from './accounts/accounts.ts';
 export type { HistoryEntry, MatchAccounts, PlayedMatch } from './accounts/history.ts';

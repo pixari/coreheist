@@ -84,6 +84,15 @@ If the file cannot be opened the site still works for guests, the account routes
 why. Limits: 5 new accounts per address, then one every 10 minutes; 10 sign-ins per address, then one every 30
 seconds; 10 wrong passwords per ID, then one every 5 minutes. A restart resets them.
 
+## Statistics
+
+- `https://<domain>/stats` shows matches started and finished per day (bot and online), new accounts per day, and how
+  many accounts finished one match, or two. It asks for the notes token once per browser. Days are UTC.
+- The same numbers as JSON: `curl -H "Authorization: Bearer $NOTES_TOKEN" https://<domain>/api/stats`.
+- Tests and the owner's own matches are included. A deleted account leaves the counts.
+- Guests have no identifier. For an estimate of the visitors who play, look in Umami at the events `match-started`
+  and `match-finished` (their `mode` is `bot` or `online`), sent only from coreheist.com.
+
 ## Counting towards the gate
 
 A match counts when it ended (any result) and has a note of kind `match`. The gate summary lists, for
