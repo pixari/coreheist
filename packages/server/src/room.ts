@@ -1,11 +1,12 @@
 import { randomInt } from 'node:crypto';
 import { Room } from '@colyseus/core';
-import type { Client } from '@colyseus/core';
+import type { AuthContext, Client } from '@colyseus/core';
 import { isCallsign, isCatalogMap, isGenerated, isSignal, MAP_POOL, MAPS } from '@coreheist/rules';
 import type { Intent, Modifier, Side } from '@coreheist/rules';
 import { MatchHost } from './host.ts';
 import type { Loadout } from './host.ts';
 import type { RecordingSink } from './recordings.ts';
+import type { MatchAccounts, PlayedSeat, SeatAccount } from './accounts/history.ts';
 
 /** The commit this server runs, for recordings (Coolify passes SOURCE_COMMIT). */
 const BUILD = process.env['SOURCE_COMMIT'] || process.env['BUILD'] || 'unknown';
@@ -63,6 +64,12 @@ export class MatchRoom extends Room {
   #pausedMs: number | null = null;
   /** Where finished (and abandoned) matches are recorded; none by default. */
   record: RecordingSink | null = null;
+  /** Player accounts; without them every seat is a guest's. */
+  accounts: MatchAccounts | null = null;
+  /** The account each seat was taken with: it holds until the match ends, whatever happens to the session. */
+  readonly #owners: [SeatAccount | null, SeatAccount | null] = [null, null];
+  /** Matches started in this room: a rematch is a match of its own. */
+  #round = 1;
   #startedAt: string | null = null;
   #recorded = false;
   #host!: MatchHost;
@@ -75,7 +82,7 @@ export class MatchRoom extends Room {
   readonly #signalAt: [number, number] = [0, 0];
   /** After the end: which sides asked to play again. */
   #rematch: [boolean, boolean] = [false, false];
-  /** Call signs by side: only ones the shared list makes, never free text. */
+  /** Call signs by side: the account's, or a guest's own, only if the shared list makes it; never free text. */
   readonly #names: [string | null, string | null] = [null, null];
 
   override onCreate(options: { map?: string; modifier?: string } = {}): void {
@@ -93,7 +100,8 @@ export class MatchRoom extends Room {
     this.onMessage('setup', (client: Client, loadout: Loadout & { name?: unknown }) => {
       const side = this.#seats.get(client.sessionId);
       if (side === undefined) return;
-      if (loadout && isCallsign(loadout.name) && this.#names[side] !== loadout.name) {
+      // Signed in, the name is the account's, whatever the client says.
+      if (loadout && !this.#owners[side] && isCallsign(loadout.name) && this.#names[side] !== loadout.name) {
         this.#names[side] = loadout.name;
         this.broadcast('players', { names: this.#names });
       }
@@ -135,12 +143,21 @@ export class MatchRoom extends Room {
     });
   }
 
+  /** Reads the session cookie the browser sent. Everyone may play: this only says who it is. */
+  override onAuth(_client: Client, _options: unknown, context: AuthContext): { account: SeatAccount | null } {
+    const h = context.headers;
+    return { account: this.accounts?.seatedBy({ origin: h.get('origin'), host: h.get('host'), cookie: h.get('cookie') }) ?? null };
+  }
+
   override onJoin(client: Client): void {
-    const side: Side = this.#present[0] || [...this.#seats.values()].includes(0) ? 1 : 0;
+    const side: Side = [...this.#seats.values()].includes(0) ? 1 : 0;
     this.#seats.set(client.sessionId, side);
     this.#present[side] = true;
+    const { account } = client.auth as { account: SeatAccount | null };
+    this.#owners[side] = account;
+    this.#names[side] = account?.name ?? null;
     client.send('seat', { side, map: this.#host.map, modifier: this.#host.modifier });
-    client.send('players', { names: this.#names });
+    this.broadcast('players', { names: this.#names });
     this.#publish();
   }
 
@@ -187,6 +204,8 @@ export class MatchRoom extends Room {
     const loadouts = [old.loadout(0), old.loadout(1)] as const;
     this.#host = new MatchHost(old.map, randomInt(2 ** 31), old.modifier);
     for (const [id, side] of this.#seats) this.#seats.set(id, (1 - side) as Side);
+    this.#round += 1;
+    this.#owners.reverse();
     this.#names.reverse();
     this.#present.reverse();
     this.#turnTimer?.clear();
@@ -278,9 +297,21 @@ export class MatchRoom extends Room {
   /** Records the match once: when it ends, or when the room closes on an unfinished one. */
   #saveRecording(): void {
     const recording = this.#host.recording();
-    if (this.#recorded || !this.record || !recording || !this.#startedAt) return;
+    if (this.#recorded || !recording || !this.#startedAt) return;
     this.#recorded = true;
-    this.record({ id: this.roomId, mode: 'online', build: BUILD, startedAt: this.#startedAt, endedAt: new Date().toISOString(), recording });
+    const id = this.#round === 1 ? this.roomId : `${this.roomId}-${this.#round}`;
+    const endedAt = new Date();
+    this.record?.({ id, mode: 'online', build: BUILD, startedAt: this.#startedAt, endedAt: endedAt.toISOString(), recording });
+    const r = recording.result;
+    if (!r) return;
+    const seat = (side: Side): PlayedSeat => ({
+      kind: this.#owners[side] ? 'account' : 'guest',
+      account: this.#owners[side]?.key ?? null,
+      name: this.#names[side],
+      squad: recording.config.squads[side],
+    });
+    const { map, modifier } = this.#host;
+    this.accounts?.played({ id, mode: 'online', build: BUILD, endedAt: endedAt.getTime(), map, modifier, winner: r.winner, reason: r.reason, turn: r.turn, seats: [seat(0), seat(1)] });
   }
 
   override onLeave(client: Client): void {
@@ -288,6 +319,13 @@ export class MatchRoom extends Room {
     if (side === undefined) return;
     this.#present[side] = false;
     this.#cancelRematch();
+    // Nobody plays on in the place, or under the name, of a player who went before the start.
+    if (!this.#host.started) {
+      this.#seats.delete(client.sessionId);
+      this.#host.vacate(side);
+      this.#owners[side] = null;
+      this.#names[side] = null;
+    }
     // Leaving a running match on purpose, or not coming back in time, gives it up.
     if (this.#running()) {
       this.#host.submit(side, { type: 'concede' });

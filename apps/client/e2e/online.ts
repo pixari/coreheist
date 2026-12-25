@@ -18,7 +18,7 @@ const fail = (msg: string): never => {
 const PORT = 4175;
 const accounts = new Accounts({ dir: mkdtempSync(join(tmpdir(), 'coreheist-e2e-accounts-')) });
 const http = serve({ accounts, staticDir: join(import.meta.dirname, '..', 'dist'), notesDir: join(tmpdir(), 'coreheist-e2e-notes'), token: 'e2e' });
-const matches = await attachMatches(http, { turnSeconds: 4 });
+const matches = await attachMatches(http, { accounts, turnSeconds: 4 });
 await new Promise<void>((r) => http.listen(PORT, r));
 const browser = await chromium.launch();
 const errors: string[] = [];
@@ -96,6 +96,14 @@ try {
   await guest.waitForSelector('#account [role="alert"] >> text=is not right');
   console.log('accounts ok: created, copied, signed out, signed in elsewhere, deleted');
 
+  // The phone plays the duel signed in; the computer stays a guest.
+  await guest.tap('#account >> text=New account');
+  await guest.fill('#new-password', 'another fox in the fog');
+  await guest.tap('#account-go');
+  await guest.tap('#id-saved');
+  await guest.tap('#open-history');
+  await guest.waitForSelector('#history >> text=No matches yet');
+
   await host.goto(`http://localhost:${PORT}/`);
   await host.click('#mode-friend', { timeout: 20_000 });
   await host.click('#start');
@@ -158,6 +166,17 @@ try {
     return !!a && !!b && !a.result && !b.result && a.side !== vh.side && b.side !== vg.side;
   }, 10_000);
   for (const p of [host, guest]) await p.waitForSelector('#intro', { timeout: 5000 });
+  // The rematch ends too: the signed-in player finds both matches in the history, the guest is told of accounts.
+  await host.evaluate(() => (window as unknown as { coreheist: { concede: () => void } }).coreheist.concede());
+  for (const p of [host, guest]) await p.waitForSelector('#result #again', { timeout: 10_000 });
+  if ((await host.locator('#guest-hint').count()) !== 1 || (await guest.locator('#guest-hint').count()) !== 0) fail('only a guest should read about accounts after a match');
+  await guest.tap('#result >> text=Menu');
+  await tab(guest).tap({ timeout: 10_000 });
+  await guest.tap('#open-history');
+  await guest.waitForSelector('#history li');
+  const rows = await guest.locator('#history li').allTextContents();
+  if (rows.length !== 2 || rows.some((r) => !/Victory.*[A-Z][a-z]+ [A-Z][a-z]+ \d\d.*They gave up/.test(r))) fail(`the history is wrong: ${rows.join(' | ')}`);
+  console.log('history ok: the match and its rematch, both won, against the guest by its call sign');
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   console.log('online ok: both asked for a rematch and a new match began in the same room, sides swapped');
   console.log(`online ok: link ${new URL(link).search}, host side ${vh.side}, clock "${(clock ?? '').trim()}", timer ended a turn`);

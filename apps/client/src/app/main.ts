@@ -17,7 +17,7 @@ import { TOKENS } from '../ui/index.ts';
 import { BoardScene } from '../board/scene.ts';
 import { Session } from '../match/session.ts';
 import { OnlineSession } from '../match/online.ts';
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal, untracked } from '@preact/signals';
 import { randomDeck, randomSquad } from '@coreheist/sim';
 import { mapName, newMap, parseChoices, randomChoices, sortDeck, toConfig } from '../match/choices.ts';
 import type { Choices } from '../match/choices.ts';
@@ -28,11 +28,13 @@ import { EMPTY_FEEDBACK, localStore, pageStore, serverStore, toFeedback } from '
 import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes.ts';
 import { readJson, writeJson } from '../platform/storage.ts';
 import { accountApi } from '../platform/account.ts';
+import { historyApi } from '../match/history.ts';
 import type { Mode } from '../screens/home/Home.tsx';
 import type { LobbyState } from '../screens/lobby/Lobby.tsx';
 import type { NoteDraft } from '../screens/note/NoteForm.tsx';
 import { App } from './App.tsx';
 import { createAccount } from './account.ts';
+import { createHistory } from './history.ts';
 import { createRouter } from './router.ts';
 import type { Route } from './router.ts';
 import { Shell } from './Shell.tsx';
@@ -82,6 +84,7 @@ const fromParam = new URLSearchParams(location.search).get('from');
 /** The call sign of this device, for a guest. */
 const deviceName = signal<string>(((v) => (isCallsign(v) ? v : newCallsign()))(readJson(CALLSIGN_KEY)));
 const account = createAccount(accountApi(window.fetch.bind(window)), () => deviceName.value, toast);
+const matchHistory = createHistory(historyApi((url) => window.fetch(url)), account.signedOut);
 const model: ShellModel = {
   router: createRouter(window.history, window),
   choices: signal<Choices>(parseChoices(readJson(CHOICES_KEY)) ?? randomChoices(rng)),
@@ -100,8 +103,13 @@ const model: ShellModel = {
   duel: signal<Duel | null>(null),
   callsign: computed(() => account.model.current.value?.name ?? deviceName.value),
   account: account.model,
+  history: matchHistory.state,
 };
 const { router } = model;
+// Read again at every visit, and when another account signs in.
+effect(() => {
+  if (router.route.value.name === 'history' && account.model.current.value) untracked(() => void matchHistory.open());
+});
 effect(() => writeJson(CHOICES_KEY, model.choices.value));
 effect(() => writeJson(CALLSIGN_KEY, deviceName.value));
 
@@ -261,6 +269,7 @@ const actions: ShellActions = {
     else deviceName.value = newCallsign();
   },
   account: account.actions,
+  moreHistory: () => void matchHistory.more(),
   build: BUILD,
   match: matchActions(),
 };

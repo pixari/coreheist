@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ClassId, EndReason, Side } from '@coreheist/rules';
 import Database from 'better-sqlite3';
+import type { HistoryEntry, PlayedMatch } from './history.ts';
 
 /** An account as the server keeps it. `key` and `loginId` never reach another player. */
 export interface Account {
@@ -36,7 +38,51 @@ const MIGRATIONS: readonly string[] = [
    ) STRICT, WITHOUT ROWID;
    CREATE INDEX sessions_by_account ON sessions (account);
    CREATE INDEX sessions_by_last_seen ON sessions (last_seen_at);`,
+  // Matches with at least one account in them. A seat of an account that was deleted keeps no trace of it.
+  `CREATE TABLE matches (
+     id TEXT PRIMARY KEY,
+     mode TEXT NOT NULL,
+     build TEXT NOT NULL,
+     ended_at INTEGER NOT NULL,
+     map TEXT NOT NULL,
+     modifier TEXT NOT NULL,
+     winner INTEGER,
+     reason TEXT NOT NULL,
+     turn INTEGER NOT NULL
+   ) STRICT, WITHOUT ROWID;
+   CREATE TABLE match_players (
+     match TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+     side INTEGER NOT NULL,
+     kind TEXT NOT NULL,
+     account INTEGER REFERENCES accounts (key) ON DELETE SET NULL,
+     guest_name TEXT,
+     squad TEXT NOT NULL,
+     ended_at INTEGER NOT NULL,
+     PRIMARY KEY (match, side)
+   ) STRICT, WITHOUT ROWID;
+   CREATE INDEX match_players_by_account ON match_players (account, ended_at DESC, match DESC);`,
 ];
+
+export interface HistoryCursor {
+  readonly endedAt: number;
+  readonly id: string;
+}
+
+interface HistoryRow {
+  readonly id: string;
+  readonly mode: 'online' | 'bot';
+  readonly endedAt: number;
+  readonly map: string;
+  readonly modifier: string;
+  readonly winner: Side | null;
+  readonly reason: EndReason;
+  readonly turn: number;
+  readonly side: Side;
+  readonly squad: string;
+  readonly kind: 'account' | 'guest' | 'bot';
+  readonly guestName: string | null;
+  readonly accountName: string | null;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const BACKUPS_KEPT = 7;
@@ -114,9 +160,61 @@ export class AccountStore {
     })();
   }
 
-  /** Removes the account and, with it, its sessions. */
+  /** Removes the account, its sessions, its link to past matches, and the matches nobody else keeps. */
   delete(key: number): void {
-    this.#db.prepare('DELETE FROM accounts WHERE key = ?').run(key);
+    this.#db.transaction(() => {
+      this.#db.prepare(
+        `DELETE FROM matches WHERE id IN (SELECT match FROM match_players WHERE account = :key)
+           AND NOT EXISTS (SELECT 1 FROM match_players p WHERE p.match = matches.id AND p.account <> :key)`,
+      ).run({ key });
+      this.#db.prepare('DELETE FROM accounts WHERE key = ?').run(key);
+    })();
+  }
+
+  /** Keeps a finished match, once, if an account played it. An account deleted meanwhile counts as deleted. */
+  addMatch(m: PlayedMatch): void {
+    this.#db.transaction(() => {
+      const exists = this.#db.prepare('SELECT 1 FROM accounts WHERE key = ?');
+      const accounts = m.seats.map((s) => (s.kind === 'account' && exists.get(s.account) ? s.account : null));
+      if (accounts.every((a) => a === null)) return;
+      const added = this.#db
+        .prepare('INSERT INTO matches (id, mode, build, ended_at, map, modifier, winner, reason, turn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')
+        .run(m.id, m.mode, m.build, m.endedAt, m.map, m.modifier, m.winner, m.reason, m.turn);
+      if (added.changes !== 1) return;
+      const seat = this.#db.prepare('INSERT INTO match_players (match, side, kind, account, guest_name, squad, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      for (const [side, s] of m.seats.entries()) {
+        seat.run(m.id, side, s.kind, accounts[side], s.kind === 'guest' ? s.name : null, JSON.stringify(s.squad), m.endedAt);
+      }
+    })();
+  }
+
+  /** The account's matches from the newest, after the one named by `before`. */
+  history(key: number, before: HistoryCursor | null, limit: number): HistoryEntry[] {
+    const rows = this.#db.prepare(
+      `SELECT m.id, m.mode, m.ended_at AS endedAt, m.map, m.modifier, m.winner, m.reason, m.turn, me.side, me.squad,
+              them.kind, them.guest_name AS guestName, a.name AS accountName
+         FROM match_players me
+         JOIN matches m ON m.id = me.match
+         JOIN match_players them ON them.match = me.match AND them.side <> me.side
+         LEFT JOIN accounts a ON a.key = them.account
+        WHERE me.account = :key AND (me.ended_at, me.match) < (:at, :id)
+        ORDER BY me.ended_at DESC, me.match DESC
+        LIMIT :limit`,
+    ).all({ key, at: before?.endedAt ?? Number.MAX_SAFE_INTEGER, id: before?.id ?? '', limit }) as HistoryRow[];
+    return rows.map((r) => ({
+      id: r.id,
+      mode: r.mode,
+      endedAt: r.endedAt,
+      map: r.map,
+      night: r.modifier === 'night',
+      outcome: r.winner === null ? 'draw' : r.winner === r.side ? 'win' : 'loss',
+      reason: r.reason,
+      turn: r.turn,
+      squad: JSON.parse(r.squad) as ClassId[],
+      opponent: r.kind === 'account'
+        ? { kind: r.accountName === null ? 'deleted' : 'player', name: r.accountName }
+        : { kind: r.kind, name: r.guestName },
+    }));
   }
 
   /** Opens a session, only while the password is still the one that was checked. */

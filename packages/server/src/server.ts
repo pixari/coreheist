@@ -6,12 +6,16 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { clientAddress, RateLimiter } from './limits.ts';
 import { DISCONNECT_SECONDS, MatchRoom, TURN_SECONDS } from './room.ts';
 import type { RecordingSink } from './recordings.ts';
+import { sameOrigin } from './accounts/history.ts';
+import type { MatchAccounts } from './accounts/history.ts';
 
 export interface MatchServerOptions {
   /** Seconds per turn (tests use a short one). */
   readonly turnSeconds?: number;
   /** Where matches are recorded. */
   readonly record?: RecordingSink;
+  /** Player accounts: who takes a seat, and where finished matches are kept. Without them everyone is a guest. */
+  readonly accounts?: MatchAccounts | null;
   /** Total seconds a player may be disconnected during a match (tests use a short one). */
   readonly disconnectSeconds?: number;
   /** Requests come through a proxy that appends the client to `x-forwarded-for` (Coolify). */
@@ -26,9 +30,11 @@ export function matchServer(http: HttpServer = createServer(), opts: MatchServer
   const seconds: number = opts.turnSeconds ?? TURN_SECONDS;
   const sink: RecordingSink | null = opts.record ?? null;
   const away: number = opts.disconnectSeconds ?? DISCONNECT_SECONDS;
+  const accounts: MatchAccounts | null = opts.accounts ?? null;
   server.define('match', class extends MatchRoom {
     override turnSeconds = seconds;
     override record = sink;
+    override accounts = accounts;
     override disconnectSeconds = away;
   });
   return server;
@@ -51,6 +57,12 @@ export async function attachMatches(http: HttpServer, opts: MatchServerOptions =
   const limit = opts.matchmakeLimit ?? new RateLimiter(20, 1 / 3);
   http.on('request', (req: IncomingMessage, res: ServerResponse) => {
     if ((req.url ?? '').startsWith('/matchmake/')) {
+      // The library lets any site ask, with the player's cookie: only our own pages may. Programs name no origin.
+      if (req.headers.origin && !sameOrigin(req.headers.origin, req.headers.host)) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ code: 403, error: 'foreign origin' }));
+        return;
+      }
       // Every matchmaking request may create a room: a flood must not fill the server.
       if (req.method === 'POST' && !limit.take(clientAddress(req, opts.behindProxy ?? false))) {
         res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '10' });

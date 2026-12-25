@@ -26,6 +26,8 @@ export interface ResultProps {
   readonly stats?: MatchStats | undefined;
   /** Online: the two call signs, and who has asked to play again in the same room. */
   readonly duel?: Duel | undefined;
+  /** Not signed in: a line says what an account would keep. */
+  readonly guest?: boolean;
   /** Online: ask for a rematch (the note is saved first). */
   readonly onRematch?: ((note: NoteDraft) => void) | undefined;
 }
@@ -55,7 +57,7 @@ function plateNote(asked: boolean, open: boolean): string | undefined {
 const HEADLINE: Readonly<Record<Outcome, string>> = { win: 'Victory', loss: 'Defeat', draw: 'Draw' };
 
 /** The end of a match: who won, and a quick note for the playtest. */
-export function Result({ outcome, sentence, turn, limit, where, online, onDone, stats, duel, onRematch }: ResultProps) {
+export function Result({ outcome, sentence, turn, limit, where, online, onDone, stats, duel, guest = false, onRematch }: ResultProps) {
   const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE);
   return (
     <Frame
@@ -95,6 +97,7 @@ export function Result({ outcome, sentence, turn, limit, where, online, onDone, 
       )}
       <NoteForm value={note} onChange={setNote} online={online} />
       <p class={s.where}>A note helps decide what to fix. It is saved {where}, with the match.</p>
+      {guest && <p class={s.where} id="guest-hint">With an account, the matches you finish stay in your history.</p>}
     </Frame>
   );
 }

@@ -68,12 +68,13 @@ Requests that change something must be JSON and carry our own `Origin`.
 The match server reads the cookie when a seat is requested and keeps the account's internal key with
 the seat, on the server only. Reconnecting uses the seat's token as today, so signing out mid-match
 does not lose the match. The match server library reflects any origin and allows credentials in its
-CORS headers: matchmaking from a foreign origin is therefore treated as a guest, and `attachMatches`
-stops sending those headers.
+CORS headers: `attachMatches` therefore refuses matchmaking from a page of another
+site, and a socket such a page opens by itself is a guest's. A player who goes before the start frees the
+seat, so nobody plays on under their name. The seat's account holds until the match ends.
 
 ### 6. What each player sees
 
-- **During a match** the only addition is the opponent's name or "Guest", sent with the `opponent`
+- **During a match** the only addition is the opponent's name or "Guest", sent with the `players`
   message, never inside the match view. It is not game information: it says nothing about squad, deck or
   position. `view(state, side)` stays the only source of the match itself.
 - **In the history** a row shows what its owner knew at the end: result, reason, own squad, map,

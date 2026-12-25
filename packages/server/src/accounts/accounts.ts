@@ -4,14 +4,18 @@ import { callsign, CALLSIGN_COUNT, isCallsign } from '@coreheist/rules';
 import { clientAddress, limitKey, RateLimiter } from '../limits.ts';
 import { formatLoginId, newLoginId, parseLoginId } from './ids.ts';
 import { BusyError, PasswordHasher, passwordProblem } from './passwords.ts';
+import { sameOrigin } from './history.ts';
+import type { HistoryEntry, MatchAccounts, PlayedMatch, SeatAccount, SeatHeaders } from './history.ts';
 import { AccountStore } from './store.ts';
-import type { Account } from './store.ts';
+import type { Account, HistoryCursor } from './store.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A sign-in lasts this long after its last use. */
 export const SESSION_DAYS = 90;
 /** A password and an ID are short; nothing sent here comes near this. */
 const MAX_BODY_BYTES = 4 * 1024;
+/** Matches in one page of the history. */
+export const HISTORY_PAGE = 20;
 
 export interface AccountsOptions {
   /** Where the database and its copies live. */
@@ -65,12 +69,13 @@ class Refusal extends Error {
  * - `DELETE /api/account`          `{ password }`: deletes it
  * - `POST   /api/account/name`     another name made by the game
  * - `POST   /api/account/password` `{ password, newPassword }`: ends every other session
+ * - `GET    /api/account/matches`  `{ matches, next }`: the history, newest first; `?before=<next>` for more
  * - `POST   /api/session`          `{ id, password }`: signs in
  * - `DELETE /api/session`          signs out here, or everywhere with `?all=1`
  *
  * Errors: `{ error, retryAfter? }`.
  */
-export class Accounts {
+export class Accounts implements MatchAccounts {
   readonly #store: AccountStore;
   readonly #hasher: PasswordHasher;
   readonly #limits: AccountLimits;
@@ -118,6 +123,7 @@ export class Accounts {
         case 'DELETE /api/account': return await this.#delete(req);
         case 'POST /api/account/name': return this.#rename(req);
         case 'POST /api/account/password': return await this.#changePassword(req);
+        case 'GET /api/account/matches': return this.#history(req, url.searchParams.get('before'));
         case 'POST /api/session': return await this.#signIn(req);
         case 'DELETE /api/session': return this.#signOut(req, url.searchParams.get('all') === '1');
         default: return null;
@@ -127,6 +133,31 @@ export class Accounts {
       if (e instanceof BusyError) return new Refusal(503, 'busy', 5).reply;
       throw e;
     }
+  }
+
+  seatedBy({ origin, host, cookie }: SeatHeaders): SeatAccount | null {
+    if (!sameOrigin(origin, host)) return null;
+    const token = this.#tokenIn(cookie ?? '');
+    const s = token ? this.#store.session(hashToken(token), this.#oldest()) : null;
+    return s && { key: s.account.key, name: s.account.name };
+  }
+
+  /** Keeps a finished match for its players. A match is never lost to an error here: it is already recorded. */
+  played(match: PlayedMatch): void {
+    try {
+      this.#store.addMatch(match);
+    } catch (e) {
+      console.error(`accounts: match ${match.id} is missing from the history:`, e);
+    }
+  }
+
+  #history(req: IncomingMessage, before: string | null): Reply {
+    const { account } = this.#mustBeSignedIn(req);
+    const matches: HistoryEntry[] = this.#store.history(account.key, parseCursor(before), HISTORY_PAGE + 1);
+    const page = matches.slice(0, HISTORY_PAGE);
+    const last = page[page.length - 1];
+    const next = matches.length > HISTORY_PAGE && last ? `${last.endedAt}_${last.id}` : null;
+    return { status: 200, body: { matches: page, next } };
   }
 
   #whoAmI(req: IncomingMessage): Reply {
@@ -268,8 +299,7 @@ export class Accounts {
    * a request; another site cannot fake it.
    */
   #checkOrigin(req: IncomingMessage): void {
-    const origin = req.headers.origin;
-    if (!origin || !URL.canParse(origin) || new URL(origin).host !== req.headers.host) throw new Refusal(403, 'foreign_origin');
+    if (!sameOrigin(req.headers.origin, req.headers.host)) throw new Refusal(403, 'foreign_origin');
   }
 
   /** The `__Host-` prefix makes the browser refuse the cookie without HTTPS or from a subdomain. */
@@ -278,7 +308,11 @@ export class Accounts {
   }
 
   #token(req: IncomingMessage): string | null {
-    for (const part of (req.headers.cookie ?? '').split(';')) {
+    return this.#tokenIn(req.headers.cookie ?? '');
+  }
+
+  #tokenIn(cookies: string): string | null {
+    for (const part of cookies.split(';')) {
       const [name, value] = part.trim().split('=');
       if (name === this.#cookieName && value) return value;
     }
@@ -290,6 +324,14 @@ export class Accounts {
     const age = token === null ? 0 : SESSION_DAYS * 24 * 60 * 60;
     return { 'set-cookie': `${this.#cookieName}=${token ?? ''}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${this.#behindProxy ? '; Secure' : ''}` };
   }
+}
+
+/** Where a page of the history starts, as the last one named it. */
+function parseCursor(before: string | null): HistoryCursor | null {
+  if (before === null) return null;
+  const m = /^(\d{1,15})_([\w-]{1,64})$/.exec(before);
+  if (!m) throw new Refusal(400, 'bad_request');
+  return { endedAt: Number(m[1]), id: m[2] as string };
 }
 
 /** What the account's owner gets, and only they: the ID is in it. */
