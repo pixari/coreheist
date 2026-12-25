@@ -78,6 +78,10 @@ export interface ShellActions {
   randomize(tab: LoadoutTab): void;
   newMap(): void;
   cancelLobby(): void;
+  /** Looks for an opponent, also again. */
+  search(): void;
+  /** Stops looking and plays the bot. */
+  playBot(): void;
   copyLink(): void;
   readonly share: (() => void) | undefined;
   finish(again: boolean, note: NoteDraft): void;
@@ -162,7 +166,7 @@ export function Shell({ model, actions }: { readonly model: ShellModel; readonly
         />
       )}
       {route.name === 'rules' && <Rules inMatch={model.inMatch.value} onBack={() => router.back()} onTab={tab} />}
-      {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onShare={actions.share} />}
+      {route.name === 'lobby' && <Lobby state={model.lobby.value} onCancel={actions.cancelLobby} onCopy={actions.copyLink} onBot={actions.playBot} onSearch={actions.search} onShare={actions.share} />}
       {route.name === 'result' && model.ending.value && (
         <Result {...model.ending.value} limit={RULES.turnLimit} where={model.where.value} onDone={actions.finish} duel={model.duel.value ?? undefined} guest={model.account.current.value === null} onRematch={actions.rematch} />
       )}

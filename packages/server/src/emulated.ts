@@ -14,6 +14,8 @@ export interface EmulatedOptions {
   readonly seed: number;
   /** Join this room; without it, create a new one. */
   readonly roomId?: string;
+  /** Find the opponent through the queue instead. */
+  readonly search?: boolean;
   readonly map?: string;
   /** Drop the connection once, at this own turn, then reconnect. */
   readonly dropAtTurn?: number;
@@ -69,12 +71,22 @@ export class EmulatedPlayer {
   }
 
   async connect(): Promise<this> {
-    const room = this.#opts.roomId
-      ? await this.#client.joinById(this.#opts.roomId)
+    const roomId = this.#opts.search ? await this.#search() : this.#opts.roomId;
+    const room = roomId
+      ? await this.#client.joinById(roomId)
       : await this.#client.create('match', this.#opts.map ? { map: this.#opts.map } : {});
     this.#attach(room);
     room.send('setup', { squad: randomSquad(this.#rng), deck: randomDeck(this.#rng) });
     return this;
+  }
+
+  /** Waits in the queue until an opponent is found. */
+  async #search(): Promise<string> {
+    const queue = await this.#client.joinOrCreate('queue');
+    queue.onMessage('searching', () => {});
+    const { match } = await new Promise<{ match: string }>((found) => queue.onMessage('found', found));
+    await queue.leave(true);
+    return match;
   }
 
   async leave(): Promise<void> {

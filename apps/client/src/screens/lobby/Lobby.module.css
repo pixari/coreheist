@@ -21,3 +21,4 @@
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 .stake { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--colour-warn); }
 .stake > :first-child { flex: none; }
+.elapsed { font-family: var(--font-display); font-weight: 600; font-size: 22px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }

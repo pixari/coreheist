@@ -15,8 +15,7 @@ const STEPS: readonly { readonly icon: IconName; readonly title: string; readonl
   { icon: 'path', title: 'Bring it home', text: 'Carry it to your base before they catch you. A match has 16 turns.' },
 ];
 
-const NOW = ['Matches against the bot, with no clock', 'Matches against a friend, by link', 'New maps made by the game, by day and by night', 'An account, if you want one, with your matches and a rating'];
-const NEXT = ['Opponents found for you'];
+const NOW = ['Matches against the bot, with no clock', 'Opponents found for you, near your rating', 'Matches against a friend, by link', 'New maps made by the game, by day and by night', 'An account, if you want one, with your matches and a rating'];
 const KEPT = [
   'You can play without an account. We never ask for an email.',
   'An account holds its ID, your call sign, a scrambled form of your password, the public half of your passkeys and your finished matches. One cookie keeps you signed in, and nothing else uses cookies.',
@@ -47,7 +46,6 @@ export function About({ build, onBack, onFeedback }: AboutProps) {
         <p class={s.text}>You can play full matches today, but the game is not finished. Rules, cards and maps can change from one day to the next, and you may meet a bug. What you tell us decides what we fix first.</p>
       </section>
       <List title="Ready to play" icon="confirm" tone={s.ok} lines={NOW} />
-      <List title="Coming next" icon="wait" tone={s.warn} lines={NEXT} />
       <List title="What we keep" icon="defend" tone={s.own} lines={KEPT} />
       <p class={s.build}>Version {build}</p>
     </Frame>

@@ -129,7 +129,7 @@ describe('match history', () => {
     const c = await new Client(base).joinById(b.roomId);
     const heard = listen(c);
     await settle();
-    expect(heard.texts).toContain(JSON.stringify(['seat', { side: 0, map: 'alpha', modifier: 'none' }]));
+    expect(heard.texts).toContain(JSON.stringify(['seat', { side: 0, map: 'alpha', modifier: 'none', found: false }]));
     expect(heard.texts).toContain(JSON.stringify(['players', { names: [null, bob.name], ratings: [null, { value: 1000, matches: 0 }], counts: 'no' }]));
     await Promise.all([b.leave(), c.leave()]);
   });

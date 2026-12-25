@@ -117,14 +117,19 @@ export const History: Story = { render: () => <HistoryDemo more /> };
 export const HistoryEmpty: Story = { render: () => <HistoryDemo matches={[]} /> };
 export const HistoryFailed: Story = { render: () => <HistoryDemo status="failed" /> };
 
-export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onCopy={none} /> };
+export const LobbyConnecting: Story = { render: () => <Lobby state={{ phase: 'connecting', joining: false }} onCancel={none} onBot={none} onSearch={none} onCopy={none} /> };
 export const LobbyWaiting: Story = {
-  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 1, map: 'Map #209', night: false, you: 'Silent Fox 27', opponent: null, ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
+  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 1, map: 'Map #209', night: false, you: 'Silent Fox 27', opponent: null, ready: { you: true, them: false } }} onCancel={none} onBot={none} onSearch={none} onCopy={none} onShare={none} />,
 };
 export const LobbyBothHere: Story = {
-  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 2, map: 'Map #209', night: true, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', yourRating: '1064?', theirRating: '1212', stake: 'Rated match', ready: { you: true, them: false } }} onCancel={none} onCopy={none} onShare={none} />,
+  render: () => <Lobby state={{ phase: 'waiting', link: 'https://coreheist.com/?match=Xq7rT2kP', seats: 2, map: 'Map #209', night: true, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', yourRating: '1064?', theirRating: '1212', stake: 'Rated match', ready: { you: true, them: false } }} onCancel={none} onBot={none} onSearch={none} onCopy={none} onShare={none} />,
 };
-export const LobbyFailed: Story = { render: () => <Lobby state={{ phase: 'failed', joining: true }} onCancel={none} onCopy={none} /> };
+export const LobbySearchingAlone: Story = { render: () => <Lobby state={{ phase: 'searching', players: 1, seconds: 12 }} onCancel={none} onBot={none} onSearch={none} onCopy={none} /> };
+export const LobbySearchLost: Story = { render: () => <Lobby state={{ phase: 'lost' }} onCancel={none} onBot={none} onSearch={none} onCopy={none} /> };
+export const LobbyFound: Story = {
+  render: () => <Lobby state={{ phase: 'waiting', link: null, seats: 2, map: 'Map #209', night: false, you: 'Silent Fox 27', opponent: 'Crimson Mantis 81', yourRating: '1064?', theirRating: '1212', stake: 'Rated match', ready: { you: true, them: false } }} onCancel={none} onBot={none} onSearch={none} onCopy={none} />,
+};
+export const LobbyFailed: Story = { render: () => <Lobby state={{ phase: 'failed', joining: true }} onCancel={none} onBot={none} onSearch={none} onCopy={none} /> };
 
 const DUEL = { you: 'Silent Fox 27', them: 'Crimson Mantis 81', yourRating: '1046?', theirRating: '1212', move: { change: '−18', rating: '1046?' }, open: true, asked: { you: false, them: false } };
 export const ResultOnlineTheyWantMore: Story = {
@@ -134,7 +139,7 @@ export const ResultOnlineWaiting: Story = {
   render: () => <Result outcome="win" sentence="You win by elimination." turn={9} limit={16} where="on the server" online duel={{ ...DUEL, yourRating: '1064?', move: { change: '+18', rating: '1064?' }, asked: { you: true, them: false } }} onRematch={none} onDone={none} />,
 };
 export const ResultOnlineTheyLeft: Story = {
-  render: () => <Result outcome="win" sentence="You win: Crimson Mantis 81 left the match." turn={6} limit={16} where="on the server" online duel={{ ...DUEL, open: false }} onRematch={none} onDone={none} />,
+  render: () => <Result outcome="win" sentence="You win: Crimson Mantis 81 left the match." turn={6} limit={16} where="on the server" online duel={{ ...DUEL, yourRating: '1064?', move: { change: '+18', rating: '1064?' }, open: false }} onRematch={none} onDone={none} />,
 };
 export const ResultVictory: Story = {
   render: () => <Result outcome="win" sentence="You win by capture." turn={11} limit={16} where="on the server" online={false} guest stats={{ dealt: 7, taken: 4, downs: 2, lost: 1, cards: 5, tiles: 38 }} onDone={none} />,

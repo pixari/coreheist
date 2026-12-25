@@ -29,6 +29,7 @@ import type { FeedbackDraft, MatchRecord, Note, NoteStore } from '../match/notes
 import { readJson, writeJson } from '../platform/storage.ts';
 import { accountApi } from '../platform/account.ts';
 import { passkeyDevice, passkeysSupported } from '../platform/passkeys.ts';
+import { Search } from '../match/search.ts';
 import { historyApi } from '../match/history.ts';
 import { changeText, countsText, ratingText } from '../match/rating.ts';
 import type { Mode } from '../screens/home/Home.tsx';
@@ -224,6 +225,8 @@ function toMatch(): void {
 
 /** Back to the menu after a match or a lobby: the match is left and the board cleared of it. */
 function toHome(): void {
+  joining++;
+  stopSearch();
   archive();
   void leaveOnline();
   session = null;
@@ -242,6 +245,7 @@ const actions: ShellActions = {
     const invite = model.invite.value;
     if (invite) void startOnline(c, invite);
     else if (model.mode.value === 'friend') void startOnline(c);
+    else if (model.mode.value === 'find') search();
     else start(c);
   },
   randomize: (tab) => {
@@ -249,19 +253,21 @@ const actions: ShellActions = {
     model.choices.value = tab === 'squad' ? { ...c, squad: randomSquad(rng) } : { ...c, deck: sortDeck(randomDeck(rng)) };
   },
   newMap: () => { model.choices.value = { ...model.choices.value, map: newMap(rng, model.choices.value.map) }; },
+  search: () => search(),
+  playBot: () => start(model.choices.value),
   cancelLobby: () => {
     model.invite.value = null;
     toHome();
   },
   copyLink: () => {
     const l = model.lobby.value;
-    if (l.phase !== 'waiting') return;
+    if (l.phase !== 'waiting' || l.link === null) return;
     void navigator.clipboard?.writeText(l.link).then(() => toast('Link copied.'), () => toast('Copy did not work: select the link and copy it.'));
   },
   share: typeof navigator.share === 'function'
     ? () => {
       const l = model.lobby.value;
-      if (l.phase === 'waiting') void navigator.share({ title: 'CoreHeist', text: `${l.you} challenges you to CoreHeist: steal their core, bring it home.`, url: l.link }).catch(() => undefined);
+      if (l.phase === 'waiting' && l.link !== null) void navigator.share({ title: 'CoreHeist', text: `${l.you} challenges you to CoreHeist: steal their core, bring it home.`, url: l.link }).catch(() => undefined);
     }
     : undefined,
   finish: (again, note) => void finish(again, note),
@@ -549,11 +555,14 @@ async function finish(again: boolean, note: NoteDraft): Promise<void> {
   await saveNote({ kind: 'match', again, ...(note.fun ? { fun: note.fun } : {}), tags: [...note.tags], ...(text ? { text } : {}) });
   const online = session instanceof OnlineSession;
   if (!again) return toHome();
-  if (online) void startOnline(model.choices.value);
+  if (session instanceof OnlineSession && session.found) search();
+  else if (online) void startOnline(model.choices.value);
   else start(model.choices.value);
 }
 
 function start(c: Choices): void {
+  joining++;
+  stopSearch();
   archive();
   void leaveOnline();
   setOpponent(false);
@@ -583,6 +592,11 @@ const onlineEvents = {
   refused: (error: string) => { toast(ERRORS[error] ?? error); refresh(); },
   closed: () => {
     if (session instanceof OnlineSession && !session.result) toast('The connection to the match was lost.');
+  },
+  noShow: () => {
+    if (!(session instanceof OnlineSession) || session.started) return;
+    toast('Your opponent did not come. Searching again.');
+    search();
   },
   rated: () => void account.refresh(),
   restarted: () => {
@@ -620,10 +634,10 @@ async function leaveOnline(): Promise<void> {
   await s.leave().catch(() => undefined);
 }
 
-/** Creates a match against a person (no id) or joins one by its link (id). */
-async function startOnline(c: Choices, roomId?: string): Promise<void> {
+/** Forgets the last match, before another one online. */
+function clearLast(): void {
+  joining++;
   archive();
-  await leaveOnline();
   if (botTimer !== null) clearTimeout(botTimer);
   botTimer = null;
   setOpponent(true);
@@ -637,24 +651,82 @@ async function startOnline(c: Choices, roomId?: string): Promise<void> {
   heard = 0;
   boardReady = false;
   introSeen = false;
-  model.lobby.value = { phase: 'connecting', joining: !!roomId };
+}
+
+/** Counts up whenever the person goes elsewhere: a match that answers after that is left at once. */
+let joining = 0;
+
+/** The search under way, if any, and when it began. */
+let searching: { readonly search: Search; readonly since: number } | null = null;
+
+function stopSearch(): void {
+  searching?.search.stop();
+  searching = null;
+}
+// Going back from the waiting screen stops the search.
+effect(() => {
+  if (router.route.value.name !== 'lobby') untracked(stopSearch);
+});
+
+// Back home after a match that began with a link: the address stops inviting to it.
+effect(() => {
+  if (router.route.value.name === 'home' && model.invite.value === null && new URLSearchParams(location.search).has('match')) history.replaceState(history.state, '', location.pathname);
+});
+
+/** Looks for an opponent; when one is found, joins the match like any other. */
+function search(): void {
+  stopSearch();
+  clearLast();
+  void leaveOnline();
+  toLobby({ phase: 'searching', players: null, seconds: 0 });
+  searching = {
+    since: Date.now(),
+    search: new Search({
+      players: (players) => { if (model.lobby.value.phase === 'searching') model.lobby.value = { ...model.lobby.value, players }; },
+      found: (id) => {
+        searching = null;
+        if (document.hidden) callBack('Opponent found');
+        void startOnline(model.choices.value, id, true);
+      },
+      lost: () => {
+        searching = null;
+        model.lobby.value = { phase: 'lost' };
+      },
+    }),
+  };
+}
+
+function toLobby(state: LobbyState): void {
+  model.lobby.value = state;
   const to: Route = { name: 'lobby' };
   if (router.route.value.name === 'home') router.go(to);
   else router.replace(to);
+}
+
+/** Creates a match against a person (no id) or joins one by its link, or found by the game (id). */
+async function startOnline(c: Choices, roomId?: string, found = false): Promise<void> {
+  clearLast();
+  await leaveOnline();
+  toLobby({ phase: 'connecting', joining: !!roomId });
+  const mine = joining;
   try {
     const loadout = { squad: c.squad, deck: c.deck, name: model.callsign.value };
-    session = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
-    history.replaceState(null, '', `?match=${session.roomId}`);
+    const next = roomId ? await OnlineSession.join(roomId, loadout, onlineEvents) : await OnlineSession.create(c.map, c.night ? 'night' : 'none', loadout, onlineEvents);
+    if (mine !== joining) return void next.leave().catch(() => undefined);
+    session = next;
+    // A found match has no link: nobody else is invited.
+    history.replaceState(null, '', found ? location.pathname : `?match=${session.roomId}`);
     refresh();
   } catch {
-    model.lobby.value = { phase: 'failed', joining: !!roomId };
+    if (mine !== joining) return;
+    model.lobby.value = found ? { phase: 'lost' } : { phase: 'failed', joining: !!roomId };
   }
 }
 
 function drawLobby(s: OnlineSession): void {
   const was = model.lobby.value;
   if (was.phase === 'waiting' && was.seats < 2 && s.lobby.seats >= 2 && document.hidden) callBack('Opponent joined');
-  const link = `${location.origin}${location.pathname}?match=${s.roomId}&from=${encodeURIComponent(model.callsign.value)}`;
+  const link = s.found ? null : `${location.origin}${location.pathname}?match=${s.roomId}&from=${encodeURIComponent(model.callsign.value)}`;
   model.lobby.value = {
     phase: 'waiting',
     link,
@@ -685,6 +757,11 @@ function clock(): MatchClock {
 }
 
 window.setInterval(() => {
+  const l = model.lobby.value;
+  if (searching && l.phase === 'searching') {
+    const seconds = Math.floor((Date.now() - searching.since) / 1000);
+    if (seconds !== l.seconds) model.lobby.value = { ...l, seconds };
+  }
   const next = clock();
   const was = model.clock.value;
   if (next.seconds !== was.seconds || next.note !== was.note || next.alert !== was.alert) model.clock.value = next;
